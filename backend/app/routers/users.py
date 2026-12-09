@@ -1,0 +1,115 @@
+import csv
+import io
+from typing import Dict, Optional
+from fastapi import APIRouter, Depends, HTTPException, Query
+from fastapi.responses import StreamingResponse
+
+from app.core.security import require_roles, verify_admin_token
+from app.models.schemas import DepositAdjustRequest, UserCreate, UserUpdate
+from app.services.store import store
+
+router = APIRouter(prefix="/users", tags=["Users"])
+
+
+@router.get("")
+def list_users(
+    tab: str = Query(default="all"),
+    search: str = Query(default=""),
+    _admin: Dict = Depends(verify_admin_token),
+):
+    items = store.list_collection("users")
+    if tab == "active":
+        items = [u for u in items if u.get("status") == "active"]
+    elif tab == "kyc_pending":
+        items = [u for u in items if u.get("kycStatus") == "pending"]
+    elif tab == "suspended":
+        items = [u for u in items if u.get("status") == "suspended"]
+    elif tab == "high_value":
+        items = [u for u in items if u.get("depositHeld", 0) >= 5000]
+
+    if search:
+        q = search.lower()
+        items = [
+            u for u in items
+            if q in u.get("name", "").lower()
+            or q in u.get("email", "").lower()
+            or q in u.get("phone", "").lower()
+            or q in u.get("id", "").lower()
+        ]
+
+    return {
+        "items": items,
+        "total": 18420,
+        "kpis": {
+            "verifiedKyc": 16890,
+            "pendingKyc": 1120,
+            "restricted": 382,
+            "banned": 28,
+        },
+    }
+
+
+@router.get("/export")
+def export_users_csv(_admin: Dict = Depends(verify_admin_token)):
+    items = store.list_collection("users")
+    buf = io.StringIO()
+    writer = csv.writer(buf)
+    writer.writerow(["ID", "Name", "Email", "Phone", "City", "KYC Status", "Active Rentals", "Deposit Held", "Trust Score", "Status"])
+    for u in items:
+        writer.writerow([
+            u.get("id"), u.get("name"), u.get("email"), u.get("phone"),
+            u.get("city"), u.get("kycStatus"), u.get("activeRentalsCount", 0),
+            u.get("depositHeld", 0), u.get("trustScore", 0), u.get("status"),
+        ])
+    buf.seek(0)
+    return StreamingResponse(
+        iter([buf.getvalue()]),
+        media_type="text/csv",
+        headers={"Content-Disposition": "attachment; filename=rentlux_users.csv"},
+    )
+
+
+@router.post("")
+def create_user(payload: UserCreate, _admin: Dict = Depends(require_roles(["kyc_officer", "support_lead"]))):
+    user = store.create_doc("users", {
+        **payload.model_dump(),
+        "activeRentalsCount": 0,
+        "activeRentalItems": "",
+        "depositHeld": 0,
+        "trustScore": 85,
+        "status": "active" if payload.kycStatus == "verified" else "pending",
+        "avatar": "../assets/images/avatars/farhan.svg",
+        "permissions": {"allowBookings": True, "instantCheckout": True, "promoEligible": True, "chatAccess": True},
+    })
+    store.add_audit(f"Created user {user['name']} ({user['id']})")
+    return user
+
+
+@router.patch("/{user_id}")
+def update_user(user_id: str, payload: UserUpdate, _admin: Dict = Depends(require_roles(["kyc_officer", "support_lead"]))):
+    updates = {k: v for k, v in payload.model_dump().items() if v is not None}
+    updated = store.update_doc("users", user_id, updates)
+    if not updated:
+        raise HTTPException(status_code=404, detail="User not found")
+    store.add_audit(f"Updated user {user_id}")
+    return updated
+
+
+@router.post("/{user_id}/deposit-adjust")
+def adjust_user_deposit(user_id: str, payload: DepositAdjustRequest, _admin: Dict = Depends(require_roles(["finance_ops"]))):
+    user = store.get_doc("users", user_id)
+    if not user:
+        raise HTTPException(status_code=404, detail="User not found")
+    new_amount = 0 if payload.action == "refund" else payload.amount
+    updated = store.update_doc("users", user_id, {"depositHeld": new_amount})
+    store.add_audit(f"Deposit {payload.action} for {user['name']} (₹{new_amount:,})")
+    return updated
+
+
+@router.post("/{user_id}/suspend")
+def suspend_user(user_id: str, _admin: Dict = Depends(require_roles(["kyc_officer", "support_lead"]))):
+    updated = store.update_doc("users", user_id, {"status": "suspended", "kycStatus": "suspended"})
+    if not updated:
+        raise HTTPException(status_code=404, detail="User not found")
+    store.add_audit(f"Suspended user {user_id}")
+    return updated

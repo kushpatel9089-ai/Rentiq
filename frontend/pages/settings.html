@@ -1,0 +1,180 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>RentLux Admin — System Control, Roles &amp; Campaigns</title>
+  <link rel="icon" type="image/svg+xml" href="../assets/logo/favicon.svg">
+  <link rel="stylesheet" href="../css/variables.css">
+  <link rel="stylesheet" href="../css/global.css">
+  <style>
+    .settings-grid {
+      display: grid; grid-template-columns: 1.15fr 1fr; gap: 18px; align-items: stretch;
+    }
+    .ctrl-row {
+      display: flex; align-items: center; justify-content: space-between; gap: 12px;
+      padding: 10px 0; border-bottom: 1px solid var(--border-subtle);
+    }
+    .ctrl-row:last-of-type { border-bottom: none; }
+    .ctrl-title { font-size: 13px; font-weight: 600; }
+    .ctrl-sub { font-size: 11.5px; color: var(--text-muted); }
+    .broadcast-card {
+      background: var(--accent-lavender-soft);
+      border: 1px solid #DCD6F2;
+    }
+    .promo-dark-card {
+      background: var(--bg-dark-card); color: var(--text-on-dark);
+      border-radius: var(--radius-lg) var(--radius-lg) 0 0; padding: 18px 20px;
+    }
+    .promo-grid {
+      display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; margin-top: 12px;
+    }
+    .promo-tile {
+      background: var(--bg-dark-elevated); border: 1px solid var(--border-dark);
+      border-radius: 10px; padding: 10px 12px;
+    }
+    .audit-mint-card {
+      background: var(--accent-mint-soft); border: 1px solid #C2EBD7;
+      border-radius: 0 0 var(--radius-lg) var(--radius-lg); padding: 16px 20px;
+    }
+    .audit-item { font-size: 12px; padding: 5px 0; color: var(--text-primary); }
+    @media (max-width: 1100px) {
+      .settings-grid { grid-template-columns: 1fr; }
+      .promo-grid { grid-template-columns: 1fr; }
+    }
+  </style>
+</head>
+<body>
+  <div class="app-shell">
+    <div id="sidebarMount"></div>
+    <div class="main-wrapper">
+      <div id="headerMount"></div>
+
+      <main class="page-content">
+        <div class="settings-grid">
+          <!-- Top-Left: Global Platform Controls -->
+          <section class="card">
+            <div class="card-header">
+              <div>
+                <h2 class="card-title">Global Platform Controls (User &amp; Provider)</h2>
+                <div class="card-subtitle">Core platform operations and safety locks</div>
+              </div>
+            </div>
+
+            <div class="ctrl-row">
+              <div><div class="ctrl-title">Mandatory User KYC before Booking</div><div class="ctrl-sub">Require verified KYC before users can reserve high-value items</div></div>
+              <label class="toggle"><input type="checkbox" id="ctrlKyc" checked><span class="toggle-slider"></span></label>
+            </div>
+            <div class="ctrl-row">
+              <div><div class="ctrl-title">Provider Auto-Approve Listings</div><div class="ctrl-sub">Automatically publish new listings from verified providers</div></div>
+              <label class="toggle"><input type="checkbox" id="ctrlAutoApprove"><span class="toggle-slider"></span></label>
+            </div>
+            <div class="ctrl-row">
+              <div><div class="ctrl-title">Instant UPI &amp; Card Checkout</div><div class="ctrl-sub">Enable direct UPI, NetBanking and credit cards</div></div>
+              <label class="toggle"><input type="checkbox" id="ctrlUpi" checked><span class="toggle-slider"></span></label>
+            </div>
+            <div class="ctrl-row">
+              <div><div class="ctrl-title">QR + OTP Handover Verification</div><div class="ctrl-sub">Require mutual scan and OTP verification at delivery</div></div>
+              <label class="toggle"><input type="checkbox" id="ctrlQr" checked><span class="toggle-slider"></span></label>
+            </div>
+            <div class="ctrl-row">
+              <div><div class="ctrl-title">Emergency Maintenance Mode</div><div class="ctrl-sub">Temporarily restrict new bookings for platform maintenance</div></div>
+              <label class="toggle"><input type="checkbox" id="ctrlMaint"><span class="toggle-slider"></span></label>
+            </div>
+
+            <div style="display:flex;align-items:center;justify-content:space-between;margin-top:12px;">
+              <span class="ctrl-title">Minimum Security Deposit Threshold</span>
+              <select class="form-control" id="ctrlMinDeposit" style="width:170px;height:34px;">
+                <option value="5000">₹5,000 (Standard)</option>
+                <option value="10000">₹10,000 (High Value)</option>
+                <option value="2500">₹2,500 (Flexible)</option>
+              </select>
+            </div>
+            <div class="ctrl-sub" style="margin-top:12px;" id="lastModifiedText">Last modified: 12 mins ago by Aarav Shah</div>
+          </section>
+
+          <!-- Top-Right: Broadcast Push & Announcements -->
+          <section class="card broadcast-card" id="broadcast">
+            <div class="card-header">
+              <h2 class="card-title">📣 Broadcast Push &amp; Announcements</h2>
+              <button type="button" class="btn btn-outline btn-sm" id="clearBroadcastBtn">+ New Broadcast</button>
+            </div>
+
+            <div class="pill-tabs" id="audienceTabs" style="margin-bottom:14px;">
+              <button type="button" class="pill-tab active" data-aud="all_users">All Users</button>
+              <button type="button" class="pill-tab" data-aud="all_providers">All Providers</button>
+              <button type="button" class="pill-tab" data-aud="both">Both</button>
+              <button type="button" class="pill-tab" data-aud="city">Specific City</button>
+            </div>
+
+            <div class="form-group">
+              <label class="form-label">Message Title</label>
+              <input class="form-control" id="bcTitle" value="Weekend Luxury Offer — 20% Off">
+            </div>
+            <div class="form-group">
+              <label class="form-label">Message Body Preview</label>
+              <textarea class="form-control" id="bcBody" rows="3">Rent premium gadgets and luxury cars this weekend with code LUX20. Flat 20% off up to ₹1,500! Valid till Sunday.</textarea>
+            </div>
+
+            <div style="display:flex;gap:16px;flex-wrap:wrap;margin:10px 0 16px;font-size:12px;font-weight:500;">
+              <label><input type="checkbox" id="chPush" checked> App Push Notification</label>
+              <label><input type="checkbox" id="chSms" checked> SMS Alert</label>
+              <label><input type="checkbox" id="chEmail"> Email Newsletter</label>
+            </div>
+
+            <div style="display:flex;gap:10px;">
+              <button type="button" class="btn btn-dark" id="sendBroadcastBtn">Send Broadcast →</button>
+              <button type="button" class="btn btn-outline" id="scheduleBroadcastBtn">Schedule for Later</button>
+            </div>
+          </section>
+
+          <!-- Bottom-Left: Admin Roles & Permission Matrix -->
+          <section class="card">
+            <div class="card-header">
+              <h2 class="card-title">🛡️ Admin Roles &amp; Permission Matrix</h2>
+              <button type="button" class="btn btn-outline btn-sm" id="inviteAdminBtn">+ Invite Admin</button>
+            </div>
+            <div class="table-wrap">
+              <table class="data-table">
+                <thead>
+                  <tr>
+                    <th>Role</th>
+                    <th>User Control</th>
+                    <th>Provider KYC</th>
+                    <th>Payouts</th>
+                    <th>Disputes</th>
+                    <th>System Settings</th>
+                    <th>Status</th>
+                  </tr>
+                </thead>
+                <tbody id="rolesTableBody"></tbody>
+              </table>
+            </div>
+            <div class="ctrl-sub" style="margin-top:12px;">4 Active Admins • 1 Pending Invite</div>
+          </section>
+
+          <!-- Bottom-Right: Active Promo Codes + Live Security Audit Log -->
+          <section style="display:flex;flex-direction:column;">
+            <div class="promo-dark-card">
+              <div style="display:flex;align-items:center;justify-content:space-between;">
+                <h2 class="card-title" style="color:#fff;">🏷️ Active Promo Codes</h2>
+                <button type="button" class="btn btn-outline btn-sm" id="createPromoBtn" style="background:var(--bg-dark-elevated);color:#fff;border-color:var(--border-dark);">+ Create Promo</button>
+              </div>
+              <div class="promo-grid" id="promoGrid"></div>
+            </div>
+            <div class="audit-mint-card" style="flex:1;">
+              <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:8px;">
+                <strong style="font-size:13.5px;">📈 Live Security Audit Log</strong>
+                <span style="font-size:11.5px;font-weight:600;">View All Logs</span>
+              </div>
+              <div id="auditLogList"></div>
+            </div>
+          </section>
+        </div>
+      </main>
+    </div>
+  </div>
+
+  <script type="module" src="../js/pages/settings.js"></script>
+</body>
+</html>

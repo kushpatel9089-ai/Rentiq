@@ -1,0 +1,130 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>RentLux Admin — Live Orders &amp; Delivery Control</title>
+  <link rel="icon" type="image/svg+xml" href="../assets/logo/favicon.svg">
+  <link rel="stylesheet" href="../css/variables.css">
+  <link rel="stylesheet" href="../css/global.css">
+  <style>
+    .sub-line { font-size: 11px; color: var(--text-muted); }
+    .map-card { position: relative; border-radius: 10px; overflow: hidden; border: 1px solid var(--border-subtle); margin: 10px 0 12px; }
+    .map-card img { width: 100%; display: block; height: 118px; object-fit: cover; }
+    .map-pill {
+      position: absolute; left: 8px; bottom: 8px;
+      background: rgba(255, 255, 255, 0.95); padding: 4px 9px;
+      border-radius: 8px; font-size: 11px; font-weight: 600;
+      box-shadow: 0 2px 6px rgba(0,0,0,0.08);
+    }
+    .timeline {
+      display: grid; grid-template-columns: repeat(4, 1fr); gap: 4px;
+      margin: 14px 0; text-align: center; position: relative;
+    }
+    .timeline::before {
+      content: ""; position: absolute; top: 9px; left: 12%; right: 12%;
+      height: 2px; background: var(--border-subtle); z-index: 0;
+    }
+    .t-step { position: relative; z-index: 1; font-size: 10.5px; color: var(--text-muted); }
+    .t-dot {
+      width: 18px; height: 18px; border-radius: 50%; margin: 0 auto 4px;
+      background: #E5E7EB; display: flex; align-items: center; justify-content: center;
+      font-size: 10px; color: #FFFFFF;
+    }
+    .t-step.done .t-dot { background: var(--accent-mint-strong); }
+    .t-step.done { color: var(--text-primary); font-weight: 600; }
+  </style>
+</head>
+<body>
+  <div class="app-shell">
+    <div id="sidebarMount"></div>
+    <div class="main-wrapper">
+      <div id="headerMount"></div>
+
+      <main class="page-content">
+        <section class="kpi-grid">
+          <div class="kpi-card mint">
+            <div class="kpi-top">
+              <div class="kpi-value tabular-nums" style="margin:0;">1,284</div>
+              <span class="icon-btn" style="background:rgba(255,255,255,0.6);">📦</span>
+            </div>
+            <div class="kpi-label" style="font-weight:600;color:var(--text-primary);">Active Rentals</div>
+            <div class="kpi-sub">+14% this week</div>
+          </div>
+          <div class="kpi-card lavender">
+            <div class="kpi-top">
+              <div class="kpi-value tabular-nums" style="margin:0;">86</div>
+              <span class="icon-btn" style="background:rgba(255,255,255,0.6);">🚚</span>
+            </div>
+            <div class="kpi-label" style="font-weight:600;color:var(--text-primary);">Out for Delivery</div>
+            <div class="kpi-sub">74 Active Couriers</div>
+          </div>
+          <div class="kpi-card">
+            <div class="kpi-top">
+              <div class="kpi-value tabular-nums" style="margin:0;">42</div>
+              <span class="icon-btn">🛡️</span>
+            </div>
+            <div class="kpi-label" style="font-weight:600;color:var(--text-primary);">Return Inspections</div>
+            <div class="kpi-sub">18 pending verification</div>
+          </div>
+          <div class="kpi-card dark">
+            <div class="kpi-top">
+              <div class="kpi-value tabular-nums" style="margin:0;">11</div>
+              <span class="icon-btn" style="background:var(--bg-dark-elevated);border-color:var(--border-dark);color:#fff;">⚠</span>
+            </div>
+            <div class="kpi-label" style="font-weight:600;">Overdue Alerts</div>
+            <div class="kpi-sub">Requires immediate action</div>
+          </div>
+        </section>
+
+        <section class="split-layout">
+          <div class="card">
+            <div class="card-header">
+              <div class="pill-tabs" id="orderFilterTabs">
+                <button type="button" class="pill-tab active" data-tab="all">All Orders (1,284)</button>
+                <button type="button" class="pill-tab" data-tab="pending_handover">Pending Handover (38)</button>
+                <button type="button" class="pill-tab" data-tab="in_transit">In Transit (86)</button>
+                <button type="button" class="pill-tab" data-tab="in_use">In Use (1,114)</button>
+                <button type="button" class="pill-tab" data-tab="return_check">Return Check (42)</button>
+                <button type="button" class="pill-tab" data-tab="overdue">Overdue (11)</button>
+              </div>
+            </div>
+
+            <div class="table-wrap">
+              <table class="data-table">
+                <thead>
+                  <tr>
+                    <th>Order &amp; Item</th>
+                    <th>User → Provider</th>
+                    <th>Dates</th>
+                    <th>Escrow / Total</th>
+                    <th>Stage</th>
+                    <th>Action</th>
+                  </tr>
+                </thead>
+                <tbody id="ordersTableBody"></tbody>
+              </table>
+            </div>
+
+            <div class="table-footer">
+              <span>Showing 1–5 of 1,284 orders</span>
+              <div class="pagination">
+                <button type="button" class="page-btn">&lt; Prev</button>
+                <button type="button" class="page-btn active">1</button>
+                <button type="button" class="page-btn">2</button>
+                <button type="button" class="page-btn">3</button>
+                <button type="button" class="page-btn">65</button>
+                <button type="button" class="page-btn">Next &gt;</button>
+              </div>
+            </div>
+          </div>
+
+          <aside class="card" id="orderControlPanel"></aside>
+        </section>
+      </main>
+    </div>
+  </div>
+
+  <script type="module" src="../js/pages/orders.js"></script>
+</body>
+</html>

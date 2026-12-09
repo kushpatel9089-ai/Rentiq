@@ -1,0 +1,123 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>RentLux Admin — Finance, Escrow &amp; Payout Control</title>
+  <link rel="icon" type="image/svg+xml" href="../assets/logo/favicon.svg">
+  <link rel="stylesheet" href="../css/variables.css">
+  <link rel="stylesheet" href="../css/global.css">
+  <style>
+    .sub-line { font-size: 11px; color: var(--text-muted); }
+    .rule-row {
+      display: flex; align-items: center; justify-content: space-between;
+      gap: 10px; margin-bottom: 10px; font-size: 12.5px;
+    }
+    .rule-input { width: 92px; height: 32px; text-align: left; }
+    .batch-box {
+      margin-top: 12px; padding: 10px 12px; border-radius: var(--radius-sm);
+      background: var(--accent-mint-soft); border: 1px solid #C2EBD7;
+      font-size: 12px;
+    }
+  </style>
+</head>
+<body>
+  <div class="app-shell">
+    <div id="sidebarMount"></div>
+    <div class="main-wrapper">
+      <div id="headerMount"></div>
+
+      <main class="page-content">
+        <section class="kpi-grid">
+          <div class="kpi-card dark">
+            <div class="kpi-label">Platform Commission Earned</div>
+            <div class="kpi-value tabular-nums">₹6,84,200</div>
+            <div><span class="badge badge-success">+19.2% this month</span></div>
+            <div class="kpi-sub" style="margin-top:8px;">12% system fee applied</div>
+          </div>
+          <div class="kpi-card lavender">
+            <div class="kpi-label">Security Deposits in Escrow</div>
+            <div class="kpi-value tabular-nums">₹14,85,000</div>
+            <div class="kpi-sub">297 active holds</div>
+            <div style="margin-top:8px;"><span class="badge" style="background:#fff;color:var(--text-primary);">100% Escrow Protected</span></div>
+          </div>
+          <div class="kpi-card mint">
+            <div class="kpi-label">Pending Provider Payouts</div>
+            <div class="kpi-value tabular-nums">₹3,24,600</div>
+            <div class="kpi-sub">18 ready to release</div>
+            <div class="kpi-sub" style="margin-top:10px;">Next cycle: Auto on 15 Dec</div>
+          </div>
+          <div class="kpi-card">
+            <div class="kpi-label">User Refunds Queue</div>
+            <div class="kpi-value tabular-nums">₹45,000</div>
+            <div class="kpi-sub">9 deposits awaiting</div>
+            <div style="margin-top:8px;"><span class="badge badge-neutral">Avg. resolution: 4h</span></div>
+          </div>
+        </section>
+
+        <section class="split-layout">
+          <div class="card">
+            <div class="card-header" style="flex-direction:column;align-items:flex-start;gap:12px;">
+              <h2 class="card-title">Payout &amp; Deposit Escrow Queue</h2>
+              <div class="pill-tabs" id="financeTabs">
+                <button type="button" class="pill-tab active" data-tab="provider_payouts">Provider Payouts</button>
+                <button type="button" class="pill-tab" data-tab="user_refunds">User Deposit Refunds</button>
+                <button type="button" class="pill-tab" data-tab="all">All Transactions</button>
+                <button type="button" class="pill-tab" data-tab="tax_invoices">Tax Invoices</button>
+              </div>
+              <div style="display:flex;justify-content:space-between;width:100%;gap:10px;">
+                <input class="form-control" id="txSearchInput" placeholder="Search transactions..." style="max-width:260px;height:34px;">
+                <select class="form-control" id="txStatusSelect" style="width:140px;height:34px;">
+                  <option value="all">All Statuses</option>
+                  <option value="ready">Ready</option>
+                  <option value="approved">Approved</option>
+                  <option value="under_review">Under Review</option>
+                  <option value="released">Released</option>
+                </select>
+              </div>
+            </div>
+
+            <div class="table-wrap">
+              <table class="data-table">
+                <thead>
+                  <tr>
+                    <th>Reference</th>
+                    <th>Recipient (Role)</th>
+                    <th>Order / Breakdown</th>
+                    <th>Net Amount</th>
+                    <th>Status</th>
+                    <th>Admin Control</th>
+                  </tr>
+                </thead>
+                <tbody id="financeTableBody"></tbody>
+              </table>
+            </div>
+          </div>
+
+          <aside class="card">
+            <h2 class="card-title" style="margin-bottom:14px;">Global Pricing &amp; Commission Rules</h2>
+            <div class="rule-row"><span>Default Platform Commission</span><input class="form-control rule-input tabular-nums" id="ruleComm" type="number" value="12"></div>
+            <div class="rule-row"><span>User Service Fee (%)</span><input class="form-control rule-input tabular-nums" id="ruleFee" type="number" value="3"></div>
+            <div class="rule-row"><span>Late Return Penalty (₹/day)</span><input class="form-control rule-input tabular-nums" id="rulePenalty" type="number" value="500"></div>
+            <div class="rule-row"><span>GST Rate (%)</span><input class="form-control rule-input tabular-nums" id="ruleGst" type="number" value="18"></div>
+            <div class="rule-row">
+              <span>Auto-Release Deposit after 24h</span>
+              <label class="toggle"><input type="checkbox" id="ruleAutoRel" checked><span class="toggle-slider"></span></label>
+            </div>
+            <div class="rule-row"><span>Instant Payout Threshold (₹)</span><input class="form-control rule-input tabular-nums" id="ruleThresh" type="number" value="50000"></div>
+
+            <button type="button" class="btn btn-dark btn-block" id="updateRulesBtn" style="margin-top:8px;">Update Financial Rules →</button>
+
+            <div class="batch-box">
+              <strong>Next Batch Disbursement:</strong>
+              <div class="sub-line" id="nextBatchText">Scheduled 15 Dec 2026, 10:00 AM</div>
+            </div>
+          </aside>
+        </section>
+      </main>
+    </div>
+  </div>
+
+  <script type="module" src="../js/pages/finance.js"></script>
+</body>
+</html>

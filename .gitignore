@@ -1,0 +1,23 @@
+# Secrets & credentials
+.env
+backend/.env
+*service-account*.json
+*firebase-adminsdk*.json
+
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+.venv/
+venv/
+
+# OS & Editors
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
+
+# Firebase local cache
+.firebase/
+firebase-debug.log
+firestore-debug.log

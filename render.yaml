@@ -1,0 +1,22 @@
+services:
+  - type: web
+    name: rentlux-admin-api
+    runtime: python
+    rootDir: backend
+    plan: free
+    buildCommand: pip install -r requirements.txt
+    startCommand: uvicorn app.main:app --host 0.0.0.0 --port $PORT
+    healthCheckPath: /health
+    envVars:
+      - key: APP_ENV
+        value: production
+      - key: DEMO_MODE
+        value: "false"
+      - key: FIREBASE_PROJECT_ID
+        value: rentiq-8220f
+      - key: FIREBASE_STORAGE_BUCKET
+        value: rentiq-8220f.firebasestorage.app
+      - key: CORS_ORIGINS
+        value: https://rentiq-8220f.web.app,https://rentiq-8220f.firebaseapp.com
+      - key: FIREBASE_SERVICE_ACCOUNT_JSON
+        sync: false

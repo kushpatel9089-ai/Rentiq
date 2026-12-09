@@ -1,0 +1,190 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>RentLux Admin — Executive Overview Dashboard</title>
+  <link rel="icon" type="image/svg+xml" href="../assets/logo/favicon.svg">
+  <link rel="stylesheet" href="../css/variables.css">
+  <link rel="stylesheet" href="../css/global.css">
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.7/dist/chart.umd.min.js"></script>
+  <style>
+    .action-list {
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+    .action-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 11px 12px;
+      border: 1px solid var(--border-subtle);
+      border-radius: var(--radius-md);
+      background: var(--bg-surface);
+      font-size: 12.5px;
+      font-weight: 600;
+    }
+    .chart-legend {
+      display: flex;
+      align-items: center;
+      gap: 16px;
+      font-size: 12px;
+      color: var(--text-secondary);
+      margin-bottom: 10px;
+    }
+    .legend-dot {
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      display: inline-block;
+      margin-right: 5px;
+    }
+    .chart-box {
+      position: relative;
+      height: 230px;
+    }
+    .mom-pill {
+      display: inline-flex;
+      align-items: center;
+      padding: 3px 9px;
+      border-radius: var(--radius-pill);
+      background: var(--accent-mint);
+      color: var(--accent-mint-text);
+      font-size: 11px;
+      font-weight: 600;
+    }
+  </style>
+</head>
+<body>
+  <div class="app-shell">
+    <div id="sidebarMount"></div>
+    <div class="main-wrapper">
+      <div id="headerMount"></div>
+
+      <main class="page-content">
+        <!-- KPI Cards -->
+        <section class="kpi-grid" id="kpiGrid">
+          <div class="kpi-card dark">
+            <div class="kpi-top">
+              <span class="kpi-label">Total Platform Revenue</span>
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#86EFAC" stroke-width="2">
+                <polyline points="23 6 13.5 15.5 8.5 10.5 1 18"/><polyline points="17 6 23 6 23 12"/>
+              </svg>
+            </div>
+            <div class="kpi-value tabular-nums" id="kpiRevenue">₹48,92,400</div>
+            <div style="display:flex; align-items:center; justify-content:space-between;">
+              <span class="mom-pill" id="kpiMom">+22.4% MoM</span>
+              <svg width="58" height="20" viewBox="0 0 58 20" fill="none">
+                <path d="M2 17L14 13L24 15L37 7L47 9L56 2" stroke="#86EFAC" stroke-width="2" stroke-linecap="round"/>
+              </svg>
+            </div>
+          </div>
+
+          <div class="kpi-card mint">
+            <div class="kpi-top">
+              <span class="kpi-label">Total Users</span>
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#111827" stroke-width="1.8">
+                <path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/>
+              </svg>
+            </div>
+            <div class="kpi-value tabular-nums" id="kpiUsers">18,420</div>
+            <div class="kpi-sub" id="kpiUsersSub">1,240 active today</div>
+          </div>
+
+          <div class="kpi-card lavender">
+            <div class="kpi-top">
+              <span class="kpi-label">Verified Providers</span>
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#111827" stroke-width="1.8">
+                <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/><path d="m9 12 2 2 4-4"/>
+              </svg>
+            </div>
+            <div class="kpi-value tabular-nums" id="kpiProviders">642</div>
+            <div class="kpi-sub" id="kpiProvidersSub">14 pending KYC</div>
+          </div>
+
+          <div class="kpi-card">
+            <div class="kpi-top">
+              <span class="kpi-label">Active Rentals &amp; Escrow</span>
+              <span class="badge badge-success">Active</span>
+            </div>
+            <div class="kpi-value tabular-nums" id="kpiRentals">1,284 Active</div>
+            <div class="kpi-sub" id="kpiEscrowSub">₹14.8L Held in Escrow</div>
+          </div>
+        </section>
+
+        <!-- Analytics + Pending Actions -->
+        <section class="split-dashboard">
+          <div class="card">
+            <div class="card-header">
+              <div>
+                <h2 class="card-title">Revenue &amp; Booking Analytics (Users vs Providers)</h2>
+              </div>
+              <div class="pill-tabs" id="rangeTabs">
+                <button type="button" class="pill-tab" data-range="7d">7D</button>
+                <button type="button" class="pill-tab active" data-range="30d">30D</button>
+                <button type="button" class="pill-tab" data-range="1y">1Y</button>
+              </div>
+            </div>
+            <div class="chart-legend">
+              <span><span class="legend-dot" style="background:var(--chart-revenue)"></span>User Revenue</span>
+              <span><span class="legend-dot" style="background:var(--chart-payouts)"></span>Provider Payouts</span>
+              <span><span class="legend-dot" style="background:var(--chart-escrow)"></span>Escrow Held</span>
+            </div>
+            <div class="chart-box">
+              <canvas id="revenueChart"></canvas>
+            </div>
+          </div>
+
+          <div class="card">
+            <div class="card-header">
+              <div>
+                <h2 class="card-title">Pending Admin Actions</h2>
+                <div class="card-subtitle">Awaiting verification &amp; resolution</div>
+              </div>
+            </div>
+            <div class="action-list" id="pendingActionsList"></div>
+          </div>
+        </section>
+
+        <!-- Live Platform Activity Feed -->
+        <section class="card">
+          <div class="card-header">
+            <h2 class="card-title">Live Platform Activity Feed</h2>
+            <div class="pill-tabs" id="activityTabs">
+              <button type="button" class="pill-tab active" data-filter="all">All Activity</button>
+              <button type="button" class="pill-tab" data-filter="active">Active Rentals</button>
+              <button type="button" class="pill-tab" data-filter="pending">Pending Handover</button>
+              <button type="button" class="pill-tab" data-filter="completed">Completed</button>
+            </div>
+          </div>
+          <div class="table-wrap">
+            <table class="data-table">
+              <thead>
+                <tr>
+                  <th>Order / Event</th>
+                  <th>User</th>
+                  <th>Provider</th>
+                  <th>Amount</th>
+                  <th>Status</th>
+                  <th style="text-align:right;">Quick Control</th>
+                </tr>
+              </thead>
+              <tbody id="activityTableBody"></tbody>
+            </table>
+          </div>
+          <div class="table-footer">
+            <span id="activityCountLabel">Showing 1–4 of 124 live events</span>
+            <div class="pagination">
+              <button type="button" class="page-btn">&lt; Previous</button>
+              <button type="button" class="page-btn">Next &gt;</button>
+            </div>
+          </div>
+        </section>
+      </main>
+    </div>
+  </div>
+
+  <script type="module" src="../js/pages/dashboard.js"></script>
+</body>
+</html>

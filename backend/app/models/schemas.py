@@ -1,0 +1,144 @@
+from typing import Any, Dict, List, Optional
+from pydantic import BaseModel, EmailStr, Field
+
+
+class UserCreate(BaseModel):
+    name: str = Field(..., min_length=2, max_length=120)
+    email: EmailStr
+    phone: str = Field(..., min_length=8, max_length=20)
+    city: str = Field(..., min_length=2, max_length=80)
+    kycStatus: str = "pending"
+
+
+class UserUpdate(BaseModel):
+    kycStatus: Optional[str] = None
+    status: Optional[str] = None
+    trustScore: Optional[int] = Field(default=None, ge=0, le=100)
+    permissions: Optional[Dict[str, bool]] = None
+
+
+class DepositAdjustRequest(BaseModel):
+    amount: int = Field(..., ge=0)
+    action: str = Field(..., pattern="^(refund|adjust)$")
+    reason: Optional[str] = ""
+
+
+class ProviderCreate(BaseModel):
+    businessName: str = Field(..., min_length=2, max_length=140)
+    ownerName: str = Field(..., min_length=2, max_length=120)
+    category: str
+    gstin: str = Field(..., min_length=10, max_length=20)
+    commissionRate: int = Field(default=12, ge=0, le=50)
+
+
+class ProviderControlsUpdate(BaseModel):
+    commissionRate: Optional[int] = Field(default=None, ge=0, le=50)
+    status: Optional[str] = None
+    kycStatus: Optional[str] = None
+    controls: Optional[Dict[str, bool]] = None
+
+
+class ProductCreate(BaseModel):
+    title: str = Field(..., min_length=2, max_length=140)
+    sku: str = Field(..., min_length=2, max_length=40)
+    providerId: str
+    providerName: str
+    categoryId: str
+    categoryName: str
+    pricePerDay: int = Field(..., ge=1)
+    pricePerWeek: Optional[int] = None
+    pricePerMonth: Optional[int] = None
+    depositAmount: int = Field(..., ge=0)
+    imageUrl: Optional[str] = ""
+    status: str = "pending_review"
+    featured: bool = False
+
+
+class ProductUpdate(BaseModel):
+    title: Optional[str] = None
+    pricePerDay: Optional[int] = Field(default=None, ge=1)
+    pricePerWeek: Optional[int] = None
+    pricePerMonth: Optional[int] = None
+    depositAmount: Optional[int] = Field(default=None, ge=0)
+    status: Optional[str] = None
+    featured: Optional[bool] = None
+    flagReason: Optional[str] = None
+
+
+class BulkProductAction(BaseModel):
+    productIds: List[str]
+    action: str = Field(..., pattern="^(approve|remove|unlist)$")
+
+
+class CategoryCreate(BaseModel):
+    name: str = Field(..., min_length=2, max_length=80)
+    maxDailyRate: int = Field(default=2500, ge=0)
+    minDepositMultiplier: int = Field(default=10, ge=1)
+    kycLevelRequired: str = "Level 1"
+    depositLock: bool = False
+
+
+class BookingStageUpdate(BaseModel):
+    stage: str
+    note: Optional[str] = ""
+
+
+class BookingOverrideRequest(BaseModel):
+    action: str = Field(..., pattern="^(override_qr|reassign_courier|extend_dates|force_cancel)$")
+    courierName: Optional[str] = None
+    extendDays: Optional[int] = Field(default=None, ge=1, le=30)
+    reason: Optional[str] = ""
+
+
+class TransactionActionRequest(BaseModel):
+    action: str = Field(..., pattern="^(release|hold|refund|inspect)$")
+    note: Optional[str] = ""
+
+
+class FinancialRulesUpdate(BaseModel):
+    defaultCommission: Optional[int] = Field(default=None, ge=0, le=50)
+    userServiceFee: Optional[int] = Field(default=None, ge=0, le=30)
+    latePenaltyPerDay: Optional[int] = Field(default=None, ge=0)
+    gstRate: Optional[int] = Field(default=None, ge=0, le=30)
+    autoReleaseDeposit24h: Optional[bool] = None
+    instantPayoutThreshold: Optional[int] = Field(default=None, ge=0)
+
+
+class DisputeResolveRequest(BaseModel):
+    status: str = Field(..., pattern="^(open|investigating|resolved)$")
+    resolution: str = Field(..., min_length=3, max_length=500)
+    refundAmount: Optional[int] = Field(default=0, ge=0)
+
+
+class PromoCreate(BaseModel):
+    code: str = Field(..., min_length=3, max_length=24)
+    discountText: str
+    discountType: str = "percent"
+    discountValue: int = Field(..., ge=1)
+    maxDiscount: int = Field(default=1500, ge=0)
+
+
+class BroadcastRequest(BaseModel):
+    audience: str = Field(..., pattern="^(all_users|all_providers|both|city)$")
+    city: Optional[str] = ""
+    title: str = Field(..., min_length=2, max_length=120)
+    body: str = Field(..., min_length=2, max_length=500)
+    channels: Dict[str, bool] = Field(default_factory=lambda: {"push": True, "sms": False, "email": False})
+    scheduleAt: Optional[str] = None
+
+
+class AdminInviteRequest(BaseModel):
+    name: str = Field(..., min_length=2, max_length=120)
+    email: EmailStr
+    role: str = Field(..., pattern="^(super_admin|kyc_officer|finance_ops|support_lead)$")
+
+
+class PlatformControlsUpdate(BaseModel):
+    mandatoryUserKyc: Optional[bool] = None
+    providerAutoApprove: Optional[bool] = None
+    instantUpiCheckout: Optional[bool] = None
+    qrOtpHandover: Optional[bool] = None
+    emergencyMaintenance: Optional[bool] = None
+    minSecurityDeposit: Optional[int] = None
+    autoHideBelowRating: Optional[bool] = None
+    heroBanner: Optional[Dict[str, Any]] = None

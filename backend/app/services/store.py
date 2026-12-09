@@ -1,0 +1,595 @@
+from datetime import datetime, timezone
+from typing import Any, Dict, List, Optional
+import uuid
+
+from app.core.config import get_settings
+from app.core.firebase import get_db
+
+
+def now_iso() -> str:
+    return datetime.now(timezone.utc).isoformat()
+
+
+# Initial seed dataset matching the exact RentLux Admin design screens
+DEFAULT_SEED: Dict[str, Any] = {
+    "users": [
+        {
+            "id": "USR-90412",
+            "name": "Farhan",
+            "email": "farhan@rentlux.in",
+            "phone": "+91 98765 43210",
+            "city": "Rajkot",
+            "kycStatus": "verified",
+            "activeRentalsCount": 2,
+            "activeRentalItems": "MacBook Pro, Sony A7",
+            "depositHeld": 5000,
+            "trustScore": 98,
+            "status": "active",
+            "avatar": "../assets/images/avatars/farhan.svg",
+            "permissions": {"allowBookings": True, "instantCheckout": True, "promoEligible": True, "chatAccess": True},
+            "createdAt": "2026-11-15T10:00:00Z",
+        },
+        {
+            "id": "USR-90413",
+            "name": "Priya Patel",
+            "email": "priya@example.com",
+            "phone": "+91 91234 56789",
+            "city": "Ahmedabad",
+            "kycStatus": "verified",
+            "activeRentalsCount": 1,
+            "activeRentalItems": "",
+            "depositHeld": 5000,
+            "trustScore": 95,
+            "status": "active",
+            "avatar": "../assets/images/avatars/priya.svg",
+            "permissions": {"allowBookings": True, "instantCheckout": True, "promoEligible": True, "chatAccess": True},
+            "createdAt": "2026-11-18T11:30:00Z",
+        },
+        {
+            "id": "USR-90414",
+            "name": "Kabir Mehta",
+            "email": "kabir@example.com",
+            "phone": "+91 98123 45678",
+            "city": "Mumbai",
+            "kycStatus": "pending",
+            "activeRentalsCount": 0,
+            "activeRentalItems": "",
+            "depositHeld": 0,
+            "trustScore": 82,
+            "status": "pending",
+            "avatar": "../assets/images/avatars/kabir.svg",
+            "permissions": {"allowBookings": True, "instantCheckout": False, "promoEligible": True, "chatAccess": True},
+            "createdAt": "2026-11-22T09:15:00Z",
+        },
+        {
+            "id": "USR-90415",
+            "name": "Rohan Verma",
+            "email": "rohan@example.com",
+            "phone": "+91 99887 76655",
+            "city": "Surat",
+            "kycStatus": "flagged",
+            "activeRentalsCount": 2,
+            "activeRentalItems": "",
+            "depositHeld": 10000,
+            "trustScore": 61,
+            "status": "flagged",
+            "avatar": "../assets/images/avatars/rohan.svg",
+            "permissions": {"allowBookings": False, "instantCheckout": False, "promoEligible": True, "chatAccess": True},
+            "createdAt": "2026-11-25T14:20:00Z",
+        },
+        {
+            "id": "USR-90416",
+            "name": "Ananya Nair",
+            "email": "ananya@example.com",
+            "phone": "+91 97766 55443",
+            "city": "Bengaluru",
+            "kycStatus": "suspended",
+            "activeRentalsCount": 0,
+            "activeRentalItems": "",
+            "depositHeld": 0,
+            "trustScore": 42,
+            "status": "suspended",
+            "avatar": "../assets/images/avatars/ananya.svg",
+            "permissions": {"allowBookings": False, "instantCheckout": False, "promoEligible": False, "chatAccess": False},
+            "createdAt": "2026-11-28T16:45:00Z",
+        },
+    ],
+    "providers": [
+        {
+            "id": "PRV-001",
+            "businessName": "Apex Luxury Rentals",
+            "ownerName": "Aarav Shah",
+            "gstin": "24AABCA9012K1Z5",
+            "category": "Electronics & Cameras",
+            "kycStatus": "gstin_verified",
+            "listingsCount": 28,
+            "commissionRate": 12,
+            "rating": 4.9,
+            "status": "live",
+            "docs": {"gstinCert": True, "panCard": True, "bankProof": True},
+            "controls": {"storefrontLive": True, "autoApproveListings": True, "featuredPartner": True, "payoutsEnabled": True},
+            "createdAt": "2026-10-01T08:00:00Z",
+        },
+        {
+            "id": "PRV-002",
+            "businessName": "LuxeDrive Motors",
+            "ownerName": "Vikram Rao",
+            "gstin": "27AABCL4412M1Z2",
+            "category": "Luxury Cars",
+            "kycStatus": "kyc_pending",
+            "listingsCount": 9,
+            "commissionRate": 15,
+            "rating": None,
+            "status": "pending",
+            "docs": {"gstinCert": True, "panCard": True, "bankProof": False},
+            "controls": {"storefrontLive": False, "autoApproveListings": False, "featuredPartner": False, "payoutsEnabled": False},
+            "createdAt": "2026-12-01T10:00:00Z",
+        },
+        {
+            "id": "PRV-003",
+            "businessName": "ProCam Studio",
+            "ownerName": "Meera Joshi",
+            "gstin": "24AABCP8821D1Z9",
+            "category": "Cameras",
+            "kycStatus": "verified",
+            "listingsCount": 41,
+            "commissionRate": 10,
+            "rating": 4.8,
+            "status": "live",
+            "docs": {"gstinCert": True, "panCard": True, "bankProof": True},
+            "controls": {"storefrontLive": True, "autoApproveListings": True, "featuredPartner": True, "payoutsEnabled": True},
+            "createdAt": "2026-10-12T08:00:00Z",
+        },
+        {
+            "id": "PRV-004",
+            "businessName": "Urban Gear Hub",
+            "ownerName": "Dev Patel",
+            "gstin": "24AABCU1120P1Z4",
+            "category": "Gaming & Tools",
+            "kycStatus": "under_review",
+            "listingsCount": 16,
+            "commissionRate": 12,
+            "rating": 4.4,
+            "status": "paused",
+            "docs": {"gstinCert": True, "panCard": False, "bankProof": True},
+            "controls": {"storefrontLive": False, "autoApproveListings": False, "featuredPartner": False, "payoutsEnabled": True},
+            "createdAt": "2026-10-20T08:00:00Z",
+        },
+        {
+            "id": "PRV-005",
+            "businessName": "Elite Gadgets Delhi",
+            "ownerName": "Karan Verma",
+            "gstin": "07AABCE3391R1Z8",
+            "category": "Electronics",
+            "kycStatus": "verified",
+            "listingsCount": 32,
+            "commissionRate": 12,
+            "rating": 4.7,
+            "status": "live",
+            "docs": {"gstinCert": True, "panCard": True, "bankProof": True},
+            "controls": {"storefrontLive": True, "autoApproveListings": False, "featuredPartner": False, "payoutsEnabled": True},
+            "createdAt": "2026-11-02T08:00:00Z",
+        },
+        {
+            "id": "PRV-006",
+            "businessName": "Alpha Bike & Gear",
+            "ownerName": "Sanya Malhotra",
+            "gstin": "07AABCA7732N1Z1",
+            "category": "Adventure & Gear",
+            "kycStatus": "kyc_pending",
+            "listingsCount": 12,
+            "commissionRate": 12,
+            "rating": None,
+            "status": "pending",
+            "docs": {"gstinCert": False, "panCard": True, "bankProof": False},
+            "controls": {"storefrontLive": False, "autoApproveListings": False, "featuredPartner": False, "payoutsEnabled": False},
+            "createdAt": "2026-12-03T08:00:00Z",
+        },
+    ],
+    "categories": [
+        {"id": "cat_cars", "name": "Cars", "count": 312, "maxDailyRate": 25000, "minDepositMultiplier": 5, "kycLevelRequired": "KYC Level 2", "depositLock": True},
+        {"id": "cat_electronics", "name": "Electronics", "count": 1480, "maxDailyRate": 2500, "minDepositMultiplier": 10, "kycLevelRequired": "KYC Level 1", "depositLock": False},
+        {"id": "cat_cameras", "name": "Cameras", "count": 890, "maxDailyRate": 4500, "minDepositMultiplier": 10, "kycLevelRequired": "KYC Level 1", "depositLock": False},
+        {"id": "cat_gaming", "name": "Gaming", "count": 640, "maxDailyRate": 1500, "minDepositMultiplier": 10, "kycLevelRequired": "KYC Level 1", "depositLock": False},
+        {"id": "cat_fashion", "name": "Fashion", "count": 520, "maxDailyRate": 3000, "minDepositMultiplier": 8, "kycLevelRequired": "KYC Level 1", "depositLock": False},
+        {"id": "cat_tools", "name": "Tools & Furniture", "count": 376, "maxDailyRate": 2000, "minDepositMultiplier": 6, "kycLevelRequired": "KYC Level 1", "depositLock": False},
+    ],
+    "products": [
+        {
+            "id": "PRD-001",
+            "title": "MacBook Pro M3",
+            "sku": "RLX-LAP-8492",
+            "providerId": "PRV-001",
+            "providerName": "Apex Luxury Rentals",
+            "categoryId": "cat_electronics",
+            "categoryName": "Electronics",
+            "pricePerDay": 499,
+            "pricePerWeek": 2999,
+            "pricePerMonth": 9999,
+            "depositAmount": 5000,
+            "imageUrl": "../assets/images/products/macbook.svg",
+            "status": "live",
+            "featured": True,
+            "rating": 4.9,
+            "createdAt": "2026-11-10T10:00:00Z",
+        },
+        {
+            "id": "PRD-002",
+            "title": "Porsche 911 Carrera",
+            "sku": "RLX-CAR-1024",
+            "providerId": "PRV-002",
+            "providerName": "LuxeDrive Motors",
+            "categoryId": "cat_cars",
+            "categoryName": "Cars",
+            "pricePerDay": 14999,
+            "pricePerWeek": 89999,
+            "pricePerMonth": 299999,
+            "depositAmount": 50000,
+            "imageUrl": "../assets/images/products/porsche.svg",
+            "status": "pending_review",
+            "featured": False,
+            "rating": 5.0,
+            "createdAt": "2026-12-05T10:00:00Z",
+        },
+        {
+            "id": "PRD-003",
+            "title": "Sony A7 IV Kit",
+            "sku": "RLX-CAM-4031",
+            "providerId": "PRV-003",
+            "providerName": "ProCam Studio",
+            "categoryId": "cat_cameras",
+            "categoryName": "Cameras",
+            "pricePerDay": 799,
+            "pricePerWeek": 4799,
+            "pricePerMonth": 15999,
+            "depositAmount": 8000,
+            "imageUrl": "../assets/images/products/sony-a7.svg",
+            "status": "live",
+            "featured": True,
+            "rating": 4.8,
+            "createdAt": "2026-11-14T10:00:00Z",
+        },
+        {
+            "id": "PRD-004",
+            "title": "PlayStation 5 Pro",
+            "sku": "RLX-GAM-2918",
+            "providerId": "PRV-004",
+            "providerName": "Urban Gear Hub",
+            "categoryId": "cat_gaming",
+            "categoryName": "Gaming",
+            "pricePerDay": 499,
+            "pricePerWeek": 2799,
+            "pricePerMonth": 8999,
+            "depositAmount": 5000,
+            "imageUrl": "../assets/images/products/ps5.svg",
+            "status": "flagged",
+            "flagReason": "Price Cap",
+            "featured": False,
+            "rating": 4.5,
+            "createdAt": "2026-12-01T10:00:00Z",
+        },
+    ],
+    "bookings": [
+        {
+            "id": "RLX-8492",
+            "orderCode": "#RLX-8492",
+            "productTitle": "MacBook Pro M3",
+            "productImage": "../assets/images/products/macbook.svg",
+            "userId": "USR-90412",
+            "userName": "Farhan",
+            "userLocation": "Vijaynagar",
+            "providerId": "PRV-001",
+            "providerName": "Apex Luxury Rentals",
+            "startDate": "12 Dec, 2026",
+            "endDate": "15 Dec, 2026",
+            "days": 3,
+            "totalAmount": 6497,
+            "escrowAmount": 5000,
+            "stage": "out_for_delivery",
+            "courierName": "Rahul Sharma",
+            "courierEtaMins": 12,
+            "timeline": ["booked", "qr_verified", "in_transit"],
+            "updatedAt": "2m ago",
+            "createdAt": "2026-12-09T09:00:00Z",
+        },
+        {
+            "id": "RLX-8471",
+            "orderCode": "#RLX-8471",
+            "productTitle": "Sony A7 IV",
+            "productImage": "../assets/images/products/sony-a7.svg",
+            "userId": "USR-90414",
+            "userName": "Kabir Mehta",
+            "userLocation": "Bandra West",
+            "providerId": "PRV-003",
+            "providerName": "ProCam Studio",
+            "startDate": "10 Dec, 2026",
+            "endDate": "14 Dec, 2026",
+            "days": 4,
+            "totalAmount": 7397,
+            "escrowAmount": 5000,
+            "stage": "return_inspection",
+            "courierName": "Vikash Patel",
+            "courierEtaMins": 0,
+            "timeline": ["booked", "qr_verified", "in_transit", "delivered"],
+            "updatedAt": "15m ago",
+            "createdAt": "2026-12-08T09:00:00Z",
+        },
+        {
+            "id": "RLX-8465",
+            "orderCode": "#RLX-8465",
+            "productTitle": "Luxury Car",
+            "productImage": "../assets/images/products/porsche.svg",
+            "userId": "USR-90415",
+            "userName": "Rohan Verma",
+            "userLocation": "Vesu",
+            "providerId": "PRV-002",
+            "providerName": "LuxeDrive",
+            "startDate": "09 Dec, 2026",
+            "endDate": "12 Dec, 2026",
+            "days": 3,
+            "totalAmount": 29997,
+            "escrowAmount": 15000,
+            "stage": "overdue",
+            "courierName": "Suresh Kumar",
+            "courierEtaMins": 0,
+            "timeline": ["booked", "qr_verified", "in_transit", "delivered"],
+            "updatedAt": "1h ago",
+            "createdAt": "2026-12-07T09:00:00Z",
+        },
+        {
+            "id": "RLX-8459",
+            "orderCode": "#RLX-8459",
+            "productTitle": "PlayStation 5",
+            "productImage": "../assets/images/products/ps5.svg",
+            "userId": "USR-90413",
+            "userName": "Priya Patel",
+            "userLocation": "Navrangpura",
+            "providerId": "PRV-004",
+            "providerName": "Urban Gear",
+            "startDate": "12 Dec, 2026",
+            "endDate": "14 Dec, 2026",
+            "days": 2,
+            "totalAmount": 5998,
+            "escrowAmount": 3000,
+            "stage": "qr_verified",
+            "courierName": "Deepak Nair",
+            "courierEtaMins": 24,
+            "timeline": ["booked", "qr_verified"],
+            "updatedAt": "18m ago",
+            "createdAt": "2026-12-06T09:00:00Z",
+        },
+        {
+            "id": "RLX-8442",
+            "orderCode": "#RLX-8442",
+            "productTitle": "DJI Mavic 3 Pro",
+            "productImage": "../assets/images/products/drone.svg",
+            "userId": "USR-90412",
+            "userName": "Aarav Shah",
+            "userLocation": "Satellite",
+            "providerId": "PRV-001",
+            "providerName": "DroneHub Rentals",
+            "startDate": "11 Dec, 2026",
+            "endDate": "15 Dec, 2026",
+            "days": 4,
+            "totalAmount": 8500,
+            "escrowAmount": 6000,
+            "stage": "in_use",
+            "courierName": "Rahul Sharma",
+            "courierEtaMins": 0,
+            "timeline": ["booked", "qr_verified", "in_transit", "delivered"],
+            "updatedAt": "3h ago",
+            "createdAt": "2026-12-05T09:00:00Z",
+        },
+    ],
+    "transactions": [
+        {
+            "id": "PAY-901",
+            "refCode": "#PAY-901",
+            "type": "provider_payout",
+            "recipientName": "Apex Luxury Rentals",
+            "recipientRole": "Provider",
+            "orderCode": "Order #RLX-8492",
+            "breakdown": ["MacBook Pro", "12% fee deducted"],
+            "netAmount": 48250,
+            "status": "ready",
+            "createdAt": "2026-12-09T08:00:00Z",
+        },
+        {
+            "id": "REF-412",
+            "refCode": "#REF-412",
+            "type": "user_refund",
+            "recipientName": "Farhan",
+            "recipientRole": "User Deposit",
+            "orderCode": "Order #RLX-8492",
+            "breakdown": ["Full Refund"],
+            "netAmount": 5000,
+            "status": "approved",
+            "createdAt": "2026-12-09T07:30:00Z",
+        },
+        {
+            "id": "PAY-898",
+            "refCode": "#PAY-898",
+            "type": "provider_payout",
+            "recipientName": "LuxeDrive Motors",
+            "recipientRole": "Provider",
+            "orderCode": "Order #RLX-8314",
+            "breakdown": ["Porsche 911", "12% fee"],
+            "netAmount": 84500,
+            "status": "under_review",
+            "createdAt": "2026-12-08T18:00:00Z",
+        },
+        {
+            "id": "REF-409",
+            "refCode": "#REF-409",
+            "type": "user_refund",
+            "recipientName": "Kabir Mehta",
+            "recipientRole": "User Deposit",
+            "orderCode": "Order #RLX-8401",
+            "breakdown": ["Sony A7 IV", "Partial Refund (₹1,500 deducted)"],
+            "netAmount": 3500,
+            "status": "ready",
+            "createdAt": "2026-12-08T14:00:00Z",
+        },
+    ],
+    "disputes": [
+        {
+            "id": "DSP-301",
+            "orderCode": "#RLX-8465",
+            "productTitle": "Porsche 911 Carrera",
+            "userName": "Rohan Verma",
+            "providerName": "LuxeDrive Motors",
+            "reason": "Late Return & Minor Bumper Scuff",
+            "claimAmount": 7500,
+            "escrowHeld": 15000,
+            "priority": "high",
+            "status": "open",
+            "resolution": "",
+            "createdAt": "2026-12-09T06:00:00Z",
+        },
+        {
+            "id": "DSP-298",
+            "orderCode": "#RLX-8401",
+            "productTitle": "Sony A7 IV Kit",
+            "userName": "Kabir Mehta",
+            "providerName": "ProCam Studio",
+            "reason": "Missing Lens Hood on Return",
+            "claimAmount": 1500,
+            "escrowHeld": 5000,
+            "priority": "medium",
+            "status": "investigating",
+            "resolution": "Deduction of ₹1,500 proposed pending photo verification.",
+            "createdAt": "2026-12-08T12:00:00Z",
+        },
+    ],
+    "promos": [
+        {"id": "PRM-1", "code": "LUX20", "discountText": "20% Off • Up to ₹1,500", "usesCount": 412, "status": "active"},
+        {"id": "PRM-2", "code": "FIRST500", "discountText": "₹500 Flat Off", "usesCount": 1240, "status": "active"},
+        {"id": "PRM-3", "code": "WEEKENDPRO", "discountText": "₹1,000 Off", "usesCount": 89, "status": "active"},
+    ],
+    "admins": [
+        {"id": "adm_1", "role": "Super Admin", "userControl": True, "providerKyc": True, "payouts": True, "disputes": True, "systemSettings": True, "status": "Full Access"},
+        {"id": "adm_2", "role": "KYC Officer", "userControl": True, "providerKyc": True, "payouts": False, "disputes": False, "systemSettings": False, "status": "Restricted"},
+        {"id": "adm_3", "role": "Finance Ops", "userControl": False, "providerKyc": False, "payouts": True, "disputes": True, "systemSettings": False, "status": "Restricted"},
+        {"id": "adm_4", "role": "Support Lead", "userControl": True, "providerKyc": False, "payouts": False, "disputes": True, "systemSettings": False, "status": "Restricted"},
+    ],
+    "audit_logs": [
+        {"id": "log_1", "message": "Admin approved Apex Luxury GSTIN", "ago": "4m ago"},
+        {"id": "log_2", "message": "Escrow ₹5,000 released #RLX-8492", "ago": "12m ago"},
+        {"id": "log_3", "message": "Role updated: Rohan V. → Finance Ops", "ago": "28m ago"},
+        {"id": "log_4", "message": "Broadcast sent to 42,150 users", "ago": "1h ago"},
+    ],
+    "settings": {
+        "global": {
+            "platformControls": {
+                "mandatoryUserKyc": True,
+                "providerAutoApprove": False,
+                "instantUpiCheckout": True,
+                "qrOtpHandover": True,
+                "emergencyMaintenance": False,
+                "minSecurityDeposit": 5000,
+                "autoHideBelowRating": True,
+            },
+            "financialRules": {
+                "defaultCommission": 12,
+                "userServiceFee": 3,
+                "latePenaltyPerDay": 500,
+                "gstRate": 18,
+                "autoReleaseDeposit24h": True,
+                "instantPayoutThreshold": 50000,
+            },
+            "heroBanner": {
+                "title": "Rent Premium Products",
+                "subtitle": "On Rent. For Your Needs.",
+                "imageUrl": "../assets/images/products/hero-camera.svg",
+            },
+            "lastModifiedBy": "Aarav Shah",
+            "lastModifiedText": "12 mins ago",
+        }
+    },
+}
+
+
+class DataStore:
+    """Unified repository supporting live Firestore and local DEMO_MODE."""
+
+    def __init__(self) -> None:
+        self._memory: Dict[str, Any] = DEFAULT_SEED
+
+    @property
+    def is_demo(self) -> bool:
+        return get_settings().demo_mode
+
+    def list_collection(self, name: str) -> List[Dict[str, Any]]:
+        if self.is_demo:
+            return list(self._memory.get(name, []))
+        docs = get_db().collection(name).stream()
+        items = []
+        for d in docs:
+            row = d.to_dict() or {}
+            row.setdefault("id", d.id)
+            items.append(row)
+        return items
+
+    def get_doc(self, collection: str, doc_id: str) -> Optional[Dict[str, Any]]:
+        if self.is_demo:
+            if collection == "settings":
+                return self._memory["settings"].get(doc_id)
+            return next((x for x in self._memory.get(collection, []) if x.get("id") == doc_id), None)
+        snap = get_db().collection(collection).document(doc_id).get()
+        if not snap.exists:
+            return None
+        data = snap.to_dict() or {}
+        data.setdefault("id", snap.id)
+        return data
+
+    def create_doc(self, collection: str, data: Dict[str, Any], doc_id: Optional[str] = None) -> Dict[str, Any]:
+        doc_id = doc_id or str(uuid.uuid4())[:8].upper()
+        payload = {**data, "id": doc_id, "createdAt": data.get("createdAt") or now_iso()}
+        if self.is_demo:
+            self._memory.setdefault(collection, []).insert(0, payload)
+            return payload
+        get_db().collection(collection).document(doc_id).set(payload)
+        return payload
+
+    def update_doc(self, collection: str, doc_id: str, updates: Dict[str, Any]) -> Optional[Dict[str, Any]]:
+        if self.is_demo:
+            if collection == "settings":
+                target = self._memory["settings"].setdefault(doc_id, {})
+                target.update(updates)
+                return target
+            items = self._memory.get(collection, [])
+            for item in items:
+                if item.get("id") == doc_id:
+                    item.update(updates)
+                    return item
+            return None
+        ref = get_db().collection(collection).document(doc_id)
+        if not ref.get().exists:
+            return None
+        ref.update(updates)
+        snap = ref.get()
+        res = snap.to_dict() or {}
+        res.setdefault("id", snap.id)
+        return res
+
+    def delete_doc(self, collection: str, doc_id: str) -> bool:
+        if self.is_demo:
+            items = self._memory.get(collection, [])
+            before = len(items)
+            self._memory[collection] = [x for x in items if x.get("id") != doc_id]
+            return len(self._memory[collection]) < before
+        ref = get_db().collection(collection).document(doc_id)
+        if not ref.get().exists:
+            return False
+        ref.delete()
+        return True
+
+    def add_audit(self, message: str) -> None:
+        entry = {"id": f"log_{uuid.uuid4().hex[:6]}", "message": message, "ago": "just now", "createdAt": now_iso()}
+        if self.is_demo:
+            self._memory.setdefault("audit_logs", []).insert(0, entry)
+        else:
+            get_db().collection("audit_logs").document(entry["id"]).set(entry)
+
+
+store = DataStore()

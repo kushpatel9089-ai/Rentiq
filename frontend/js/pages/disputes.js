@@ -1,0 +1,139 @@
+import { apiFetch, requireAuth } from '../services/api.js';
+import { renderSidebar } from '../components/sidebar.js';
+import { renderHeader } from '../components/header.js';
+import { showToast } from '../components/toast.js';
+import { escapeHtml, formatINR } from '../utils/format.js';
+
+if (!requireAuth()) throw new Error('Unauthorized');
+
+let currentStatus = 'all';
+let currentSearch = '';
+let disputes = [];
+let selectedId = null;
+
+renderSidebar('disputes');
+renderHeader({
+  breadcrumb: 'Operations / Disputes & Claims',
+  title: 'Disputes & Claims Resolution',
+  searchPlaceholder: 'Search claim ID, order #RLX, user, provider...',
+  onSearch: (q) => {
+    currentSearch = q;
+    loadDisputes();
+  },
+});
+
+function statusBadge(s) {
+  if (s === 'resolved') return `<span class="badge badge-success">Resolved</span>`;
+  if (s === 'investigating') return `<span class="badge badge-pending">Investigating</span>`;
+  return `<span class="badge badge-danger">Open</span>`;
+}
+
+function renderPanel(d) {
+  const panel = document.getElementById('disputePanel');
+  if (!d) {
+    panel.innerHTML = `<div style="color:var(--text-muted);">Select a claim to inspect.</div>`;
+    return;
+  }
+  panel.innerHTML = `
+    <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;">
+      <strong>Claim ${escapeHtml(d.id)}</strong>
+      ${statusBadge(d.status)}
+    </div>
+    <div style="font-weight:700;font-size:14px;">${escapeHtml(d.productTitle)} (${escapeHtml(d.orderCode)})</div>
+    <div class="sub-line" style="margin:4px 0 12px;">${escapeHtml(d.userName)} vs ${escapeHtml(d.providerName)}</div>
+
+    <div style="background:var(--bg-page);border-radius:10px;padding:10px;margin-bottom:12px;font-size:12px;">
+      <div><strong>Reason:</strong> ${escapeHtml(d.reason)}</div>
+      <div style="margin-top:4px;">Claimed: <strong class="tabular-nums">${formatINR(d.claimAmount)}</strong> • Escrow Held: <strong class="tabular-nums">${formatINR(d.escrowHeld)}</strong></div>
+    </div>
+
+    <div class="form-group">
+      <label class="form-label">Escrow Deduction / Refund (₹)</label>
+      <input class="form-control tabular-nums" id="claimRefundInput" type="number" value="${d.claimAmount || 0}" min="0">
+    </div>
+    <div class="form-group">
+      <label class="form-label">Resolution Notes</label>
+      <textarea class="form-control" id="claimResolutionInput" rows="3" placeholder="Enter arbitration summary...">${escapeHtml(d.resolution || '')}</textarea>
+    </div>
+
+    <div style="display:flex;flex-direction:column;gap:8px;">
+      <button type="button" class="btn btn-dark btn-block" id="resolveClaimBtn">Resolve &amp; Settle Escrow</button>
+      <button type="button" class="btn btn-outline btn-block" id="investigateClaimBtn">Mark Investigating</button>
+    </div>
+  `;
+
+  async function save(status) {
+    const resolution = panel.querySelector('#claimResolutionInput').value.trim() || 'Reviewed by Support Lead.';
+    const refundAmount = Number(panel.querySelector('#claimRefundInput').value || 0);
+    const updated = await apiFetch(`/disputes/${d.id}/resolve`, {
+      method: 'PATCH',
+      body: JSON.stringify({ status, resolution, refundAmount }),
+    });
+    Object.assign(d, updated);
+    renderTable();
+    renderPanel(d);
+    showToast(`Claim ${d.id} updated to ${status}`);
+  }
+
+  panel.querySelector('#resolveClaimBtn').onclick = () => save('resolved');
+  panel.querySelector('#investigateClaimBtn').onclick = () => save('investigating');
+}
+
+function renderTable() {
+  const tbody = document.getElementById('disputesTableBody');
+  if (!disputes.length) {
+    tbody.innerHTML = `<tr><td colspan="6" style="text-align:center;color:var(--text-muted);padding:24px;">No disputes found.</td></tr>`;
+    return;
+  }
+  tbody.innerHTML = disputes
+    .map((d) => `
+      <tr class="${d.id === selectedId ? 'selected-lavender' : ''}" data-id="${d.id}">
+        <td><strong>${escapeHtml(d.id)}</strong></td>
+        <td>
+          <strong>${escapeHtml(d.orderCode)}</strong>
+          <div class="sub-line">${escapeHtml(d.productTitle)}</div>
+        </td>
+        <td>
+          <div>${escapeHtml(d.userName)}</div>
+          <div class="sub-line">vs ${escapeHtml(d.providerName)}</div>
+        </td>
+        <td class="tabular-nums"><strong>${formatINR(d.claimAmount)}</strong></td>
+        <td><span class="badge ${d.priority === 'high' ? 'badge-warning' : 'badge-neutral'}">${escapeHtml(d.priority)}</span></td>
+        <td>${statusBadge(d.status)}</td>
+      </tr>
+    `)
+    .join('');
+
+  tbody.querySelectorAll('tr[data-id]').forEach((tr) => {
+    tr.onclick = () => {
+      selectedId = tr.dataset.id;
+      renderTable();
+      renderPanel(disputes.find((x) => x.id === selectedId));
+    };
+  });
+}
+
+async function loadDisputes() {
+  try {
+    const data = await apiFetch(`/disputes?status=${currentStatus}&search=${encodeURIComponent(currentSearch)}`);
+    disputes = data.items;
+    if (!selectedId || !disputes.some((d) => d.id === selectedId)) {
+      selectedId = disputes[0]?.id || null;
+    }
+    renderTable();
+    renderPanel(disputes.find((d) => d.id === selectedId));
+  } catch (err) {
+    showToast(err.message, 'error');
+  }
+}
+
+document.getElementById('disputeTabs').addEventListener('click', (e) => {
+  const btn = e.target.closest('.pill-tab');
+  if (!btn) return;
+  document.querySelectorAll('#disputeTabs .pill-tab').forEach((b) => b.classList.remove('active'));
+  btn.classList.add('active');
+  currentStatus = btn.dataset.status;
+  loadDisputes();
+});
+
+loadDisputes();

@@ -1,0 +1,131 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>RentLux Admin — Listings &amp; Catalog Moderation</title>
+  <link rel="icon" type="image/svg+xml" href="../assets/logo/favicon.svg">
+  <link rel="stylesheet" href="../css/variables.css">
+  <link rel="stylesheet" href="../css/global.css">
+  <style>
+    .cat-pills { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 14px; }
+    .cat-pill.mint { background: var(--accent-mint); border-color: #bfe8d3; color: var(--accent-mint-text); font-weight: 600; }
+    .cat-pill.lavender { background: var(--accent-lavender); border-color: #d6cff0; color: var(--accent-lavender-text); font-weight: 600; }
+    .toolbar-row {
+      display: flex; align-items: center; justify-content: space-between;
+      flex-wrap: wrap; gap: 10px; margin-bottom: 16px;
+    }
+    .product-grid {
+      display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px;
+    }
+    .product-card {
+      background: var(--bg-surface); border: 1px solid var(--border-card);
+      border-radius: var(--radius-lg); padding: 16px; box-shadow: var(--shadow-card);
+      display: flex; flex-direction: column; gap: 10px;
+    }
+    .product-thumb-row { display: flex; align-items: flex-start; justify-content: space-between; }
+    .product-thumb {
+      width: 96px; height: 68px; border-radius: 10px; background: var(--bg-page);
+      object-fit: cover; border: 1px solid var(--border-subtle);
+    }
+    .product-title { font-size: 14.5px; font-weight: 700; }
+    .product-meta { font-size: 11.5px; color: var(--text-muted); }
+    .product-price { font-size: 13.5px; font-weight: 700; }
+    .product-footer {
+      display: flex; align-items: center; justify-content: space-between; gap: 8px;
+      padding-top: 6px; border-top: 1px solid var(--border-subtle); flex-wrap: wrap;
+    }
+    .rule-box {
+      border-radius: var(--radius-md); padding: 12px 14px; margin-bottom: 10px;
+    }
+    .rule-box.lavender { background: var(--accent-lavender-soft); border: 1px solid #DCD6F2; }
+    .rule-box.mint { background: var(--accent-mint-soft); border: 1px solid #C2EBD7; }
+    .hero-preview {
+      display: flex; align-items: center; justify-content: space-between; gap: 10px;
+      padding: 10px; border: 1px solid var(--border-subtle); border-radius: var(--radius-sm);
+      margin-bottom: 10px;
+    }
+    .bottom-stats {
+      display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px;
+      padding-top: 12px; border-top: 1px solid var(--border-subtle); margin-top: 14px;
+    }
+    @media (max-width: 960px) {
+      .product-grid { grid-template-columns: 1fr; }
+    }
+  </style>
+</head>
+<body>
+  <div class="app-shell">
+    <div id="sidebarMount"></div>
+    <div class="main-wrapper">
+      <div id="headerMount"></div>
+
+      <main class="page-content">
+        <div class="cat-pills" id="categoryPills"></div>
+
+        <section class="split-layout">
+          <div>
+            <div class="toolbar-row">
+              <div class="pill-tabs" id="statusFilterTabs">
+                <button type="button" class="pill-tab" data-status="pending_review">Pending Approval (23)</button>
+                <button type="button" class="pill-tab active" data-status="all">Live (3,980)</button>
+                <button type="button" class="pill-tab" data-status="flagged">Flagged (9)</button>
+                <button type="button" class="pill-tab" data-status="taken_down">Taken Down (206)</button>
+              </div>
+              <div style="display:flex;align-items:center;gap:8px;">
+                <label style="display:inline-flex;align-items:center;gap:6px;font-size:12px;cursor:pointer;">
+                  <input type="checkbox" id="selectAllProducts"> Select All
+                </label>
+                <button type="button" class="btn btn-dark btn-sm" id="approveSelectedBtn">Approve Selected</button>
+                <button type="button" class="btn btn-outline btn-sm" id="removeSelectedBtn">Remove Selected</button>
+              </div>
+            </div>
+
+            <div class="product-grid" id="productGrid"></div>
+          </div>
+
+          <aside class="card">
+            <div class="card-header" style="margin-bottom:12px;">
+              <h2 class="card-title">Category &amp; Deposit Rules</h2>
+            </div>
+
+            <div class="rule-box lavender">
+              <div style="font-weight:700;font-size:13px;">Electronics Rules</div>
+              <div style="font-size:11.5px;color:var(--text-secondary);">Max ₹2,500/day • Min Deposit 10x</div>
+            </div>
+            <div class="rule-box mint">
+              <div style="font-weight:700;font-size:13px;">Luxury Cars</div>
+              <div style="font-size:11.5px;color:var(--text-secondary);">KYC Level 2 Required • Deposit Lock</div>
+            </div>
+
+            <div style="display:flex;align-items:center;justify-content:space-between;padding:10px 0 14px;">
+              <span style="font-weight:600;font-size:12.5px;">Auto-Hide Below 3.5★</span>
+              <label class="toggle"><input type="checkbox" id="autoHideToggle" checked><span class="toggle-slider"></span></label>
+            </div>
+
+            <div style="border:1px solid var(--border-subtle);border-radius:var(--radius-md);padding:12px;">
+              <div style="font-weight:600;font-size:12.5px;margin-bottom:8px;">Homepage Hero Banner Control</div>
+              <div class="hero-preview">
+                <div>
+                  <div style="font-weight:700;font-size:12px;" id="heroTitlePreview">Rent Premium Products</div>
+                  <div style="font-size:11px;color:var(--text-muted);" id="heroSubPreview">On Rent. For Your Needs.</div>
+                </div>
+                <img src="../assets/images/products/hero-camera.svg" alt="Hero" width="64" height="40" style="border-radius:6px;">
+              </div>
+              <button type="button" class="btn btn-dark btn-block btn-sm" id="updateBannerBtn">Update Banner</button>
+            </div>
+
+            <div class="bottom-stats">
+              <div><div class="product-meta">Total Active:</div><strong class="tabular-nums" style="font-size:15px;">4,218</strong></div>
+              <div><div class="product-meta">Avg Daily Rate:</div><strong class="tabular-nums" style="font-size:15px;">₹1,840</strong></div>
+              <div><div class="product-meta">Global Escrow:</div><strong class="tabular-nums" style="font-size:15px;">12%</strong></div>
+            </div>
+          </aside>
+        </section>
+      </main>
+    </div>
+  </div>
+
+  <script type="module" src="../js/pages/listings.js"></script>
+</body>
+</html>
