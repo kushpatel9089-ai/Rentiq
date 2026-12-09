@@ -51,7 +51,15 @@ async def global_exception_handler(_request: Request, exc: Exception):
 
 @app.get("/health")
 def health_check():
-    return {"status": "ok", "service": "rentlux-admin-api", "demo_mode": settings.demo_mode}
+    import os
+    has_json = bool((settings.firebase_service_account_json or os.getenv("FIREBASE_SERVICE_ACCOUNT_JSON", "")).strip())
+    has_file = bool(settings.firebase_service_account_path and os.path.exists(settings.firebase_service_account_path))
+    return {
+        "status": "ok",
+        "service": "rentlux-admin-api",
+        "demo_mode": settings.demo_mode,
+        "firebase_configured": has_json or has_file,
+    }
 
 
 prefix = settings.api_v1_prefix

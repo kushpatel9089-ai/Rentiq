@@ -25,11 +25,17 @@ def init_firebase() -> Optional[firebase_admin.App]:
         return _firebase_app
 
     cred = None
-    if settings.firebase_service_account_json:
-        info = json.loads(settings.firebase_service_account_json)
+    raw_json = (settings.firebase_service_account_json or os.getenv("FIREBASE_SERVICE_ACCOUNT_JSON", "")).strip()
+    if raw_json:
+        info = json.loads(raw_json)
+        if isinstance(info.get("private_key"), str):
+            info["private_key"] = info["private_key"].replace("\\n", "\n")
         cred = credentials.Certificate(info)
     elif settings.firebase_service_account_path and os.path.exists(settings.firebase_service_account_path):
         cred = credentials.Certificate(settings.firebase_service_account_path)
+
+    if cred is None:
+        raise RuntimeError("Firebase service account credentials are not configured (set FIREBASE_SERVICE_ACCOUNT_JSON).")
 
     options = {}
     if settings.firebase_storage_bucket:
