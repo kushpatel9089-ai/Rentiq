@@ -1,0 +1,78 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>RentLux Admin — Manage Categories</title>
+  <link rel="icon" type="image/svg+xml" href="../assets/logo/favicon.svg">
+  <link rel="stylesheet" href="../css/variables.css">
+  <link rel="stylesheet" href="../css/global.css">
+  <style>
+    .cat-thumb { width: 42px; height: 32px; border-radius: 8px; object-fit: cover; border: 1px solid var(--border-subtle); background: var(--bg-page); }
+    .sub-line { font-size: 11px; color: var(--text-muted); }
+  </style>
+</head>
+<body>
+  <div class="app-shell">
+    <div id="sidebarMount"></div>
+    <div class="main-wrapper">
+      <div id="headerMount"></div>
+
+      <main class="page-content">
+        <section class="kpi-grid">
+          <div class="kpi-card dark">
+            <div class="kpi-label">Total Categories</div>
+            <div class="kpi-value tabular-nums" id="catTotal">0</div>
+            <div class="kpi-sub">Shared with mobile app</div>
+          </div>
+          <div class="kpi-card mint">
+            <div class="kpi-label">Active Categories</div>
+            <div class="kpi-value tabular-nums" id="catActive">0</div>
+            <div class="kpi-sub">Visible in catalog</div>
+          </div>
+          <div class="kpi-card lavender">
+            <div class="kpi-label">Linked Products</div>
+            <div class="kpi-value tabular-nums" id="catProducts">0</div>
+            <div class="kpi-sub">Across all categories</div>
+          </div>
+          <div class="kpi-card">
+            <div class="kpi-label">Disabled</div>
+            <div class="kpi-value tabular-nums" id="catDisabled">0</div>
+            <div class="kpi-sub">Hidden from users</div>
+          </div>
+        </section>
+
+        <section class="card">
+          <div class="card-header">
+            <div>
+              <h2 class="card-title">All Categories</h2>
+              <div class="card-subtitle">Categories with linked products cannot be deleted until products are reassigned</div>
+            </div>
+          </div>
+
+          <div class="table-wrap">
+            <table class="data-table">
+              <thead>
+                <tr>
+                  <th>Category</th>
+                  <th>Products</th>
+                  <th>Max Daily Rate</th>
+                  <th>KYC Level</th>
+                  <th>Created Date (IST)</th>
+                  <th>Enabled</th>
+                  <th style="text-align:right;">Actions</th>
+                </tr>
+              </thead>
+              <tbody id="categoriesTableBody"></tbody>
+            </table>
+          </div>
+
+          <div class="table-footer" id="categoriesFooter"></div>
+        </section>
+      </main>
+    </div>
+  </div>
+
+  <script type="module" src="../js/pages/categories.js"></script>
+</body>
+</html>

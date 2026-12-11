@@ -1,14 +1,17 @@
 import { apiFetch, requireAuth } from '../services/api.js';
 import { renderSidebar } from '../components/sidebar.js';
 import { renderHeader } from '../components/header.js';
+import { renderPagination } from '../components/pagination.js';
 import { showToast } from '../components/toast.js';
-import { downloadCsvText, escapeHtml, formatINR } from '../utils/format.js';
+import { debounce, downloadCsvText, escapeHtml, formatINR } from '../utils/format.js';
 
 if (!requireAuth()) throw new Error('Unauthorized');
 
 let currentTab = 'provider_payouts';
 let currentStatus = 'all';
 let currentSearch = '';
+let currentMonth = 'all';
+let currentPage = 1;
 
 renderSidebar('finance');
 renderHeader({
@@ -16,7 +19,12 @@ renderHeader({
   title: 'Finance, Escrow & Payout Control',
   searchPlaceholder: '',
   actionsHtml: `
-    <button type="button" class="btn btn-outline">Dec 2026 ▾</button>
+    <select class="form-control" id="financeMonthSelect" style="width:136px;height:36px;font-size:12px;">
+      <option value="all">All Months</option>
+      <option value="2026-12">Dec 2026</option>
+      <option value="2026-11">Nov 2026</option>
+      <option value="2026-10">Oct 2026</option>
+    </select>
     <button type="button" class="btn btn-outline" id="gstReportBtn">↓ Download GST Report</button>
     <button type="button" class="btn btn-dark" id="batchPayoutBtn">Process Batch Payouts →</button>
   `,
@@ -51,49 +59,86 @@ function actionButtons(tx) {
 
 async function loadTransactions() {
   try {
-    const data = await apiFetch(`/finance/transactions?tab=${currentTab}&status=${currentStatus}&search=${encodeURIComponent(currentSearch)}`);
+    const data = await apiFetch(
+      `/finance/transactions?tab=${currentTab}&status=${currentStatus}&month=${currentMonth}&search=${encodeURIComponent(currentSearch)}&page=${currentPage}&limit=10`
+    );
     const tbody = document.getElementById('financeTableBody');
     if (!data.items.length) {
       tbody.innerHTML = `<tr><td colspan="6" style="text-align:center;color:var(--text-muted);padding:24px;">No transactions found.</td></tr>`;
-      return;
-    }
-    tbody.innerHTML = data.items
-      .map((tx) => `
-        <tr>
-          <td><strong>${escapeHtml(tx.refCode)}</strong></td>
-          <td>
-            <strong>${escapeHtml(tx.recipientName)}</strong>
-            <div class="sub-line">(${escapeHtml(tx.recipientRole)})</div>
-          </td>
-          <td>
-            <div>${escapeHtml(tx.orderCode)}</div>
-            <div class="sub-line">${(tx.breakdown || []).map((b) => `• ${escapeHtml(b)}`).join(' &nbsp; ')}</div>
-          </td>
-          <td class="tabular-nums"><strong>${formatINR(tx.netAmount)}</strong></td>
-          <td>${statusBadge(tx.status)}</td>
-          <td>${actionButtons(tx)}</td>
-        </tr>
-      `)
-      .join('');
+    } else {
+      tbody.innerHTML = data.items
+        .map((tx) => `
+          <tr>
+            <td><strong>${escapeHtml(tx.refCode)}</strong></td>
+            <td>
+              <strong>${escapeHtml(tx.recipientName)}</strong>
+              <div class="sub-line">(${escapeHtml(tx.recipientRole)})</div>
+            </td>
+            <td>
+              <div>${escapeHtml(tx.orderCode)}</div>
+              <div class="sub-line">${(tx.breakdown || []).map((b) => `• ${escapeHtml(b)}`).join(' &nbsp; ')}</div>
+            </td>
+            <td class="tabular-nums"><strong>${formatINR(tx.netAmount)}</strong></td>
+            <td>${statusBadge(tx.status)}</td>
+            <td>${actionButtons(tx)}</td>
+          </tr>
+        `)
+        .join('');
 
-    tbody.querySelectorAll('.tx-act').forEach((btn) => {
-      btn.onclick = async () => {
-        await apiFetch(`/finance/transactions/${btn.dataset.id}/action`, {
-          method: 'POST',
-          body: JSON.stringify({ action: btn.dataset.act }),
-        });
-        showToast(`Transaction ${btn.dataset.id} updated`);
+      tbody.querySelectorAll('.tx-act').forEach((btn) => {
+        btn.onclick = async () => {
+          btn.disabled = true;
+          try {
+            await apiFetch(`/finance/transactions/${btn.dataset.id}/action`, {
+              method: 'POST',
+              body: JSON.stringify({ action: btn.dataset.act }),
+            });
+            showToast(`Transaction ${btn.dataset.id} updated`);
+            loadSummary();
+            loadTransactions();
+          } catch (err) {
+            showToast(err.message, 'error');
+            btn.disabled = false;
+          }
+        };
+      });
+    }
+
+    let footer = document.getElementById('financePagination');
+    if (!footer) {
+      footer = document.createElement('div');
+      footer.id = 'financePagination';
+      footer.className = 'table-footer';
+      document.querySelector('.table-wrap').after(footer);
+    }
+    renderPagination(footer, {
+      page: data.page || 1,
+      totalPages: data.totalPages || 1,
+      total: data.total || 0,
+      label: 'transactions',
+      onPageChange: (next) => {
+        currentPage = next;
         loadTransactions();
-      };
+      },
     });
   } catch (err) {
     showToast(err.message, 'error');
   }
 }
 
-async function loadRules() {
+async function loadSummary() {
   try {
-    const summary = await apiFetch('/finance/summary');
+    const summary = await apiFetch(`/finance/summary?month=${currentMonth}`);
+    const k = summary.kpis || {};
+    document.getElementById('finCommission').textContent = formatINR(k.commissionEarned);
+    document.getElementById('finCommissionSub').textContent = k.commissionGrowth || '12% system fee';
+    document.getElementById('finEscrow').textContent = formatINR(k.escrowHeld);
+    document.getElementById('finHoldsSub').textContent = `${k.activeHolds || 0} active holds`;
+    document.getElementById('finPending').textContent = formatINR(k.pendingPayouts);
+    document.getElementById('finReadySub').textContent = `${k.readyToRelease || 0} ready to release`;
+    document.getElementById('finRefunds').textContent = formatINR(k.refundsQueue);
+    document.getElementById('finAwaitSub').textContent = `${k.awaitingRefunds || 0} deposits awaiting`;
+
     const r = summary.rules || {};
     if (r.defaultCommission != null) document.getElementById('ruleComm').value = r.defaultCommission;
     if (r.userServiceFee != null) document.getElementById('ruleFee').value = r.userServiceFee;
@@ -106,51 +151,83 @@ async function loadRules() {
   }
 }
 
+document.getElementById('financeMonthSelect').onchange = (e) => {
+  currentMonth = e.target.value;
+  currentPage = 1;
+  loadSummary();
+  loadTransactions();
+};
+
 document.getElementById('financeTabs').addEventListener('click', (e) => {
   const btn = e.target.closest('.pill-tab');
   if (!btn) return;
   document.querySelectorAll('#financeTabs .pill-tab').forEach((b) => b.classList.remove('active'));
   btn.classList.add('active');
   currentTab = btn.dataset.tab;
+  currentPage = 1;
   loadTransactions();
 });
 
 document.getElementById('txStatusSelect').onchange = (e) => {
   currentStatus = e.target.value;
+  currentPage = 1;
   loadTransactions();
 };
 
-document.getElementById('txSearchInput').oninput = (e) => {
+document.getElementById('txSearchInput').oninput = debounce((e) => {
   currentSearch = e.target.value.trim();
+  currentPage = 1;
   loadTransactions();
+}, 250);
+
+document.getElementById('updateRulesBtn').onclick = async (e) => {
+  const btn = e.currentTarget;
+  btn.disabled = true;
+  try {
+    await apiFetch('/finance/rules', {
+      method: 'PATCH',
+      body: JSON.stringify({
+        defaultCommission: Number(document.getElementById('ruleComm').value),
+        userServiceFee: Number(document.getElementById('ruleFee').value),
+        latePenaltyPerDay: Number(document.getElementById('rulePenalty').value),
+        gstRate: Number(document.getElementById('ruleGst').value),
+        autoReleaseDeposit24h: document.getElementById('ruleAutoRel').checked,
+        instantPayoutThreshold: Number(document.getElementById('ruleThresh').value),
+      }),
+    });
+    showToast('Global financial rules updated');
+    loadSummary();
+  } catch (err) {
+    showToast(err.message, 'error');
+  } finally {
+    btn.disabled = false;
+  }
 };
 
-document.getElementById('updateRulesBtn').onclick = async () => {
-  await apiFetch('/finance/rules', {
-    method: 'PATCH',
-    body: JSON.stringify({
-      defaultCommission: Number(document.getElementById('ruleComm').value),
-      userServiceFee: Number(document.getElementById('ruleFee').value),
-      latePenaltyPerDay: Number(document.getElementById('rulePenalty').value),
-      gstRate: Number(document.getElementById('ruleGst').value),
-      autoReleaseDeposit24h: document.getElementById('ruleAutoRel').checked,
-      instantPayoutThreshold: Number(document.getElementById('ruleThresh').value),
-    }),
-  });
-  showToast('Global financial rules updated');
-};
-
-document.getElementById('batchPayoutBtn').onclick = async () => {
-  const res = await apiFetch('/finance/batch-payout', { method: 'POST' });
-  showToast(`Released ${res.released} ready payouts`);
-  loadTransactions();
+document.getElementById('batchPayoutBtn').onclick = async (e) => {
+  const btn = e.currentTarget;
+  btn.disabled = true;
+  try {
+    const res = await apiFetch('/finance/batch-payout', { method: 'POST' });
+    showToast(`Released ${res.released} ready payouts`);
+    loadSummary();
+    loadTransactions();
+  } catch (err) {
+    showToast(err.message, 'error');
+  } finally {
+    btn.disabled = false;
+  }
 };
 
 document.getElementById('gstReportBtn').onclick = async () => {
-  const csv = await apiFetch('/finance/gst-report');
-  downloadCsvText('rentlux_gst_report_dec_2026.csv', csv);
-  showToast('GST report downloaded');
+  try {
+    const csv = await apiFetch(`/finance/gst-report?month=${currentMonth}`);
+    downloadCsvText(`rentlux_gst_report_${currentMonth}.csv`, csv);
+    showToast('GST report downloaded');
+  } catch (err) {
+    showToast(err.message, 'error');
+  }
 };
 
-loadRules();
+loadSummary();
 loadTransactions();

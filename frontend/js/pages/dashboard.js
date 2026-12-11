@@ -1,10 +1,17 @@
 import { apiFetch, requireAuth } from '../services/api.js';
 import { renderSidebar } from '../components/sidebar.js';
 import { renderHeader } from '../components/header.js';
+import { renderPagination } from '../components/pagination.js';
 import { showToast } from '../components/toast.js';
 import { escapeHtml, formatINR } from '../utils/format.js';
 
 if (!requireAuth()) throw new Error('Unauthorized');
+
+let currentRange = '30d';
+let currentMonth = 'all';
+let currentFilter = 'all';
+let currentSearch = '';
+let currentPage = 1;
 
 renderSidebar('dashboard');
 renderHeader({
@@ -12,8 +19,19 @@ renderHeader({
   title: 'Executive Overview Dashboard',
   searchPlaceholder: 'Search users, providers, orders, GSTIN...',
   actionsHtml: `
+    <select class="form-control" id="dashboardMonthSelect" style="width:136px;height:36px;font-size:12px;">
+      <option value="all">All Months</option>
+      <option value="2026-12">Dec 2026</option>
+      <option value="2026-11">Nov 2026</option>
+      <option value="2026-10">Oct 2026</option>
+    </select>
     <a href="settings.html#broadcast" class="btn btn-dark">+ Broadcast Alert</a>
   `,
+  onSearch: (q) => {
+    currentSearch = q;
+    currentPage = 1;
+    loadActivity();
+  },
 });
 
 let chartInstance = null;
@@ -87,9 +105,9 @@ function renderChart(chartData) {
   });
 }
 
-async function loadSummary(range = '30d') {
+async function loadSummary() {
   try {
-    const data = await apiFetch(`/dashboard/summary?range=${range}`);
+    const data = await apiFetch(`/dashboard/summary?range=${currentRange}&month=${currentMonth}`);
     const k = data.kpis;
     document.getElementById('kpiRevenue').textContent = formatINR(k.totalRevenue);
     document.getElementById('kpiMom').textContent = k.revenueGrowthMom;
@@ -117,46 +135,65 @@ async function loadSummary(range = '30d') {
   }
 }
 
-async function loadActivity(filter = 'all') {
+async function loadActivity() {
   try {
-    const data = await apiFetch(`/dashboard/activity?filter=${filter}`);
+    const data = await apiFetch(
+      `/dashboard/activity?filter=${currentFilter}&month=${currentMonth}&search=${encodeURIComponent(currentSearch)}&page=${currentPage}&limit=5`
+    );
     const tbody = document.getElementById('activityTableBody');
     if (!data.items.length) {
       tbody.innerHTML = `<tr><td colspan="6" style="text-align:center;color:var(--text-muted);padding:24px;">No activity found for this filter.</td></tr>`;
-      return;
+    } else {
+      tbody.innerHTML = data.items
+        .map((row) => {
+          let badgeCls = 'badge-success';
+          if (row.status === 'Pending Handover') badgeCls = 'badge-pending';
+          if (row.status === 'Completed') badgeCls = 'badge-neutral';
+          return `
+            <tr>
+              <td><strong>${escapeHtml(row.orderLabel)}</strong></td>
+              <td>${escapeHtml(row.userName)}</td>
+              <td>${escapeHtml(row.providerName)}</td>
+              <td class="tabular-nums">${escapeHtml(row.amountLabel)}</td>
+              <td><span class="badge ${badgeCls}">${escapeHtml(row.status)}</span></td>
+              <td style="text-align:right;">
+                <a href="orders.html?id=${encodeURIComponent(row.id)}" class="btn btn-sm btn-dark">Manage</a>
+              </td>
+            </tr>
+          `;
+        })
+        .join('');
     }
-    tbody.innerHTML = data.items
-      .slice(0, 4)
-      .map((row) => {
-        let badgeCls = 'badge-success';
-        if (row.status === 'Pending Handover') badgeCls = 'badge-pending';
-        if (row.status === 'Completed') badgeCls = 'badge-neutral';
-        return `
-          <tr>
-            <td><strong>${escapeHtml(row.orderLabel)}</strong></td>
-            <td>${escapeHtml(row.userName)}</td>
-            <td>${escapeHtml(row.providerName)}</td>
-            <td class="tabular-nums">${escapeHtml(row.amountLabel)}</td>
-            <td><span class="badge ${badgeCls}">${escapeHtml(row.status)}</span></td>
-            <td style="text-align:right;">
-              <a href="orders.html?id=${encodeURIComponent(row.id)}" class="btn btn-sm btn-dark">Manage</a>
-            </td>
-          </tr>
-        `;
-      })
-      .join('');
-    document.getElementById('activityCountLabel').textContent = `Showing 1–${Math.min(4, data.items.length)} of ${data.total} live events`;
+    const footer = document.querySelector('.table-footer');
+    renderPagination(footer, {
+      page: data.page || 1,
+      totalPages: Math.max(1, Math.ceil((data.total || 0) / (data.limit || 5))),
+      total: data.total || 0,
+      label: 'live events',
+      onPageChange: (next) => {
+        currentPage = next;
+        loadActivity();
+      },
+    });
   } catch (err) {
     showToast(err.message, 'error');
   }
 }
+
+document.getElementById('dashboardMonthSelect').addEventListener('change', (e) => {
+  currentMonth = e.target.value;
+  currentPage = 1;
+  loadSummary();
+  loadActivity();
+});
 
 document.getElementById('rangeTabs').addEventListener('click', (e) => {
   const btn = e.target.closest('.pill-tab');
   if (!btn) return;
   document.querySelectorAll('#rangeTabs .pill-tab').forEach((b) => b.classList.remove('active'));
   btn.classList.add('active');
-  loadSummary(btn.dataset.range);
+  currentRange = btn.dataset.range;
+  loadSummary();
 });
 
 document.getElementById('activityTabs').addEventListener('click', (e) => {
@@ -164,8 +201,10 @@ document.getElementById('activityTabs').addEventListener('click', (e) => {
   if (!btn) return;
   document.querySelectorAll('#activityTabs .pill-tab').forEach((b) => b.classList.remove('active'));
   btn.classList.add('active');
-  loadActivity(btn.dataset.filter);
+  currentFilter = btn.dataset.filter;
+  currentPage = 1;
+  loadActivity();
 });
 
-loadSummary('30d');
-loadActivity('all');
+loadSummary();
+loadActivity();

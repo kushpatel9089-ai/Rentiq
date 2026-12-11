@@ -2,8 +2,14 @@ from typing import Dict
 from fastapi import APIRouter, Depends, HTTPException, Query
 
 from app.core.security import require_roles, verify_admin_token
-from app.models.schemas import BulkProductAction, CategoryCreate, ProductCreate, ProductUpdate
-from app.services.store import store
+from app.models.schemas import (
+    BulkProductAction,
+    CategoryCreate,
+    CategoryUpdate,
+    ProductCreate,
+    ProductUpdate,
+)
+from app.services.store import paginate_items, store
 
 router = APIRouter(tags=["Listings & Categories"])
 
@@ -13,11 +19,17 @@ def list_products(
     category: str = Query(default="all"),
     status: str = Query(default="all"),
     search: str = Query(default=""),
+    sort: str = Query(default="recent"),
+    page: int = Query(default=1, ge=1),
+    limit: int = Query(default=12, ge=1, le=50),
     _admin: Dict = Depends(verify_admin_token),
 ):
     items = store.list_collection("products")
     if category != "all":
-        items = [p for p in items if p.get("categoryName", "").lower() == category.lower() or p.get("categoryId") == category]
+        items = [
+            p for p in items
+            if p.get("categoryName", "").lower() == category.lower() or p.get("categoryId") == category
+        ]
     if status != "all":
         items = [p for p in items if p.get("status") == status]
     if search:
@@ -27,25 +39,51 @@ def list_products(
             if q in p.get("title", "").lower()
             or q in p.get("sku", "").lower()
             or q in p.get("providerName", "").lower()
+            or q in p.get("categoryName", "").lower()
         ]
+
+    if sort == "price_asc":
+        items.sort(key=lambda p: int(p.get("pricePerDay", 0)))
+    elif sort == "price_desc":
+        items.sort(key=lambda p: int(p.get("pricePerDay", 0)), reverse=True)
+    elif sort == "rating":
+        items.sort(key=lambda p: float(p.get("rating", 0)), reverse=True)
+    else:
+        items.sort(key=lambda p: str(p.get("createdAt", "")), reverse=True)
+
     categories = store.list_collection("categories")
+    all_products = store.list_collection("products")
+    live_products = [p for p in all_products if p.get("status") == "live"]
+    avg_rate = int(sum(int(p.get("pricePerDay", 0)) for p in all_products) / max(1, len(all_products)))
+
+    paged = paginate_items(items, page=page, limit=limit)
     return {
-        "items": items,
+        **paged,
         "categories": categories,
-        "stats": {"totalActive": 4218, "avgDailyRate": 1840, "globalEscrow": "12%"},
+        "stats": {
+            "totalActive": len(live_products),
+            "totalAll": len(all_products),
+            "avgDailyRate": avg_rate,
+            "globalEscrow": "12%",
+        },
     }
 
 
 @router.post("/products")
 def create_product(payload: ProductCreate, _admin: Dict = Depends(require_roles(["kyc_officer"]))):
-    product = store.create_doc("products", payload.model_dump())
-    store.add_audit(f"Added listing {product['title']}")
+    data = payload.model_dump()
+    if not data.get("imageUrl") and data.get("images"):
+        data["imageUrl"] = data["images"][0]
+    product = store.create_doc("products", data)
+    store.add_audit(f"Added product {product['title']}")
     return product
 
 
 @router.patch("/products/{product_id}")
 def update_product(product_id: str, payload: ProductUpdate, _admin: Dict = Depends(require_roles(["kyc_officer"]))):
     updates = {k: v for k, v in payload.model_dump().items() if v is not None}
+    if "images" in updates and updates["images"] and not updates.get("imageUrl"):
+        updates["imageUrl"] = updates["images"][0]
     updated = store.update_doc("products", product_id, updates)
     if not updated:
         raise HTTPException(status_code=404, detail="Product not found")
@@ -73,8 +111,35 @@ def delete_product(product_id: str, _admin: Dict = Depends(require_roles(["kyc_o
 
 
 @router.get("/categories")
-def list_categories(_admin: Dict = Depends(verify_admin_token)):
-    return {"items": store.list_collection("categories")}
+def list_categories(
+    search: str = Query(default=""),
+    page: int = Query(default=1, ge=1),
+    limit: int = Query(default=20, ge=1, le=50),
+    _admin: Dict = Depends(verify_admin_token),
+):
+    cats = store.list_collection("categories")
+    products = store.list_collection("products")
+
+    # Compute live product count per category
+    enriched = []
+    for c in cats:
+        cid = c.get("id")
+        cname = str(c.get("name", "")).lower()
+        prod_count = sum(
+            1 for p in products
+            if p.get("categoryId") == cid or str(p.get("categoryName", "")).lower() == cname
+        )
+        enriched.append({
+            **c,
+            "productCount": prod_count,
+            "status": c.get("status", "active"),
+        })
+
+    if search:
+        q = search.lower()
+        enriched = [c for c in enriched if q in str(c.get("name", "")).lower()]
+
+    return paginate_items(enriched, page=page, limit=limit)
 
 
 @router.post("/categories")
@@ -82,3 +147,36 @@ def create_category(payload: CategoryCreate, _admin: Dict = Depends(require_role
     cat = store.create_doc("categories", {**payload.model_dump(), "count": 0})
     store.add_audit(f"Created category {cat['name']}")
     return cat
+
+
+@router.patch("/categories/{category_id}")
+def update_category(category_id: str, payload: CategoryUpdate, _admin: Dict = Depends(require_roles(["kyc_officer"]))):
+    updates = {k: v for k, v in payload.model_dump().items() if v is not None}
+    updated = store.update_doc("categories", category_id, updates)
+    if not updated:
+        raise HTTPException(status_code=404, detail="Category not found")
+    store.add_audit(f"Updated category {updated.get('name', category_id)}")
+    return updated
+
+
+@router.delete("/categories/{category_id}")
+def delete_category(category_id: str, _admin: Dict = Depends(require_roles(["kyc_officer"]))):
+    cat = store.get_doc("categories", category_id)
+    if not cat:
+        raise HTTPException(status_code=404, detail="Category not found")
+
+    products = store.list_collection("products")
+    cname = str(cat.get("name", "")).lower()
+    in_use = sum(
+        1 for p in products
+        if p.get("categoryId") == category_id or str(p.get("categoryName", "")).lower() == cname
+    )
+    if in_use > 0:
+        raise HTTPException(
+            status_code=409,
+            detail=f"Cannot delete '{cat.get('name')}' because {in_use} product(s) still use this category. Reassign or delete those products first.",
+        )
+
+    store.delete_doc("categories", category_id)
+    store.add_audit(f"Deleted category {cat.get('name', category_id)}")
+    return {"deleted": True, "id": category_id}

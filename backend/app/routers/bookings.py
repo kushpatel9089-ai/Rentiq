@@ -3,7 +3,7 @@ from fastapi import APIRouter, Depends, HTTPException, Query
 
 from app.core.security import require_roles, verify_admin_token
 from app.models.schemas import BookingOverrideRequest, BookingStageUpdate
-from app.services.store import store
+from app.services.store import filter_by_month, paginate_items, store
 
 router = APIRouter(prefix="/bookings", tags=["Live Orders"])
 
@@ -12,9 +12,13 @@ router = APIRouter(prefix="/bookings", tags=["Live Orders"])
 def list_bookings(
     tab: str = Query(default="all"),
     search: str = Query(default=""),
+    month: str = Query(default="all"),
+    page: int = Query(default=1, ge=1),
+    limit: int = Query(default=10, ge=1, le=50),
     _admin: Dict = Depends(verify_admin_token),
 ):
-    items = store.list_collection("bookings")
+    all_bookings = filter_by_month(store.list_collection("bookings"), month)
+    items = list(all_bookings)
     if tab == "pending_handover":
         items = [b for b in items if b.get("stage") in ("pending_handover", "qr_verified")]
     elif tab == "in_transit":
@@ -37,14 +41,14 @@ def list_bookings(
             or q in b.get("productTitle", "").lower()
         ]
 
+    paged = paginate_items(items, page=page, limit=limit)
     return {
-        "items": items,
-        "total": 1284,
+        **paged,
         "kpis": {
-            "activeRentals": 1284,
-            "outForDelivery": 86,
-            "returnInspections": 42,
-            "overdueAlerts": 11,
+            "activeRentals": sum(1 for b in all_bookings if b.get("stage") in ("in_use", "out_for_delivery", "qr_verified", "overdue")),
+            "outForDelivery": sum(1 for b in all_bookings if b.get("stage") in ("out_for_delivery", "in_transit")),
+            "returnInspections": sum(1 for b in all_bookings if b.get("stage") == "return_inspection"),
+            "overdueAlerts": sum(1 for b in all_bookings if b.get("stage") == "overdue"),
         },
     }
 

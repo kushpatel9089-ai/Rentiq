@@ -1,6 +1,7 @@
 import { apiFetch, requireAuth } from '../services/api.js';
 import { renderSidebar } from '../components/sidebar.js';
 import { renderHeader } from '../components/header.js';
+import { renderPagination } from '../components/pagination.js';
 import { openModal } from '../components/modal.js';
 import { showToast } from '../components/toast.js';
 import { downloadCsvText, escapeHtml, formatINR } from '../utils/format.js';
@@ -9,6 +10,8 @@ if (!requireAuth()) throw new Error('Unauthorized');
 
 let currentTab = 'all';
 let currentSearch = '';
+let currentSort = 'recent';
+let currentPage = 1;
 let usersList = [];
 let selectedUserId = null;
 
@@ -238,17 +241,46 @@ function renderTable() {
 
 async function loadUsers() {
   try {
-    const data = await apiFetch(`/users?tab=${currentTab}&search=${encodeURIComponent(currentSearch)}`);
+    const data = await apiFetch(
+      `/users?tab=${currentTab}&sort=${currentSort}&search=${encodeURIComponent(currentSearch)}&page=${currentPage}&limit=10`
+    );
     usersList = data.items;
+    const k = data.kpis || {};
+    document.getElementById('kpiVerified').textContent = Number(k.verifiedKyc ?? 0).toLocaleString('en-IN');
+    document.getElementById('kpiPending').textContent = Number(k.pendingKyc ?? 0).toLocaleString('en-IN');
+    document.getElementById('kpiRestricted').textContent = Number(k.restricted ?? 0).toLocaleString('en-IN');
+    document.getElementById('kpiBanned').textContent = Number(k.banned ?? 0).toLocaleString('en-IN');
+    const allTab = document.querySelector('#userFilterTabs [data-tab="all"]');
+    if (allTab && data.allCount != null) {
+      allTab.textContent = `All Users (${data.allCount})`;
+    }
+
     if (!selectedUserId || !usersList.some((u) => u.id === selectedUserId)) {
       selectedUserId = usersList[0]?.id || null;
     }
     renderTable();
     renderControlPanel(usersList.find((u) => u.id === selectedUserId));
+
+    renderPagination(document.querySelector('.table-footer'), {
+      page: data.page || 1,
+      totalPages: data.totalPages || 1,
+      total: data.total || 0,
+      label: 'users',
+      onPageChange: (next) => {
+        currentPage = next;
+        loadUsers();
+      },
+    });
   } catch (err) {
     showToast(err.message, 'error');
   }
 }
+
+document.getElementById('userSortSelect').addEventListener('change', (e) => {
+  currentSort = e.target.value;
+  currentPage = 1;
+  loadUsers();
+});
 
 document.getElementById('userFilterTabs').addEventListener('click', (e) => {
   const btn = e.target.closest('.pill-tab');
@@ -256,6 +288,7 @@ document.getElementById('userFilterTabs').addEventListener('click', (e) => {
   document.querySelectorAll('#userFilterTabs .pill-tab').forEach((b) => b.classList.remove('active'));
   btn.classList.add('active');
   currentTab = btn.dataset.tab;
+  currentPage = 1;
   loadUsers();
 });
 

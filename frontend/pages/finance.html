@@ -31,26 +31,26 @@
         <section class="kpi-grid">
           <div class="kpi-card dark">
             <div class="kpi-label">Platform Commission Earned</div>
-            <div class="kpi-value tabular-nums">₹6,84,200</div>
-            <div><span class="badge badge-success">+19.2% this month</span></div>
-            <div class="kpi-sub" style="margin-top:8px;">12% system fee applied</div>
+            <div class="kpi-value tabular-nums" id="finCommission">₹0</div>
+            <div><span class="badge badge-success" id="finCommissionSub">12% system fee</span></div>
+            <div class="kpi-sub" style="margin-top:8px;">Applied on gross rentals</div>
           </div>
           <div class="kpi-card lavender">
             <div class="kpi-label">Security Deposits in Escrow</div>
-            <div class="kpi-value tabular-nums">₹14,85,000</div>
-            <div class="kpi-sub">297 active holds</div>
+            <div class="kpi-value tabular-nums" id="finEscrow">₹0</div>
+            <div class="kpi-sub" id="finHoldsSub">0 active holds</div>
             <div style="margin-top:8px;"><span class="badge" style="background:#fff;color:var(--text-primary);">100% Escrow Protected</span></div>
           </div>
           <div class="kpi-card mint">
             <div class="kpi-label">Pending Provider Payouts</div>
-            <div class="kpi-value tabular-nums">₹3,24,600</div>
-            <div class="kpi-sub">18 ready to release</div>
+            <div class="kpi-value tabular-nums" id="finPending">₹0</div>
+            <div class="kpi-sub" id="finReadySub">0 ready to release</div>
             <div class="kpi-sub" style="margin-top:10px;">Next cycle: Auto on 15 Dec</div>
           </div>
           <div class="kpi-card">
             <div class="kpi-label">User Refunds Queue</div>
-            <div class="kpi-value tabular-nums">₹45,000</div>
-            <div class="kpi-sub">9 deposits awaiting</div>
+            <div class="kpi-value tabular-nums" id="finRefunds">₹0</div>
+            <div class="kpi-sub" id="finAwaitSub">0 deposits awaiting</div>
             <div style="margin-top:8px;"><span class="badge badge-neutral">Avg. resolution: 4h</span></div>
           </div>
         </section>

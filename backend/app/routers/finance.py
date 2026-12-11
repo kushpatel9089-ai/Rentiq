@@ -6,26 +6,56 @@ from fastapi.responses import StreamingResponse
 
 from app.core.security import require_roles, verify_admin_token
 from app.models.schemas import FinancialRulesUpdate, TransactionActionRequest
-from app.services.store import store
+from app.services.store import filter_by_month, paginate_items, store
 
 router = APIRouter(prefix="/finance", tags=["Finance & Escrow"])
 
 
 @router.get("/summary")
-def get_finance_summary(_admin: Dict = Depends(verify_admin_token)):
+def get_finance_summary(
+    month: str = Query(default="all"),
+    _admin: Dict = Depends(verify_admin_token),
+):
     settings_doc = store.get_doc("settings", "global") or {}
+    rules = settings_doc.get("financialRules", {})
+    commission_rate = int(rules.get("defaultCommission", 12))
+
+    txs = filter_by_month(store.list_collection("transactions"), month)
+    bookings = filter_by_month(store.list_collection("bookings"), month)
+
+    escrow_held = sum(int(b.get("escrowAmount", 0)) for b in bookings)
+    gross_booking_total = sum(int(b.get("totalAmount", 0)) for b in bookings)
+    commission_earned = int(gross_booking_total * (commission_rate / 100.0))
+
+    pending_payouts = sum(
+        int(t.get("netAmount", 0))
+        for t in txs
+        if t.get("type") == "provider_payout" and t.get("status") in ("ready", "under_review")
+    )
+    ready_to_release = sum(
+        1 for t in txs if t.get("type") == "provider_payout" and t.get("status") == "ready"
+    )
+    refunds_queue = sum(
+        int(t.get("netAmount", 0))
+        for t in txs
+        if t.get("type") == "user_refund" and t.get("status") != "released"
+    )
+    awaiting_refunds = sum(
+        1 for t in txs if t.get("type") == "user_refund" and t.get("status") != "released"
+    )
+
     return {
         "kpis": {
-            "commissionEarned": 684200,
-            "commissionGrowth": "+19.2% this month",
-            "escrowHeld": 1485000,
-            "activeHolds": 297,
-            "pendingPayouts": 324600,
-            "readyToRelease": 18,
-            "refundsQueue": 45000,
-            "awaitingRefunds": 9,
+            "commissionEarned": commission_earned,
+            "commissionGrowth": f"{commission_rate}% system fee" if month == "all" else f"Period: {month}",
+            "escrowHeld": escrow_held,
+            "activeHolds": len(bookings),
+            "pendingPayouts": pending_payouts,
+            "readyToRelease": ready_to_release,
+            "refundsQueue": refunds_queue,
+            "awaitingRefunds": awaiting_refunds,
         },
-        "rules": settings_doc.get("financialRules", {}),
+        "rules": rules,
         "nextBatch": "Scheduled 15 Dec 2026, 10:00 AM",
     }
 
@@ -35,9 +65,12 @@ def list_transactions(
     tab: str = Query(default="provider_payouts"),
     status: str = Query(default="all"),
     search: str = Query(default=""),
+    month: str = Query(default="all"),
+    page: int = Query(default=1, ge=1),
+    limit: int = Query(default=10, ge=1, le=50),
     _admin: Dict = Depends(verify_admin_token),
 ):
-    items = store.list_collection("transactions")
+    items = filter_by_month(store.list_collection("transactions"), month)
     if tab == "provider_payouts":
         items = [t for t in items if t.get("type") == "provider_payout"]
     elif tab == "user_refunds":
@@ -54,7 +87,7 @@ def list_transactions(
             or q in t.get("recipientName", "").lower()
             or q in t.get("orderCode", "").lower()
         ]
-    return {"items": items}
+    return paginate_items(items, page=page, limit=limit)
 
 
 @router.post("/transactions/{tx_id}/action")
@@ -100,16 +133,22 @@ def update_financial_rules(payload: FinancialRulesUpdate, _admin: Dict = Depends
 
 
 @router.get("/gst-report")
-def download_gst_report(_admin: Dict = Depends(verify_admin_token)):
-    items = store.list_collection("transactions")
+def download_gst_report(
+    month: str = Query(default="all"),
+    _admin: Dict = Depends(verify_admin_token),
+):
+    items = filter_by_month(store.list_collection("transactions"), month)
     buf = io.StringIO()
     writer = csv.writer(buf)
-    writer.writerow(["Reference", "Recipient", "Role", "Order", "Net Amount (INR)", "Status"])
+    writer.writerow(["Reference", "Recipient", "Role", "Order", "Net Amount (INR)", "Status", "Created At"])
     for t in items:
-        writer.writerow([t.get("refCode"), t.get("recipientName"), t.get("recipientRole"), t.get("orderCode"), t.get("netAmount"), t.get("status")])
+        writer.writerow([
+            t.get("refCode"), t.get("recipientName"), t.get("recipientRole"),
+            t.get("orderCode"), t.get("netAmount"), t.get("status"), t.get("createdAt", ""),
+        ])
     buf.seek(0)
     return StreamingResponse(
         iter([buf.getvalue()]),
         media_type="text/csv",
-        headers={"Content-Disposition": "attachment; filename=rentlux_gst_report_dec_2026.csv"},
+        headers={"Content-Disposition": f"attachment; filename=rentlux_gst_report_{month}.csv"},
     )

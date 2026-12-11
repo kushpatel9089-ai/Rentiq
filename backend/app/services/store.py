@@ -10,6 +10,27 @@ def now_iso() -> str:
     return datetime.now(timezone.utc).isoformat()
 
 
+def filter_by_month(items: List[Dict[str, Any]], month: str) -> List[Dict[str, Any]]:
+    """Filter collection items whose createdAt ISO string starts with YYYY-MM."""
+    if not month or month == "all":
+        return items
+    return [x for x in items if str(x.get("createdAt", "")).startswith(month)]
+
+
+def paginate_items(items: List[Dict[str, Any]], page: int = 1, limit: int = 10) -> Dict[str, Any]:
+    total = len(items)
+    total_pages = max(1, (total + limit - 1) // limit)
+    safe_page = max(1, min(page, total_pages))
+    start = (safe_page - 1) * limit
+    return {
+        "items": items[start : start + limit],
+        "total": total,
+        "page": safe_page,
+        "limit": limit,
+        "totalPages": total_pages,
+    }
+
+
 # Initial seed dataset matching the exact RentLux Admin design screens
 DEFAULT_SEED: Dict[str, Any] = {
     "users": [
@@ -187,12 +208,17 @@ DEFAULT_SEED: Dict[str, Any] = {
         },
     ],
     "categories": [
-        {"id": "cat_cars", "name": "Cars", "count": 312, "maxDailyRate": 25000, "minDepositMultiplier": 5, "kycLevelRequired": "KYC Level 2", "depositLock": True},
-        {"id": "cat_electronics", "name": "Electronics", "count": 1480, "maxDailyRate": 2500, "minDepositMultiplier": 10, "kycLevelRequired": "KYC Level 1", "depositLock": False},
-        {"id": "cat_cameras", "name": "Cameras", "count": 890, "maxDailyRate": 4500, "minDepositMultiplier": 10, "kycLevelRequired": "KYC Level 1", "depositLock": False},
-        {"id": "cat_gaming", "name": "Gaming", "count": 640, "maxDailyRate": 1500, "minDepositMultiplier": 10, "kycLevelRequired": "KYC Level 1", "depositLock": False},
-        {"id": "cat_fashion", "name": "Fashion", "count": 520, "maxDailyRate": 3000, "minDepositMultiplier": 8, "kycLevelRequired": "KYC Level 1", "depositLock": False},
-        {"id": "cat_tools", "name": "Tools & Furniture", "count": 376, "maxDailyRate": 2000, "minDepositMultiplier": 6, "kycLevelRequired": "KYC Level 1", "depositLock": False},
+        {"id": "cat_cars", "name": "Cars", "count": 312, "maxDailyRate": 25000, "minDepositMultiplier": 5, "kycLevelRequired": "KYC Level 2", "depositLock": True, "imageUrl": "../assets/images/products/porsche.svg", "status": "active", "createdAt": "2026-10-05T08:00:00Z"},
+        {"id": "cat_electronics", "name": "Electronics", "count": 1480, "maxDailyRate": 2500, "minDepositMultiplier": 10, "kycLevelRequired": "KYC Level 1", "depositLock": False, "imageUrl": "../assets/images/products/macbook.svg", "status": "active", "createdAt": "2026-10-06T08:00:00Z"},
+        {"id": "cat_cameras", "name": "Cameras", "count": 890, "maxDailyRate": 4500, "minDepositMultiplier": 10, "kycLevelRequired": "KYC Level 1", "depositLock": False, "imageUrl": "../assets/images/products/sony-a7.svg", "status": "active", "createdAt": "2026-10-07T08:00:00Z"},
+        {"id": "cat_gaming", "name": "Gaming", "count": 640, "maxDailyRate": 1500, "minDepositMultiplier": 10, "kycLevelRequired": "KYC Level 1", "depositLock": False, "imageUrl": "../assets/images/products/ps5.svg", "status": "active", "createdAt": "2026-10-08T08:00:00Z"},
+        {"id": "cat_fashion", "name": "Fashion", "count": 520, "maxDailyRate": 3000, "minDepositMultiplier": 8, "kycLevelRequired": "KYC Level 1", "depositLock": False, "imageUrl": "../assets/images/products/hero-camera.svg", "status": "active", "createdAt": "2026-10-09T08:00:00Z"},
+        {"id": "cat_tools", "name": "Tools & Furniture", "count": 376, "maxDailyRate": 2000, "minDepositMultiplier": 6, "kycLevelRequired": "KYC Level 1", "depositLock": False, "imageUrl": "../assets/images/products/drone.svg", "status": "active", "createdAt": "2026-10-10T08:00:00Z"},
+    ],
+    "notifications": [
+        {"id": "NTF-101", "title": "14 Provider KYC Applications Pending", "body": "LuxeDrive Motors and Alpha Bike & Gear are awaiting GSTIN verification.", "audience": "admin", "read": False, "createdAt": "2026-12-11T10:15:00Z"},
+        {"id": "NTF-102", "title": "Overdue Return Alert: #RLX-8465", "body": "Luxury Car rental by Rohan Verma is past due date.", "audience": "admin", "read": False, "createdAt": "2026-12-11T09:30:00Z"},
+        {"id": "NTF-103", "title": "Escrow Batch Ready (₹3,24,600)", "body": "18 provider payouts are ready for batch release.", "audience": "admin", "read": True, "createdAt": "2026-12-10T18:00:00Z"},
     ],
     "products": [
         {

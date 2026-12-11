@@ -3,11 +3,12 @@ import { renderSidebar } from '../components/sidebar.js';
 import { renderHeader } from '../components/header.js';
 import { openModal } from '../components/modal.js';
 import { showToast } from '../components/toast.js';
-import { escapeHtml } from '../utils/format.js';
+import { escapeHtml, formatDateIST } from '../utils/format.js';
 
 if (!requireAuth()) throw new Error('Unauthorized');
 
 let audience = 'all_users';
+let allAuditLogs = [];
 
 renderSidebar('settings');
 renderHeader({
@@ -16,7 +17,7 @@ renderHeader({
   statusPillHtml: `<span class="badge badge-success">• All Systems Operational</span>`,
   searchPlaceholder: 'Search settings, roles, promos...',
   actionsHtml: `
-    <span style="font-size:12px;color:var(--text-muted);white-space:nowrap;">09 Dec 2026</span>
+    <span style="font-size:12px;color:var(--text-muted);white-space:nowrap;">${formatDateIST(new Date().toISOString())}</span>
     <button type="button" class="btn btn-dark" id="saveAllBtn">✓ Save All Changes</button>
   `,
 });
@@ -63,30 +64,51 @@ async function loadSettings() {
       `)
       .join('');
 
+    allAuditLogs = data.auditLogs || [];
     const auditList = document.getElementById('auditLogList');
-    auditList.innerHTML = (data.auditLogs || [])
+    auditList.innerHTML = allAuditLogs
       .slice(0, 4)
-      .map((l) => `<div class="audit-item">• ${escapeHtml(l.message)} · <span style="color:var(--text-muted);">${escapeHtml(l.ago)}</span></div>`)
+      .map((l) => `<div class="audit-item">• ${escapeHtml(l.message)} · <span style="color:var(--text-muted);">${escapeHtml(l.ago || formatDateIST(l.createdAt, true))}</span></div>`)
       .join('');
   } catch (err) {
     showToast(err.message, 'error');
   }
 }
 
-document.getElementById('saveAllBtn').onclick = async () => {
-  await apiFetch('/settings/controls', {
-    method: 'PATCH',
-    body: JSON.stringify({
-      mandatoryUserKyc: document.getElementById('ctrlKyc').checked,
-      providerAutoApprove: document.getElementById('ctrlAutoApprove').checked,
-      instantUpiCheckout: document.getElementById('ctrlUpi').checked,
-      qrOtpHandover: document.getElementById('ctrlQr').checked,
-      emergencyMaintenance: document.getElementById('ctrlMaint').checked,
-      minSecurityDeposit: Number(document.getElementById('ctrlMinDeposit').value),
-    }),
+document.getElementById('viewAllLogsBtn').onclick = () => {
+  openModal({
+    title: 'Full Security Audit Log',
+    bodyHtml: `
+      <div style="max-height:300px;overflow-y:auto;">
+        ${allAuditLogs.map((l) => `<div class="audit-item" style="border-bottom:1px solid var(--border-subtle);padding:8px 0;">• ${escapeHtml(l.message)} <span style="color:var(--text-muted);">(${escapeHtml(l.ago || formatDateIST(l.createdAt, true))})</span></div>`).join('') || '<div style="color:var(--text-muted);">No audit logs.</div>'}
+      </div>
+    `,
+    confirmLabel: 'Close',
   });
-  showToast('Global platform controls saved');
-  loadSettings();
+};
+
+document.getElementById('saveAllBtn').onclick = async (e) => {
+  const btn = e.currentTarget;
+  btn.disabled = true;
+  try {
+    await apiFetch('/settings/controls', {
+      method: 'PATCH',
+      body: JSON.stringify({
+        mandatoryUserKyc: document.getElementById('ctrlKyc').checked,
+        providerAutoApprove: document.getElementById('ctrlAutoApprove').checked,
+        instantUpiCheckout: document.getElementById('ctrlUpi').checked,
+        qrOtpHandover: document.getElementById('ctrlQr').checked,
+        emergencyMaintenance: document.getElementById('ctrlMaint').checked,
+        minSecurityDeposit: Number(document.getElementById('ctrlMinDeposit').value),
+      }),
+    });
+    showToast('Global platform controls saved');
+    loadSettings();
+  } catch (err) {
+    showToast(err.message, 'error');
+  } finally {
+    btn.disabled = false;
+  }
 };
 
 document.getElementById('audienceTabs').addEventListener('click', (e) => {
@@ -95,31 +117,42 @@ document.getElementById('audienceTabs').addEventListener('click', (e) => {
   document.querySelectorAll('#audienceTabs .pill-tab').forEach((b) => b.classList.remove('active'));
   btn.classList.add('active');
   audience = btn.dataset.aud;
+  document.getElementById('bcCityGroup').style.display = audience === 'city' ? 'block' : 'none';
 });
 
 async function dispatchBroadcast(scheduleAt = null) {
   const title = document.getElementById('bcTitle').value.trim();
   const body = document.getElementById('bcBody').value.trim();
+  const city = document.getElementById('bcCityInput')?.value.trim() || '';
   if (!title || !body) {
     showToast('Title and message body are required', 'error');
     return;
   }
-  await apiFetch('/notifications/broadcast', {
-    method: 'POST',
-    body: JSON.stringify({
-      audience,
-      title,
-      body,
-      channels: {
-        push: document.getElementById('chPush').checked,
-        sms: document.getElementById('chSms').checked,
-        email: document.getElementById('chEmail').checked,
-      },
-      scheduleAt,
-    }),
-  });
-  showToast(scheduleAt ? 'Broadcast scheduled' : 'Broadcast sent to 42,150 recipients');
-  loadSettings();
+  if (audience === 'city' && !city) {
+    showToast('Please enter a target city', 'error');
+    return;
+  }
+  try {
+    await apiFetch('/notifications/broadcast', {
+      method: 'POST',
+      body: JSON.stringify({
+        audience,
+        city,
+        title,
+        body,
+        channels: {
+          push: document.getElementById('chPush').checked,
+          sms: document.getElementById('chSms').checked,
+          email: document.getElementById('chEmail').checked,
+        },
+        scheduleAt,
+      }),
+    });
+    showToast(scheduleAt ? 'Broadcast scheduled' : 'Broadcast sent');
+    loadSettings();
+  } catch (err) {
+    showToast(err.message, 'error');
+  }
 }
 
 document.getElementById('sendBroadcastBtn').onclick = () => dispatchBroadcast(null);

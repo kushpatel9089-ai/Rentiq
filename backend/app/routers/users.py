@@ -6,7 +6,7 @@ from fastapi.responses import StreamingResponse
 
 from app.core.security import require_roles, verify_admin_token
 from app.models.schemas import DepositAdjustRequest, UserCreate, UserUpdate
-from app.services.store import store
+from app.services.store import paginate_items, store
 
 router = APIRouter(prefix="/users", tags=["Users"])
 
@@ -15,9 +15,13 @@ router = APIRouter(prefix="/users", tags=["Users"])
 def list_users(
     tab: str = Query(default="all"),
     search: str = Query(default=""),
+    sort: str = Query(default="recent"),
+    page: int = Query(default=1, ge=1),
+    limit: int = Query(default=10, ge=1, le=50),
     _admin: Dict = Depends(verify_admin_token),
 ):
-    items = store.list_collection("users")
+    all_users = store.list_collection("users")
+    items = list(all_users)
     if tab == "active":
         items = [u for u in items if u.get("status") == "active"]
     elif tab == "kyc_pending":
@@ -37,14 +41,20 @@ def list_users(
             or q in u.get("id", "").lower()
         ]
 
+    if sort == "trust":
+        items.sort(key=lambda u: int(u.get("trustScore", 0)), reverse=True)
+    else:
+        items.sort(key=lambda u: str(u.get("createdAt", "")), reverse=True)
+
+    paged = paginate_items(items, page=page, limit=limit)
     return {
-        "items": items,
-        "total": 18420,
+        **paged,
+        "allCount": len(all_users),
         "kpis": {
-            "verifiedKyc": 16890,
-            "pendingKyc": 1120,
-            "restricted": 382,
-            "banned": 28,
+            "verifiedKyc": sum(1 for u in all_users if u.get("kycStatus") == "verified"),
+            "pendingKyc": sum(1 for u in all_users if u.get("kycStatus") == "pending"),
+            "restricted": sum(1 for u in all_users if u.get("status") == "flagged"),
+            "banned": sum(1 for u in all_users if u.get("status") == "suspended"),
         },
     }
 

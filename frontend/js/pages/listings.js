@@ -117,11 +117,16 @@ function renderProducts() {
 
   grid.querySelectorAll('.feat-toggle').forEach((tog) => {
     tog.onchange = async () => {
-      await apiFetch(`/products/${tog.dataset.id}`, {
-        method: 'PATCH',
-        body: JSON.stringify({ featured: tog.checked }),
-      });
-      showToast('Featured status updated');
+      try {
+        await apiFetch(`/products/${tog.dataset.id}`, {
+          method: 'PATCH',
+          body: JSON.stringify({ featured: tog.checked }),
+        });
+        showToast('Featured status updated');
+      } catch (err) {
+        tog.checked = !tog.checked;
+        showToast(err.message, 'error');
+      }
     };
   });
 
@@ -131,8 +136,8 @@ function renderProducts() {
       openModal({
         title: `Edit Rate — ${prod.title}`,
         bodyHtml: `
-          <div class="form-group"><label class="form-label">Price / Day (₹)</label><input class="form-control" id="rateDay" type="number" value="${prod.pricePerDay}"></div>
-          <div class="form-group"><label class="form-label">Security Deposit (₹)</label><input class="form-control" id="rateDep" type="number" value="${prod.depositAmount}"></div>
+          <div class="form-group"><label class="form-label">Price / Day (₹)</label><input class="form-control" id="rateDay" type="number" min="1" value="${prod.pricePerDay}"></div>
+          <div class="form-group"><label class="form-label">Security Deposit (₹)</label><input class="form-control" id="rateDep" type="number" min="0" value="${prod.depositAmount}"></div>
         `,
         confirmLabel: 'Save Rate',
         onConfirm: async (modal) => {
@@ -152,17 +157,29 @@ function renderProducts() {
 
   grid.querySelectorAll('.approve-btn').forEach((btn) => {
     btn.onclick = async () => {
-      await apiFetch(`/products/${btn.dataset.id}`, { method: 'PATCH', body: JSON.stringify({ status: 'live' }) });
-      showToast('Listing approved & published');
-      loadProducts();
+      btn.disabled = true;
+      try {
+        await apiFetch(`/products/${btn.dataset.id}`, { method: 'PATCH', body: JSON.stringify({ status: 'live' }) });
+        showToast('Listing approved & published');
+        loadProducts();
+      } catch (err) {
+        showToast(err.message, 'error');
+        btn.disabled = false;
+      }
     };
   });
 
   grid.querySelectorAll('.unlist-btn, .reject-btn').forEach((btn) => {
     btn.onclick = async () => {
-      await apiFetch(`/products/${btn.dataset.id}`, { method: 'PATCH', body: JSON.stringify({ status: 'taken_down' }) });
-      showToast('Listing taken down');
-      loadProducts();
+      btn.disabled = true;
+      try {
+        await apiFetch(`/products/${btn.dataset.id}`, { method: 'PATCH', body: JSON.stringify({ status: 'taken_down' }) });
+        showToast('Listing taken down');
+        loadProducts();
+      } catch (err) {
+        showToast(err.message, 'error');
+        btn.disabled = false;
+      }
     };
   });
 }
@@ -256,5 +273,18 @@ document.getElementById('updateBannerBtn').onclick = () => {
 };
 
 document.getElementById('featureBannerBtn').onclick = () => document.getElementById('updateBannerBtn').click();
+
+document.getElementById('autoHideToggle').addEventListener('change', async (e) => {
+  try {
+    await apiFetch('/settings/controls', {
+      method: 'PATCH',
+      body: JSON.stringify({ autoHideBelowRating: e.target.checked }),
+    });
+    showToast(`Auto-hide below 3.5★ ${e.target.checked ? 'enabled' : 'disabled'}`);
+  } catch (err) {
+    e.target.checked = !e.target.checked;
+    showToast(err.message, 'error');
+  }
+});
 
 loadProducts();

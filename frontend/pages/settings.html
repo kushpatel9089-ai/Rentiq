@@ -107,6 +107,11 @@
               <button type="button" class="pill-tab" data-aud="city">Specific City</button>
             </div>
 
+            <div class="form-group" id="bcCityGroup" style="display:none;">
+              <label class="form-label">Target City</label>
+              <input class="form-control" id="bcCityInput" placeholder="e.g. Ahmedabad, Mumbai, Surat">
+            </div>
+
             <div class="form-group">
               <label class="form-label">Message Title</label>
               <input class="form-control" id="bcTitle" value="Weekend Luxury Offer — 20% Off">
@@ -165,7 +170,7 @@
             <div class="audit-mint-card" style="flex:1;">
               <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:8px;">
                 <strong style="font-size:13.5px;">📈 Live Security Audit Log</strong>
-                <span style="font-size:11.5px;font-weight:600;">View All Logs</span>
+                <button type="button" id="viewAllLogsBtn" style="font-size:11.5px;font-weight:600;color:var(--accent-mint-text);">View All Logs</button>
               </div>
               <div id="auditLogList"></div>
             </div>

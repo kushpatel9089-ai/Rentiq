@@ -110,3 +110,61 @@ def test_finance_and_disputes_and_settings():
         json={"audience": "all_users", "title": "Test", "body": "Hello RentLux", "channels": {"push": True}},
     )
     assert bc.status_code == 200
+
+
+def test_month_filter_notifications_profile_categories_products():
+    # Month filter on dashboard & finance
+    d_dec = client.get("/api/v1/dashboard/summary?range=30d&month=2026-12", headers=AUTH_HEADERS)
+    assert d_dec.status_code == 200
+    assert d_dec.json()["kpis"]["revenueGrowthMom"] == "Filtered: 2026-12"
+
+    f_dec = client.get("/api/v1/finance/summary?month=2026-12", headers=AUTH_HEADERS)
+    assert f_dec.status_code == 200
+
+    # Notifications list & mark read
+    ntf = client.get("/api/v1/notifications", headers=AUTH_HEADERS)
+    assert ntf.status_code == 200
+    assert ntf.json()["unreadCount"] >= 1
+    nid = ntf.json()["items"][0]["id"]
+    assert client.patch(f"/api/v1/notifications/{nid}/read", headers=AUTH_HEADERS).status_code == 200
+    assert client.post("/api/v1/notifications/read-all", headers=AUTH_HEADERS).status_code == 200
+
+    # Profile update
+    prof = client.patch("/api/v1/auth/profile", headers=AUTH_HEADERS, json={"name": "Aarav Updated"})
+    assert prof.status_code == 200
+    assert prof.json()["name"] == "Aarav Updated"
+
+    # Categories CRUD + delete protection when products exist
+    cats = client.get("/api/v1/categories", headers=AUTH_HEADERS)
+    assert cats.status_code == 200
+    # cat_electronics has products -> must return 409
+    del_in_use = client.delete("/api/v1/categories/cat_electronics", headers=AUTH_HEADERS)
+    assert del_in_use.status_code == 409
+
+    new_cat = client.post("/api/v1/categories", headers=AUTH_HEADERS, json={"name": "Audio Gear"})
+    assert new_cat.status_code == 200
+    cid = new_cat.json()["id"]
+    assert client.patch(f"/api/v1/categories/{cid}", headers=AUTH_HEADERS, json={"status": "disabled"}).status_code == 200
+    assert client.delete(f"/api/v1/categories/{cid}", headers=AUTH_HEADERS).status_code == 200
+
+    # Products CRUD + sorting + pagination
+    new_prod = client.post(
+        "/api/v1/products",
+        headers=AUTH_HEADERS,
+        json={
+            "title": "Rode Wireless Pro",
+            "sku": "RLX-AUD-101",
+            "categoryId": "cat_cameras",
+            "categoryName": "Cameras",
+            "pricePerDay": 399,
+            "pricePerWeek": 2200,
+            "pricePerMonth": 7500,
+            "depositAmount": 3000,
+            "stock": 4,
+            "available": True,
+        },
+    )
+    assert new_prod.status_code == 200
+    pid = new_prod.json()["id"]
+    assert client.get("/api/v1/products?sort=price_asc&page=1&limit=5", headers=AUTH_HEADERS).status_code == 200
+    assert client.delete(f"/api/v1/products/{pid}", headers=AUTH_HEADERS).status_code == 200

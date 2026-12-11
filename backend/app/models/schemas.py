@@ -38,31 +38,50 @@ class ProviderControlsUpdate(BaseModel):
     controls: Optional[Dict[str, bool]] = None
 
 
+class AdminProfileUpdate(BaseModel):
+    name: Optional[str] = Field(default=None, min_length=2, max_length=120)
+    avatarUrl: Optional[str] = None
+
+
 class ProductCreate(BaseModel):
     title: str = Field(..., min_length=2, max_length=140)
     sku: str = Field(..., min_length=2, max_length=40)
-    providerId: str
-    providerName: str
+    providerId: str = "PRV-001"
+    providerName: str = "Apex Luxury Rentals"
     categoryId: str
     categoryName: str
     pricePerDay: int = Field(..., ge=1)
-    pricePerWeek: Optional[int] = None
-    pricePerMonth: Optional[int] = None
+    pricePerWeek: Optional[int] = Field(default=None, ge=0)
+    pricePerMonth: Optional[int] = Field(default=None, ge=0)
     depositAmount: int = Field(..., ge=0)
+    stock: int = Field(default=1, ge=0)
+    available: bool = True
     imageUrl: Optional[str] = ""
-    status: str = "pending_review"
+    images: List[str] = Field(default_factory=list)
+    status: str = "live"
     featured: bool = False
+    rating: float = Field(default=4.8, ge=0, le=5)
 
 
 class ProductUpdate(BaseModel):
     title: Optional[str] = None
+    sku: Optional[str] = None
+    categoryId: Optional[str] = None
+    categoryName: Optional[str] = None
+    providerId: Optional[str] = None
+    providerName: Optional[str] = None
     pricePerDay: Optional[int] = Field(default=None, ge=1)
-    pricePerWeek: Optional[int] = None
-    pricePerMonth: Optional[int] = None
+    pricePerWeek: Optional[int] = Field(default=None, ge=0)
+    pricePerMonth: Optional[int] = Field(default=None, ge=0)
     depositAmount: Optional[int] = Field(default=None, ge=0)
+    stock: Optional[int] = Field(default=None, ge=0)
+    available: Optional[bool] = None
+    imageUrl: Optional[str] = None
+    images: Optional[List[str]] = None
     status: Optional[str] = None
     featured: Optional[bool] = None
     flagReason: Optional[str] = None
+    rating: Optional[float] = Field(default=None, ge=0, le=5)
 
 
 class BulkProductAction(BaseModel):
@@ -74,8 +93,20 @@ class CategoryCreate(BaseModel):
     name: str = Field(..., min_length=2, max_length=80)
     maxDailyRate: int = Field(default=2500, ge=0)
     minDepositMultiplier: int = Field(default=10, ge=1)
-    kycLevelRequired: str = "Level 1"
+    kycLevelRequired: str = "KYC Level 1"
     depositLock: bool = False
+    imageUrl: Optional[str] = ""
+    status: str = "active"
+
+
+class CategoryUpdate(BaseModel):
+    name: Optional[str] = Field(default=None, min_length=2, max_length=80)
+    maxDailyRate: Optional[int] = Field(default=None, ge=0)
+    minDepositMultiplier: Optional[int] = Field(default=None, ge=1)
+    kycLevelRequired: Optional[str] = None
+    depositLock: Optional[bool] = None
+    imageUrl: Optional[str] = None
+    status: Optional[str] = None
 
 
 class BookingStageUpdate(BaseModel):

@@ -1,14 +1,16 @@
 import { apiFetch, requireAuth } from '../services/api.js';
 import { renderSidebar } from '../components/sidebar.js';
 import { renderHeader } from '../components/header.js';
+import { renderPagination } from '../components/pagination.js';
 import { openModal } from '../components/modal.js';
 import { showToast } from '../components/toast.js';
 import { escapeHtml } from '../utils/format.js';
 
 if (!requireAuth()) throw new Error('Unauthorized');
 
-let currentTab = 'all';
+let currentTab = 'kyc_queue';
 let currentSearch = '';
+let currentPage = 1;
 let providersList = [];
 let selectedId = null;
 
@@ -167,13 +169,38 @@ function renderTable() {
 
 async function loadProviders() {
   try {
-    const data = await apiFetch(`/providers?tab=${currentTab}&search=${encodeURIComponent(currentSearch)}`);
+    const data = await apiFetch(
+      `/providers?tab=${currentTab}&search=${encodeURIComponent(currentSearch)}&page=${currentPage}&limit=10`
+    );
     providersList = data.items;
+    const k = data.kpis || {};
+    const kpiVals = document.querySelectorAll('.kpi-grid .kpi-value');
+    if (kpiVals.length >= 4) {
+      kpiVals[0].textContent = Number(k.verifiedProviders ?? 0).toLocaleString('en-IN');
+      kpiVals[1].textContent = Number(k.pendingApproval ?? 0).toLocaleString('en-IN');
+      kpiVals[3].textContent = Number(k.frozenPayouts ?? 0).toLocaleString('en-IN');
+    }
+    const kycTab = document.querySelector('#providerFilterTabs [data-tab="kyc_queue"]');
+    if (kycTab && k.pendingApproval != null) {
+      kycTab.textContent = `KYC Queue (${k.pendingApproval})`;
+    }
+
     if (!selectedId || !providersList.some((p) => p.id === selectedId)) {
       selectedId = providersList[0]?.id || null;
     }
     renderTable();
     renderControlPanel(providersList.find((p) => p.id === selectedId));
+
+    renderPagination(document.querySelector('.table-footer'), {
+      page: data.page || 1,
+      totalPages: data.totalPages || 1,
+      total: data.total || 0,
+      label: 'providers',
+      onPageChange: (next) => {
+        currentPage = next;
+        loadProviders();
+      },
+    });
   } catch (err) {
     showToast(err.message, 'error');
   }
@@ -185,6 +212,7 @@ document.getElementById('providerFilterTabs').addEventListener('click', (e) => {
   document.querySelectorAll('#providerFilterTabs .pill-tab').forEach((b) => b.classList.remove('active'));
   btn.classList.add('active');
   currentTab = btn.dataset.tab;
+  currentPage = 1;
   loadProviders();
 });
 

@@ -1,6 +1,7 @@
 import { apiFetch, requireAuth } from '../services/api.js';
 import { renderSidebar } from '../components/sidebar.js';
 import { renderHeader } from '../components/header.js';
+import { renderPagination } from '../components/pagination.js';
 import { openModal } from '../components/modal.js';
 import { showToast } from '../components/toast.js';
 import { escapeHtml, formatINR } from '../utils/format.js';
@@ -9,6 +10,7 @@ if (!requireAuth()) throw new Error('Unauthorized');
 
 let currentTab = 'all';
 let currentSearch = '';
+let currentPage = 1;
 let ordersList = [];
 let selectedId = new URLSearchParams(window.location.search).get('id');
 
@@ -91,14 +93,18 @@ function renderControlPanel(o) {
   `;
 
   panel.querySelector('#overrideQrBtn').onclick = async () => {
-    const updated = await apiFetch(`/bookings/${o.id}/override`, {
-      method: 'POST',
-      body: JSON.stringify({ action: 'override_qr' }),
-    });
-    Object.assign(o, updated);
-    renderTable();
-    renderControlPanel(o);
-    showToast(`QR handover overridden for ${o.orderCode}`);
+    try {
+      const updated = await apiFetch(`/bookings/${o.id}/override`, {
+        method: 'POST',
+        body: JSON.stringify({ action: 'override_qr' }),
+      });
+      Object.assign(o, updated);
+      renderTable();
+      renderControlPanel(o);
+      showToast(`QR handover overridden for ${o.orderCode}`);
+    } catch (err) {
+      showToast(err.message, 'error');
+    }
   };
 
   panel.querySelector('#reassignBtn').onclick = () => {
@@ -107,9 +113,14 @@ function renderControlPanel(o) {
       bodyHtml: `<div class="form-group"><label class="form-label">Courier Partner Name</label><input class="form-control" id="cName" value="Vikram Singh"></div>`,
       confirmLabel: 'Assign Courier',
       onConfirm: async (modal) => {
+        const courierName = modal.querySelector('#cName').value.trim();
+        if (!courierName) {
+          showToast('Courier name is required', 'error');
+          return false;
+        }
         const updated = await apiFetch(`/bookings/${o.id}/override`, {
           method: 'POST',
-          body: JSON.stringify({ action: 'reassign_courier', courierName: modal.querySelector('#cName').value.trim() }),
+          body: JSON.stringify({ action: 'reassign_courier', courierName }),
         });
         Object.assign(o, updated);
         renderControlPanel(o);
@@ -119,14 +130,18 @@ function renderControlPanel(o) {
   };
 
   panel.querySelector('#extendBtn').onclick = async () => {
-    const updated = await apiFetch(`/bookings/${o.id}/override`, {
-      method: 'POST',
-      body: JSON.stringify({ action: 'extend_dates', extendDays: 2 }),
-    });
-    Object.assign(o, updated);
-    renderTable();
-    renderControlPanel(o);
-    showToast(`${o.orderCode} extended by +2 days`);
+    try {
+      const updated = await apiFetch(`/bookings/${o.id}/override`, {
+        method: 'POST',
+        body: JSON.stringify({ action: 'extend_dates', extendDays: 2 }),
+      });
+      Object.assign(o, updated);
+      renderTable();
+      renderControlPanel(o);
+      showToast(`${o.orderCode} extended by +2 days`);
+    } catch (err) {
+      showToast(err.message, 'error');
+    }
   };
 
   panel.querySelector('#forceCancelBtn').onclick = () => {
@@ -192,13 +207,35 @@ function renderTable() {
 
 async function loadOrders() {
   try {
-    const data = await apiFetch(`/bookings?tab=${currentTab}&search=${encodeURIComponent(currentSearch)}`);
+    const data = await apiFetch(
+      `/bookings?tab=${currentTab}&search=${encodeURIComponent(currentSearch)}&page=${currentPage}&limit=10`
+    );
     ordersList = data.items;
+    const k = data.kpis || {};
+    const kpiVals = document.querySelectorAll('.kpi-grid .kpi-value');
+    if (kpiVals.length >= 4) {
+      kpiVals[0].textContent = Number(k.activeRentals ?? 0).toLocaleString('en-IN');
+      kpiVals[1].textContent = Number(k.outForDelivery ?? 0).toLocaleString('en-IN');
+      kpiVals[2].textContent = Number(k.returnInspections ?? 0).toLocaleString('en-IN');
+      kpiVals[3].textContent = Number(k.overdueAlerts ?? 0).toLocaleString('en-IN');
+    }
+
     if (!selectedId || !ordersList.some((o) => o.id === selectedId)) {
       selectedId = ordersList[0]?.id || null;
     }
     renderTable();
     renderControlPanel(ordersList.find((o) => o.id === selectedId));
+
+    renderPagination(document.querySelector('.table-footer'), {
+      page: data.page || 1,
+      totalPages: data.totalPages || 1,
+      total: data.total || 0,
+      label: 'orders',
+      onPageChange: (next) => {
+        currentPage = next;
+        loadOrders();
+      },
+    });
   } catch (err) {
     showToast(err.message, 'error');
   }
@@ -210,6 +247,7 @@ document.getElementById('orderFilterTabs').addEventListener('click', (e) => {
   document.querySelectorAll('#orderFilterTabs .pill-tab').forEach((b) => b.classList.remove('active'));
   btn.classList.add('active');
   currentTab = btn.dataset.tab;
+  currentPage = 1;
   loadOrders();
 });
 

@@ -26,5 +26,10 @@ service firebase.storage {
       allow read: if true;
       allow write: if isAdmin() && request.resource.size < 5 * 1024 * 1024;
     }
+
+    match /categories/{allPaths=**} {
+      allow read: if true;
+      allow write: if isAdmin() && request.resource.size < 5 * 1024 * 1024;
+    }
   }
 }

@@ -1,5 +1,5 @@
 from typing import Dict
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, Depends, HTTPException
 
 from app.core.config import get_settings
 from app.core.firebase import get_messaging
@@ -8,6 +8,33 @@ from app.models.schemas import AdminInviteRequest, BroadcastRequest, PlatformCon
 from app.services.store import store
 
 router = APIRouter(tags=["Settings, Roles, Promos & Broadcast"])
+
+
+@router.get("/notifications")
+def list_notifications(_admin: Dict = Depends(verify_admin_token)):
+    items = store.list_collection("notifications")
+    items.sort(key=lambda x: str(x.get("createdAt", "")), reverse=True)
+    unread = sum(1 for n in items if not n.get("read"))
+    return {"items": items, "unreadCount": unread}
+
+
+@router.patch("/notifications/{notif_id}/read")
+def mark_notification_read(notif_id: str, _admin: Dict = Depends(verify_admin_token)):
+    updated = store.update_doc("notifications", notif_id, {"read": True})
+    if not updated:
+        raise HTTPException(status_code=404, detail="Notification not found")
+    return updated
+
+
+@router.post("/notifications/read-all")
+def mark_all_notifications_read(_admin: Dict = Depends(verify_admin_token)):
+    items = store.list_collection("notifications")
+    count = 0
+    for n in items:
+        if not n.get("read"):
+            store.update_doc("notifications", n["id"], {"read": True})
+            count += 1
+    return {"markedRead": count}
 
 
 @router.get("/settings")

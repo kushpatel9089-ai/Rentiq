@@ -3,7 +3,7 @@ from fastapi import APIRouter, Depends, HTTPException, Query
 
 from app.core.security import require_roles, verify_admin_token
 from app.models.schemas import ProviderControlsUpdate, ProviderCreate
-from app.services.store import store
+from app.services.store import paginate_items, store
 
 router = APIRouter(prefix="/providers", tags=["Providers"])
 
@@ -12,9 +12,12 @@ router = APIRouter(prefix="/providers", tags=["Providers"])
 def list_providers(
     tab: str = Query(default="all"),
     search: str = Query(default=""),
+    page: int = Query(default=1, ge=1),
+    limit: int = Query(default=10, ge=1, le=50),
     _admin: Dict = Depends(verify_admin_token),
 ):
-    items = store.list_collection("providers")
+    all_providers = store.list_collection("providers")
+    items = list(all_providers)
     if tab == "kyc_queue":
         items = [p for p in items if p.get("kycStatus") in ("kyc_pending", "under_review") or p.get("status") == "pending"]
     elif tab == "top_rated":
@@ -33,14 +36,15 @@ def list_providers(
             or q in p.get("gstin", "").lower()
         ]
 
+    paged = paginate_items(items, page=page, limit=limit)
+    avg_comm = int(sum(int(p.get("commissionRate", 12)) for p in all_providers) / max(1, len(all_providers)))
     return {
-        "items": items,
-        "total": 642,
+        **paged,
         "kpis": {
-            "verifiedProviders": 642,
-            "pendingApproval": 14,
-            "monthlyCommissionsLabel": "₹18.4L",
-            "frozenPayouts": 8,
+            "verifiedProviders": sum(1 for p in all_providers if p.get("status") == "live"),
+            "pendingApproval": sum(1 for p in all_providers if p.get("kycStatus") in ("kyc_pending", "under_review") or p.get("status") == "pending"),
+            "avgCommissionLabel": f"{avg_comm}% avg rate",
+            "frozenPayouts": sum(1 for p in all_providers if p.get("status") == "frozen" or not p.get("controls", {}).get("payoutsEnabled", True)),
         },
     }
 

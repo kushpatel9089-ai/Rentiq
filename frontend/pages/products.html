@@ -1,0 +1,102 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>RentLux Admin — Manage Products</title>
+  <link rel="icon" type="image/svg+xml" href="../assets/logo/favicon.svg">
+  <link rel="stylesheet" href="../css/variables.css">
+  <link rel="stylesheet" href="../css/global.css">
+  <style>
+    .prod-thumb { width: 46px; height: 34px; border-radius: 8px; object-fit: cover; border: 1px solid var(--border-subtle); background: var(--bg-page); }
+    .sub-line { font-size: 11px; color: var(--text-muted); }
+    .multi-img-list { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; }
+    .multi-img-chip { position: relative; width: 58px; height: 46px; border-radius: 8px; overflow: hidden; border: 1px solid var(--border-subtle); }
+    .multi-img-chip img { width: 100%; height: 100%; object-fit: cover; }
+    .multi-img-remove {
+      position: absolute; top: 2px; right: 2px; width: 16px; height: 16px;
+      border-radius: 50%; background: rgba(17,24,39,0.8); color: #fff;
+      font-size: 10px; display: flex; align-items: center; justify-content: center;
+    }
+  </style>
+</head>
+<body>
+  <div class="app-shell">
+    <div id="sidebarMount"></div>
+    <div class="main-wrapper">
+      <div id="headerMount"></div>
+
+      <main class="page-content">
+        <section class="kpi-grid">
+          <div class="kpi-card dark">
+            <div class="kpi-label">Total Products</div>
+            <div class="kpi-value tabular-nums" id="prodTotal">0</div>
+            <div class="kpi-sub">In Firestore catalog</div>
+          </div>
+          <div class="kpi-card mint">
+            <div class="kpi-label">Live &amp; Rentable</div>
+            <div class="kpi-value tabular-nums" id="prodLive">0</div>
+            <div class="kpi-sub">Active in mobile app</div>
+          </div>
+          <div class="kpi-card lavender">
+            <div class="kpi-label">Avg Daily Rate</div>
+            <div class="kpi-value tabular-nums" id="prodAvgRate">₹0</div>
+            <div class="kpi-sub">Across inventory</div>
+          </div>
+          <div class="kpi-card">
+            <div class="kpi-label">Unavailable / Out of Stock</div>
+            <div class="kpi-value tabular-nums" id="prodOut">0</div>
+            <div class="kpi-sub">Paused or 0 stock</div>
+          </div>
+        </section>
+
+        <section class="card">
+          <div class="card-header" style="flex-wrap:wrap;">
+            <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+              <select class="form-control" id="prodCatFilter" style="width:165px;height:34px;font-size:12px;">
+                <option value="all">All Categories</option>
+              </select>
+              <select class="form-control" id="prodStatusFilter" style="width:145px;height:34px;font-size:12px;">
+                <option value="all">All Statuses</option>
+                <option value="live">Live</option>
+                <option value="pending_review">Pending Review</option>
+                <option value="flagged">Flagged</option>
+                <option value="taken_down">Taken Down</option>
+              </select>
+            </div>
+            <select class="form-control" id="prodSortSelect" style="width:160px;height:34px;font-size:12px;">
+              <option value="recent">Sort: Recent</option>
+              <option value="price_asc">Price: Low to High</option>
+              <option value="price_desc">Price: High to Low</option>
+              <option value="rating">Highest Rated</option>
+            </select>
+          </div>
+
+          <div class="table-wrap">
+            <table class="data-table">
+              <thead>
+                <tr>
+                  <th>Product</th>
+                  <th>Category</th>
+                  <th>Day / Week / Month</th>
+                  <th>Deposit</th>
+                  <th>Stock</th>
+                  <th>Available</th>
+                  <th>Rating</th>
+                  <th>Status</th>
+                  <th style="text-align:right;">Actions</th>
+                </tr>
+              </thead>
+              <tbody id="productsTableBody"></tbody>
+            </table>
+          </div>
+
+          <div class="table-footer" id="productsFooter"></div>
+        </section>
+      </main>
+    </div>
+  </div>
+
+  <script type="module" src="../js/pages/products.js"></script>
+</body>
+</html>
