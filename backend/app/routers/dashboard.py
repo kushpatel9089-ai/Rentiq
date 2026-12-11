@@ -1,4 +1,5 @@
-from typing import Dict
+from datetime import datetime, timedelta, timezone
+from typing import Any, Dict, List
 from fastapi import APIRouter, Depends, Query
 
 from app.core.security import verify_admin_token
@@ -7,17 +8,106 @@ from app.services.store import filter_by_month, store
 router = APIRouter(prefix="/dashboard", tags=["Dashboard"])
 
 
+def _parse_dt(iso_str: str) -> datetime:
+    try:
+        return datetime.fromisoformat(str(iso_str).replace("Z", "+00:00"))
+    except Exception:
+        return datetime.now(timezone.utc)
+
+
+def _build_dynamic_chart(bookings: List[Dict[str, Any]], rng: str, month: str, commission_pct: float) -> Dict[str, Any]:
+    """Compute chart bars/lines directly from Firestore bookings."""
+    now = datetime.now(timezone.utc)
+    if month != "all":
+        labels = ["Week 1", "Week 2", "Week 3", "Week 4"]
+        buckets = [[0, 0, 0] for _ in range(4)]
+        for b in bookings:
+            dt = _parse_dt(b.get("createdAt", ""))
+            w = min(3, max(0, (dt.day - 1) // 7))
+            tot = int(b.get("totalAmount", 0))
+            esc = int(b.get("escrowAmount", 0))
+            buckets[w][0] += tot
+            buckets[w][1] += int(tot * (1.0 - commission_pct / 100.0))
+            buckets[w][2] += esc
+        return {
+            "labels": labels,
+            "userRevenue": [x[0] for x in buckets],
+            "providerPayouts": [x[1] for x in buckets],
+            "escrowHeld": [x[2] for x in buckets],
+        }
+
+    if rng == "7d":
+        days = [(now - timedelta(days=i)).date() for i in range(6, -1, -1)]
+        labels = [d.strftime("%a") for d in days]
+        buckets = {d: [0, 0, 0] for d in days}
+        for b in bookings:
+            d = _parse_dt(b.get("createdAt", "")).date()
+            if d in buckets:
+                tot = int(b.get("totalAmount", 0))
+                esc = int(b.get("escrowAmount", 0))
+                buckets[d][0] += tot
+                buckets[d][1] += int(tot * (1.0 - commission_pct / 100.0))
+                buckets[d][2] += esc
+        return {
+            "labels": labels,
+            "userRevenue": [buckets[d][0] for d in days],
+            "providerPayouts": [buckets[d][1] for d in days],
+            "escrowHeld": [buckets[d][2] for d in days],
+        }
+
+    if rng == "1y":
+        labels = ["Q1", "Q2", "Q3", "Q4"]
+        buckets = [[0, 0, 0] for _ in range(4)]
+        for b in bookings:
+            dt = _parse_dt(b.get("createdAt", ""))
+            q = (dt.month - 1) // 3
+            tot = int(b.get("totalAmount", 0))
+            esc = int(b.get("escrowAmount", 0))
+            buckets[q][0] += tot
+            buckets[q][1] += int(tot * (1.0 - commission_pct / 100.0))
+            buckets[q][2] += esc
+        return {
+            "labels": labels,
+            "userRevenue": [x[0] for x in buckets],
+            "providerPayouts": [x[1] for x in buckets],
+            "escrowHeld": [x[2] for x in buckets],
+        }
+
+    # Default 30d / 12-month view
+    month_names = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"]
+    buckets = [[0, 0, 0] for _ in range(12)]
+    for b in bookings:
+        dt = _parse_dt(b.get("createdAt", ""))
+        m_idx = dt.month - 1
+        tot = int(b.get("totalAmount", 0))
+        esc = int(b.get("escrowAmount", 0))
+        buckets[m_idx][0] += tot
+        buckets[m_idx][1] += int(tot * (1.0 - commission_pct / 100.0))
+        buckets[m_idx][2] += esc
+    return {
+        "labels": month_names,
+        "userRevenue": [x[0] for x in buckets],
+        "providerPayouts": [x[1] for x in buckets],
+        "escrowHeld": [x[2] for x in buckets],
+    }
+
+
 @router.get("/summary")
 def get_dashboard_summary(
     range: str = Query(default="30d", pattern="^(7d|30d|1y)$"),
     month: str = Query(default="all"),
     _admin: Dict = Depends(verify_admin_token),
 ):
-    users = filter_by_month(store.list_collection("users"), month)
-    providers = filter_by_month(store.list_collection("providers"), month)
-    bookings = filter_by_month(store.list_collection("bookings"), month)
-    products = filter_by_month(store.list_collection("products"), month)
-    disputes = filter_by_month(store.list_collection("disputes"), month)
+    cols = store.list_collections_parallel(["users", "providers", "bookings", "products", "disputes", "transactions"])
+    settings_doc = store.get_doc("settings", "global") or {}
+    commission_pct = float(settings_doc.get("financialRules", {}).get("defaultCommission", 12))
+
+    users = filter_by_month(cols["users"], month)
+    providers = filter_by_month(cols["providers"], month)
+    bookings = filter_by_month(cols["bookings"], month)
+    products = filter_by_month(cols["products"], month)
+    disputes = filter_by_month(cols["disputes"], month)
+    txs = filter_by_month(cols["transactions"], month)
 
     total_revenue = sum(int(b.get("totalAmount", 0)) for b in bookings)
     escrow_held = sum(int(b.get("escrowAmount", 0)) for b in bookings)
@@ -26,49 +116,12 @@ def get_dashboard_summary(
     pending_kyc_providers = sum(1 for p in providers if p.get("kycStatus") in ("kyc_pending", "under_review"))
     flagged_listings = sum(1 for p in products if p.get("status") == "flagged")
     open_disputes = sum(1 for d in disputes if d.get("status") != "resolved")
-    payout_batch_total = sum(
-        int(t.get("netAmount", 0))
-        for t in filter_by_month(store.list_collection("transactions"), month)
-        if t.get("status") == "ready"
-    )
-
-    # Build chart data dynamically when filtered by month, or show full series
-    if month != "all":
-        labels = ["Week 1", "Week 2", "Week 3", "Week 4"]
-        base = max(total_revenue, 1000)
-        chart_data = {
-            "labels": labels,
-            "userRevenue": [int(base * 0.2), int(base * 0.25), int(base * 0.22), int(base * 0.33)],
-            "providerPayouts": [int(base * 0.14), int(base * 0.18), int(base * 0.16), int(base * 0.24)],
-            "escrowHeld": [int(escrow_held * 0.22), int(escrow_held * 0.28), int(escrow_held * 0.24), int(escrow_held * 0.26)],
-        }
-    else:
-        chart_series = {
-            "7d": {
-                "labels": ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"],
-                "userRevenue": [62, 58, 74, 81, 79, 95, 110],
-                "providerPayouts": [45, 42, 54, 60, 58, 72, 84],
-                "escrowHeld": [24, 22, 28, 31, 29, 36, 42],
-            },
-            "30d": {
-                "labels": ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"],
-                "userRevenue": [38, 44, 58, 42, 39, 51, 86, 68, 71, 85, 81, 98],
-                "providerPayouts": [26, 31, 41, 30, 28, 36, 52, 48, 50, 62, 59, 72],
-                "escrowHeld": [16, 19, 25, 21, 18, 22, 32, 29, 31, 38, 35, 44],
-            },
-            "1y": {
-                "labels": ["Q1", "Q2", "Q3", "Q4"],
-                "userRevenue": [140, 132, 225, 264],
-                "providerPayouts": [98, 94, 150, 193],
-                "escrowHeld": [60, 61, 92, 117],
-            },
-        }
-        chart_data = chart_series[range]
+    payout_batch_total = sum(int(t.get("netAmount", 0)) for t in txs if t.get("status") == "ready")
 
     return {
         "kpis": {
             "totalRevenue": total_revenue,
-            "revenueGrowthMom": "+22.4% MoM" if month == "all" else f"Filtered: {month}",
+            "revenueGrowthMom": "Live Firestore" if month == "all" else f"Period: {month}",
             "totalUsers": len(users),
             "activeUsersToday": sum(1 for u in users if u.get("status") == "active"),
             "verifiedProviders": verified_providers,
@@ -76,7 +129,7 @@ def get_dashboard_summary(
             "activeRentals": active_rentals,
             "escrowHeldLabel": f"₹{escrow_held:,} Held in Escrow",
         },
-        "chart": chart_data,
+        "chart": _build_dynamic_chart(bookings, range, month, commission_pct),
         "pendingActions": [
             {"id": "act_kyc", "label": f"{pending_kyc_providers} Provider KYC Applications", "cta": "Review", "route": "providers.html", "variant": "dark"},
             {"id": "act_flag", "label": f"{flagged_listings} Flagged Listings", "cta": "Inspect", "route": "listings.html", "variant": "outline"},
@@ -101,6 +154,7 @@ def get_activity_feed(
     _admin: Dict = Depends(verify_admin_token),
 ):
     bookings = filter_by_month(store.list_collection("bookings"), month)
+    bookings.sort(key=lambda b: str(b.get("createdAt", "")), reverse=True)
     rows = []
     q = search.lower().strip()
     for b in bookings:

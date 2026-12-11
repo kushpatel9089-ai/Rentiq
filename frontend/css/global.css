@@ -914,6 +914,28 @@ textarea.form-control {
   cursor: not-allowed;
 }
 
+/* Skeleton Loaders */
+@keyframes pulseOpacity {
+  0%, 100% { opacity: 0.55; }
+  50% { opacity: 1; }
+}
+
+.skeleton-line {
+  display: inline-block;
+  height: 14px;
+  width: 75%;
+  border-radius: 6px;
+  background: var(--border-subtle);
+  animation: pulseOpacity 1.2s ease-in-out infinite;
+}
+
+.empty-state {
+  text-align: center;
+  color: var(--text-muted);
+  padding: 28px 16px;
+  font-size: 13px;
+}
+
 /* Responsive (Desktop-first, Tablet-ready) */
 @media (max-width: 1180px) {
   .split-layout,

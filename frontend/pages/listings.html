@@ -90,13 +90,8 @@
               <h2 class="card-title">Category &amp; Deposit Rules</h2>
             </div>
 
-            <div class="rule-box lavender">
-              <div style="font-weight:700;font-size:13px;">Electronics Rules</div>
-              <div style="font-size:11.5px;color:var(--text-secondary);">Max ₹2,500/day • Min Deposit 10x</div>
-            </div>
-            <div class="rule-box mint">
-              <div style="font-weight:700;font-size:13px;">Luxury Cars</div>
-              <div style="font-size:11.5px;color:var(--text-secondary);">KYC Level 2 Required • Deposit Lock</div>
+            <div id="categoryRulesList">
+              <div class="rule-box lavender"><span class="skeleton-line"></span></div>
             </div>
 
             <div style="display:flex;align-items:center;justify-content:space-between;padding:10px 0 14px;">
@@ -108,18 +103,18 @@
               <div style="font-weight:600;font-size:12.5px;margin-bottom:8px;">Homepage Hero Banner Control</div>
               <div class="hero-preview">
                 <div>
-                  <div style="font-weight:700;font-size:12px;" id="heroTitlePreview">Rent Premium Products</div>
-                  <div style="font-size:11px;color:var(--text-muted);" id="heroSubPreview">On Rent. For Your Needs.</div>
+                  <div style="font-weight:700;font-size:12px;" id="heroTitlePreview">—</div>
+                  <div style="font-size:11px;color:var(--text-muted);" id="heroSubPreview">Loading...</div>
                 </div>
-                <img src="../assets/images/products/hero-camera.svg" alt="Hero" width="64" height="40" style="border-radius:6px;">
+                <img id="heroImgPreview" src="../assets/images/products/hero-camera.svg" alt="Hero" width="64" height="40" style="border-radius:6px;">
               </div>
               <button type="button" class="btn btn-dark btn-block btn-sm" id="updateBannerBtn">Update Banner</button>
             </div>
 
             <div class="bottom-stats">
-              <div><div class="product-meta">Total Active:</div><strong class="tabular-nums" style="font-size:15px;">4,218</strong></div>
-              <div><div class="product-meta">Avg Daily Rate:</div><strong class="tabular-nums" style="font-size:15px;">₹1,840</strong></div>
-              <div><div class="product-meta">Global Escrow:</div><strong class="tabular-nums" style="font-size:15px;">12%</strong></div>
+              <div><div class="product-meta">Total Active:</div><strong class="tabular-nums" id="statTotalActive" style="font-size:15px;">—</strong></div>
+              <div><div class="product-meta">Avg Daily Rate:</div><strong class="tabular-nums" id="statAvgRate" style="font-size:15px;">—</strong></div>
+              <div><div class="product-meta">Global Escrow:</div><strong class="tabular-nums" id="statGlobalEscrow" style="font-size:15px;">—</strong></div>
             </div>
           </aside>
         </section>

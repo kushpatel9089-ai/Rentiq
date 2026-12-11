@@ -16,7 +16,7 @@ const NAV_ITEMS = [
 export function renderSidebar(activeId) {
   const host = document.getElementById('sidebarMount');
   if (!host) return;
-  const admin = getAdminProfile() || { name: 'Aarav Shah', role: 'Super Admin', avatarUrl: '../assets/images/avatars/farhan.svg' };
+  const admin = getAdminProfile() || { name: 'Admin', role: 'admin', avatarUrl: '../assets/images/avatars/farhan.svg' };
 
   host.innerHTML = `
     <div class="sidebar-backdrop" id="sidebarBackdrop"></div>

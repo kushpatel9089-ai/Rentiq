@@ -117,6 +117,11 @@ async function loadDisputes() {
   try {
     const data = await apiFetch(`/disputes?status=${currentStatus}&search=${encodeURIComponent(currentSearch)}`);
     disputes = data.items;
+    const k = data.kpis || {};
+    document.getElementById('kpiOpen').textContent = String(k.openCount ?? 0);
+    document.getElementById('kpiInvestigating').textContent = String(k.investigatingCount ?? 0);
+    document.getElementById('kpiEscrowProt').textContent = formatINR(k.escrowProtected ?? 0);
+    document.getElementById('kpiResolved').textContent = String(k.resolvedCount ?? 0);
     if (!selectedId || !disputes.some((d) => d.id === selectedId)) {
       selectedId = disputes[0]?.id || null;
     }

@@ -3,7 +3,7 @@ import { renderSidebar } from '../components/sidebar.js';
 import { renderHeader } from '../components/header.js';
 import { renderPagination } from '../components/pagination.js';
 import { showToast } from '../components/toast.js';
-import { debounce, downloadCsvText, escapeHtml, formatINR } from '../utils/format.js';
+import { debounce, downloadCsvText, escapeHtml, formatINR, getLastNMonths } from '../utils/format.js';
 
 if (!requireAuth()) throw new Error('Unauthorized');
 
@@ -13,6 +13,10 @@ let currentSearch = '';
 let currentMonth = 'all';
 let currentPage = 1;
 
+const monthOptions = getLastNMonths(12)
+  .map((m) => `<option value="${m.value}">${m.label}</option>`)
+  .join('');
+
 renderSidebar('finance');
 renderHeader({
   breadcrumb: 'RentLux Admin Panel • Finance & Escrow',
@@ -21,9 +25,7 @@ renderHeader({
   actionsHtml: `
     <select class="form-control" id="financeMonthSelect" style="width:136px;height:36px;font-size:12px;">
       <option value="all">All Months</option>
-      <option value="2026-12">Dec 2026</option>
-      <option value="2026-11">Nov 2026</option>
-      <option value="2026-10">Oct 2026</option>
+      ${monthOptions}
     </select>
     <button type="button" class="btn btn-outline" id="gstReportBtn">↓ Download GST Report</button>
     <button type="button" class="btn btn-dark" id="batchPayoutBtn">Process Batch Payouts →</button>
@@ -146,6 +148,7 @@ async function loadSummary() {
     if (r.gstRate != null) document.getElementById('ruleGst').value = r.gstRate;
     if (r.autoReleaseDeposit24h != null) document.getElementById('ruleAutoRel').checked = r.autoReleaseDeposit24h;
     if (r.instantPayoutThreshold != null) document.getElementById('ruleThresh').value = r.instantPayoutThreshold;
+    if (summary.nextBatch) document.getElementById('nextBatchText').textContent = summary.nextBatch;
   } catch (err) {
     showToast(err.message, 'error');
   }

@@ -20,7 +20,24 @@ export function formatDateIST(isoString, includeTime = false) {
   return new Intl.DateTimeFormat('en-IN', opts).format(date);
 }
 
-export function debounce(fn, wait = 250) {
+export function getLastNMonths(count = 12) {
+  const now = new Date();
+  const res = [];
+  for (let i = 0; i < count; i += 1) {
+    const d = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() - i, 1));
+    const yyyy = d.getUTCFullYear();
+    const mm = String(d.getUTCMonth() + 1).padStart(2, '0');
+    const label = new Intl.DateTimeFormat('en-IN', {
+      timeZone: 'Asia/Kolkata',
+      month: 'short',
+      year: 'numeric',
+    }).format(d);
+    res.push({ value: `${yyyy}-${mm}`, label });
+  }
+  return res;
+}
+
+export function debounce(fn, wait = 300) {
   let timer = null;
   return (...args) => {
     clearTimeout(timer);

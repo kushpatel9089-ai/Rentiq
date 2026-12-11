@@ -186,9 +186,37 @@ function renderProducts() {
 
 async function loadProducts() {
   try {
-    const data = await apiFetch(`/products?category=${encodeURIComponent(currentCategory)}&status=${currentStatus}&search=${encodeURIComponent(currentSearch)}`);
+    const [data, settingsData] = await Promise.all([
+      apiFetch(`/products?category=${encodeURIComponent(currentCategory)}&status=${currentStatus}&search=${encodeURIComponent(currentSearch)}`),
+      apiFetch('/settings'),
+    ]);
     productsList = data.items;
     categoriesList = data.categories;
+
+    // Dynamic stats
+    const st = data.stats || {};
+    document.getElementById('statTotalActive').textContent = Number(st.totalActive ?? 0).toLocaleString('en-IN');
+    document.getElementById('statAvgRate').textContent = formatINR(st.avgDailyRate ?? 0);
+    document.getElementById('statGlobalEscrow').textContent = st.globalEscrow || '12%';
+
+    // Dynamic category rules
+    const rulesEl = document.getElementById('categoryRulesList');
+    if (rulesEl) {
+      rulesEl.innerHTML = categoriesList.slice(0, 2).map((c, idx) => `
+        <div class="rule-box ${idx === 0 ? 'lavender' : 'mint'}">
+          <div style="font-weight:700;font-size:13px;">${escapeHtml(c.name)} Rules</div>
+          <div style="font-size:11.5px;color:var(--text-secondary);">Max ${formatINR(c.maxDailyRate || 2500)}/day • Min Deposit ${c.minDepositMultiplier || 10}x • ${escapeHtml(c.kycLevelRequired || 'KYC Level 1')}</div>
+        </div>
+      `).join('');
+    }
+
+    // Dynamic hero banner & toggle
+    const hero = settingsData?.settings?.heroBanner || {};
+    document.getElementById('heroTitlePreview').textContent = hero.title || 'Rent Premium Products';
+    document.getElementById('heroSubPreview').textContent = hero.subtitle || 'On Rent. For Your Needs.';
+    const autoHide = settingsData?.settings?.platformControls?.autoHideBelowRating;
+    if (autoHide != null) document.getElementById('autoHideToggle').checked = !!autoHide;
+
     renderCategoryPills();
     renderProducts();
   } catch (err) {

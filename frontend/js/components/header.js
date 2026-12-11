@@ -14,7 +14,7 @@ export function renderHeader({
   const host = document.getElementById('headerMount');
   if (!host) return;
 
-  const admin = getAdminProfile() || { name: 'Aarav Shah', email: 'aarav.shah@rentlux.in', role: 'super_admin', avatarUrl: '../assets/images/avatars/farhan.svg' };
+  const admin = getAdminProfile() || { name: 'Admin', email: '', role: 'admin', avatarUrl: '../assets/images/avatars/farhan.svg' };
 
   host.innerHTML = `
     <header class="topbar">

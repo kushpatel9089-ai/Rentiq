@@ -62,7 +62,35 @@ async function getFreshToken() {
   return stored;
 }
 
+const responseCache = new Map();
+const CACHE_TTL_MS = 15000;
+
+export function clearApiCache() {
+  responseCache.clear();
+}
+
+export function createRequestController() {
+  let controller = null;
+  return () => {
+    if (controller) controller.abort();
+    controller = new AbortController();
+    return controller.signal;
+  };
+}
+
 export async function apiFetch(path, options = {}) {
+  const method = (options.method || 'GET').toUpperCase();
+  const useCache = method === 'GET' && !options.skipCache;
+
+  if (useCache) {
+    const hit = responseCache.get(path);
+    if (hit && Date.now() - hit.ts < CACHE_TTL_MS) {
+      return hit.data;
+    }
+  } else if (method !== 'GET') {
+    responseCache.clear();
+  }
+
   const token = await getFreshToken();
   const headers = { ...(options.headers || {}) };
   if (!(options.body instanceof FormData) && !headers['Content-Type']) {
@@ -96,8 +124,9 @@ export async function apiFetch(path, options = {}) {
   }
 
   const contentType = res.headers.get('content-type') || '';
-  if (contentType.includes('text/csv')) {
-    return res.text();
+  const data = contentType.includes('text/csv') ? await res.text() : await res.json();
+  if (useCache) {
+    responseCache.set(path, { ts: Date.now(), data });
   }
-  return res.json();
+  return data;
 }

@@ -24,7 +24,10 @@ def list_products(
     limit: int = Query(default=12, ge=1, le=50),
     _admin: Dict = Depends(verify_admin_token),
 ):
-    items = store.list_collection("products")
+    cols = store.list_collections_parallel(["products", "categories"])
+    all_products = cols["products"]
+    categories = cols["categories"]
+    items = list(all_products)
     if category != "all":
         items = [
             p for p in items
@@ -51,10 +54,10 @@ def list_products(
     else:
         items.sort(key=lambda p: str(p.get("createdAt", "")), reverse=True)
 
-    categories = store.list_collection("categories")
-    all_products = store.list_collection("products")
     live_products = [p for p in all_products if p.get("status") == "live"]
     avg_rate = int(sum(int(p.get("pricePerDay", 0)) for p in all_products) / max(1, len(all_products)))
+    settings_doc = store.get_doc("settings", "global") or {}
+    comm = settings_doc.get("financialRules", {}).get("defaultCommission", 12)
 
     paged = paginate_items(items, page=page, limit=limit)
     return {
@@ -64,7 +67,7 @@ def list_products(
             "totalActive": len(live_products),
             "totalAll": len(all_products),
             "avgDailyRate": avg_rate,
-            "globalEscrow": "12%",
+            "globalEscrow": f"{comm}%",
         },
     }
 
@@ -117,8 +120,9 @@ def list_categories(
     limit: int = Query(default=20, ge=1, le=50),
     _admin: Dict = Depends(verify_admin_token),
 ):
-    cats = store.list_collection("categories")
-    products = store.list_collection("products")
+    cols = store.list_collections_parallel(["categories", "products"])
+    cats = cols["categories"]
+    products = cols["products"]
 
     # Compute live product count per category
     enriched = []

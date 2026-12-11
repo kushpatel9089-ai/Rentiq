@@ -1,9 +1,13 @@
+from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timezone
-from typing import Any, Dict, List, Optional
+import time
+from typing import Any, Dict, List, Optional, Tuple
 import uuid
 
 from app.core.config import get_settings
 from app.core.firebase import get_db
+
+_EXECUTOR = ThreadPoolExecutor(max_workers=8)
 
 
 def now_iso() -> str:
@@ -536,37 +540,80 @@ DEFAULT_SEED: Dict[str, Any] = {
 
 
 class DataStore:
-    """Unified repository supporting live Firestore and local DEMO_MODE."""
+    """Unified repository supporting live Firestore, TTL caching, parallel reads, and local DEMO_MODE."""
 
     def __init__(self) -> None:
         self._memory: Dict[str, Any] = DEFAULT_SEED
+        self._cache: Dict[str, Tuple[float, Any]] = {}
+        self._cache_ttl = 30.0  # seconds
 
     @property
     def is_demo(self) -> bool:
         return get_settings().demo_mode
 
-    def list_collection(self, name: str) -> List[Dict[str, Any]]:
+    def _get_cached(self, key: str) -> Optional[Any]:
         if self.is_demo:
-            return list(self._memory.get(name, []))
-        docs = get_db().collection(name).stream()
+            return None
+        entry = self._cache.get(key)
+        if entry and (time.monotonic() - entry[0]) < self._cache_ttl:
+            return entry[1]
+        return None
+
+    def _set_cached(self, key: str, value: Any) -> Any:
+        if not self.is_demo:
+            self._cache[key] = (time.monotonic(), value)
+        return value
+
+    def invalidate_cache(self, prefix: Optional[str] = None) -> None:
+        if prefix is None:
+            self._cache.clear()
+        else:
+            for k in [k for k in self._cache if k.startswith(prefix)]:
+                self._cache.pop(k, None)
+
+    def list_collection(self, name: str, limit: Optional[int] = None) -> List[Dict[str, Any]]:
+        if self.is_demo:
+            items = list(self._memory.get(name, []))
+            return items[:limit] if limit else items
+
+        cache_key = f"col:{name}:{limit or 'all'}"
+        cached = self._get_cached(cache_key)
+        if cached is not None:
+            return list(cached)
+
+        query = get_db().collection(name)
+        if limit:
+            query = query.limit(limit)
+        docs = query.stream()
         items = []
         for d in docs:
             row = d.to_dict() or {}
             row.setdefault("id", d.id)
             items.append(row)
-        return items
+        return list(self._set_cached(cache_key, items))
+
+    def list_collections_parallel(self, names: List[str]) -> Dict[str, List[Dict[str, Any]]]:
+        """Fetch multiple independent Firestore collections concurrently."""
+        if self.is_demo:
+            return {n: self.list_collection(n) for n in names}
+        futures = {n: _EXECUTOR.submit(self.list_collection, n) for n in names}
+        return {n: fut.result() for n, fut in futures.items()}
 
     def get_doc(self, collection: str, doc_id: str) -> Optional[Dict[str, Any]]:
         if self.is_demo:
             if collection == "settings":
                 return self._memory["settings"].get(doc_id)
             return next((x for x in self._memory.get(collection, []) if x.get("id") == doc_id), None)
+        cache_key = f"doc:{collection}:{doc_id}"
+        cached = self._get_cached(cache_key)
+        if cached is not None:
+            return dict(cached)
         snap = get_db().collection(collection).document(doc_id).get()
         if not snap.exists:
             return None
         data = snap.to_dict() or {}
         data.setdefault("id", snap.id)
-        return data
+        return dict(self._set_cached(cache_key, data))
 
     def create_doc(self, collection: str, data: Dict[str, Any], doc_id: Optional[str] = None) -> Dict[str, Any]:
         doc_id = doc_id or str(uuid.uuid4())[:8].upper()
@@ -575,6 +622,7 @@ class DataStore:
             self._memory.setdefault(collection, []).insert(0, payload)
             return payload
         get_db().collection(collection).document(doc_id).set(payload)
+        self.invalidate_cache(f"col:{collection}")
         return payload
 
     def update_doc(self, collection: str, doc_id: str, updates: Dict[str, Any]) -> Optional[Dict[str, Any]]:
@@ -593,6 +641,8 @@ class DataStore:
         if not ref.get().exists:
             return None
         ref.update(updates)
+        self.invalidate_cache(f"col:{collection}")
+        self.invalidate_cache(f"doc:{collection}:{doc_id}")
         snap = ref.get()
         res = snap.to_dict() or {}
         res.setdefault("id", snap.id)
@@ -608,6 +658,8 @@ class DataStore:
         if not ref.get().exists:
             return False
         ref.delete()
+        self.invalidate_cache(f"col:{collection}")
+        self.invalidate_cache(f"doc:{collection}:{doc_id}")
         return True
 
     def add_audit(self, message: str) -> None:
@@ -616,6 +668,7 @@ class DataStore:
             self._memory.setdefault("audit_logs", []).insert(0, entry)
         else:
             get_db().collection("audit_logs").document(entry["id"]).set(entry)
+            self.invalidate_cache("col:audit_logs")
 
 
 store = DataStore()

@@ -178,6 +178,7 @@ async function loadProviders() {
     if (kpiVals.length >= 4) {
       kpiVals[0].textContent = Number(k.verifiedProviders ?? 0).toLocaleString('en-IN');
       kpiVals[1].textContent = Number(k.pendingApproval ?? 0).toLocaleString('en-IN');
+      kpiVals[2].textContent = k.avgCommissionLabel ? k.avgCommissionLabel.replace(' avg rate', '') : '12%';
       kpiVals[3].textContent = Number(k.frozenPayouts ?? 0).toLocaleString('en-IN');
     }
     const kycTab = document.querySelector('#providerFilterTabs [data-tab="kyc_queue"]');

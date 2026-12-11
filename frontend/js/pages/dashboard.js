@@ -1,9 +1,9 @@
-import { apiFetch, requireAuth } from '../services/api.js';
+import { apiFetch, createRequestController, requireAuth } from '../services/api.js';
 import { renderSidebar } from '../components/sidebar.js';
 import { renderHeader } from '../components/header.js';
 import { renderPagination } from '../components/pagination.js';
 import { showToast } from '../components/toast.js';
-import { escapeHtml, formatINR } from '../utils/format.js';
+import { escapeHtml, formatINR, getLastNMonths } from '../utils/format.js';
 
 if (!requireAuth()) throw new Error('Unauthorized');
 
@@ -12,6 +12,11 @@ let currentMonth = 'all';
 let currentFilter = 'all';
 let currentSearch = '';
 let currentPage = 1;
+const nextActivitySignal = createRequestController();
+
+const monthOptions = getLastNMonths(12)
+  .map((m) => `<option value="${m.value}">${m.label}</option>`)
+  .join('');
 
 renderSidebar('dashboard');
 renderHeader({
@@ -21,9 +26,7 @@ renderHeader({
   actionsHtml: `
     <select class="form-control" id="dashboardMonthSelect" style="width:136px;height:36px;font-size:12px;">
       <option value="all">All Months</option>
-      <option value="2026-12">Dec 2026</option>
-      <option value="2026-11">Nov 2026</option>
-      <option value="2026-10">Oct 2026</option>
+      ${monthOptions}
     </select>
     <a href="settings.html#broadcast" class="btn btn-dark">+ Broadcast Alert</a>
   `,
@@ -37,8 +40,18 @@ renderHeader({
 let chartInstance = null;
 
 function renderChart(chartData) {
+  if (!window.Chart) return;
   const ctx = document.getElementById('revenueChart').getContext('2d');
-  if (chartInstance) chartInstance.destroy();
+  if (chartInstance) {
+    chartInstance.data.labels = chartData.labels;
+    chartInstance.data.datasets[0].data = chartData.userRevenue;
+    chartInstance.data.datasets[1].data = chartData.providerPayouts;
+    chartInstance.data.datasets[2].data = chartData.escrowHeld;
+    chartInstance.data.datasets[3].data = chartData.userRevenue;
+    chartInstance.data.datasets[4].data = chartData.providerPayouts;
+    chartInstance.update();
+    return;
+  }
 
   chartInstance = new window.Chart(ctx, {
     data: {
@@ -138,7 +151,8 @@ async function loadSummary() {
 async function loadActivity() {
   try {
     const data = await apiFetch(
-      `/dashboard/activity?filter=${currentFilter}&month=${currentMonth}&search=${encodeURIComponent(currentSearch)}&page=${currentPage}&limit=5`
+      `/dashboard/activity?filter=${currentFilter}&month=${currentMonth}&search=${encodeURIComponent(currentSearch)}&page=${currentPage}&limit=5`,
+      { signal: nextActivitySignal() }
     );
     const tbody = document.getElementById('activityTableBody');
     if (!data.items.length) {

@@ -40,11 +40,13 @@ def mark_all_notifications_read(_admin: Dict = Depends(verify_admin_token)):
 @router.get("/settings")
 def get_global_settings(_admin: Dict = Depends(verify_admin_token)):
     settings_doc = store.get_doc("settings", "global") or {}
+    cols = store.list_collections_parallel(["admins", "promos", "audit_logs"])
+    logs = sorted(cols["audit_logs"], key=lambda x: str(x.get("createdAt", "")), reverse=True)
     return {
         "settings": settings_doc,
-        "admins": store.list_collection("admins"),
-        "promos": store.list_collection("promos"),
-        "auditLogs": store.list_collection("audit_logs")[:10],
+        "admins": cols["admins"],
+        "promos": cols["promos"],
+        "auditLogs": logs[:20],
     }
 
 

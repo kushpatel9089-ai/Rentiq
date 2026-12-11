@@ -20,8 +20,9 @@ def get_finance_summary(
     rules = settings_doc.get("financialRules", {})
     commission_rate = int(rules.get("defaultCommission", 12))
 
-    txs = filter_by_month(store.list_collection("transactions"), month)
-    bookings = filter_by_month(store.list_collection("bookings"), month)
+    cols = store.list_collections_parallel(["transactions", "bookings"])
+    txs = filter_by_month(cols["transactions"], month)
+    bookings = filter_by_month(cols["bookings"], month)
 
     escrow_held = sum(int(b.get("escrowAmount", 0)) for b in bookings)
     gross_booking_total = sum(int(b.get("totalAmount", 0)) for b in bookings)
@@ -56,7 +57,7 @@ def get_finance_summary(
             "awaitingRefunds": awaiting_refunds,
         },
         "rules": rules,
-        "nextBatch": "Scheduled 15 Dec 2026, 10:00 AM",
+        "nextBatch": settings_doc.get("nextBatchSchedule", "Auto-scheduled 15th of month, 10:00 AM IST"),
     }
 
 

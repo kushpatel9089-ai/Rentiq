@@ -116,7 +116,7 @@ def test_month_filter_notifications_profile_categories_products():
     # Month filter on dashboard & finance
     d_dec = client.get("/api/v1/dashboard/summary?range=30d&month=2026-12", headers=AUTH_HEADERS)
     assert d_dec.status_code == 200
-    assert d_dec.json()["kpis"]["revenueGrowthMom"] == "Filtered: 2026-12"
+    assert d_dec.json()["kpis"]["revenueGrowthMom"] == "Period: 2026-12"
 
     f_dec = client.get("/api/v1/finance/summary?month=2026-12", headers=AUTH_HEADERS)
     assert f_dec.status_code == 200
@@ -168,3 +168,56 @@ def test_month_filter_notifications_profile_categories_products():
     pid = new_prod.json()["id"]
     assert client.get("/api/v1/products?sort=price_asc&page=1&limit=5", headers=AUTH_HEADERS).status_code == 200
     assert client.delete(f"/api/v1/products/{pid}", headers=AUTH_HEADERS).status_code == 200
+
+
+def test_1000_records_pagination_and_speed():
+    import time
+    from app.services.store import store
+
+    orig_users = list(store._memory["users"])
+    orig_bookings = list(store._memory["bookings"])
+    try:
+        store._memory["users"] = [
+            {
+                "id": f"TST-{i}",
+                "name": f"Load User {i}",
+                "email": f"user{i}@rentlux.in",
+                "phone": "+91 90000 00000",
+                "city": "Ahmedabad",
+                "kycStatus": "verified",
+                "depositHeld": 5000,
+                "trustScore": 90,
+                "status": "active",
+                "createdAt": "2026-12-01T10:00:00Z",
+            }
+            for i in range(1000)
+        ]
+        store._memory["bookings"] = [
+            {
+                "id": f"RLX-T{i}",
+                "orderCode": f"#RLX-T{i}",
+                "productTitle": "MacBook Pro M3",
+                "userName": f"Load User {i}",
+                "providerName": "Apex Luxury Rentals",
+                "days": 3,
+                "totalAmount": 5000,
+                "escrowAmount": 5000,
+                "stage": "in_use",
+                "createdAt": "2026-12-01T10:00:00Z",
+            }
+            for i in range(1000)
+        ]
+        t0 = time.perf_counter()
+        res = client.get("/api/v1/users?page=50&limit=10", headers=AUTH_HEADERS)
+        dash = client.get("/api/v1/dashboard/summary?range=30d", headers=AUTH_HEADERS)
+        ms = (time.perf_counter() - t0) * 1000
+        assert res.status_code == 200
+        assert len(res.json()["items"]) == 10
+        assert res.json()["total"] == 1000
+        assert res.json()["totalPages"] == 100
+        assert dash.status_code == 200
+        assert dash.json()["kpis"]["totalUsers"] == 1000
+        assert ms < 500
+    finally:
+        store._memory["users"] = orig_users
+        store._memory["bookings"] = orig_bookings

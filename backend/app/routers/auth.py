@@ -18,12 +18,14 @@ limiter = Limiter(key_func=get_remote_address)
 def verify_login(request: Request, admin: Dict = Depends(verify_admin_token)):
     """Verify Firebase ID token and return authenticated admin profile."""
     uid = admin.get("uid", "")
+    email = admin.get("email", "")
+    fallback_name = email.split("@")[0] if email else "Admin"
     profile = store.get_doc("admins", uid) or {}
     return {
         "authenticated": True,
         "uid": uid,
-        "email": admin.get("email"),
-        "name": profile.get("name") or admin.get("name", "Aarav Shah"),
+        "email": email,
+        "name": profile.get("name") or admin.get("name") or fallback_name,
         "avatarUrl": profile.get("avatarUrl") or admin.get("picture", "../assets/images/avatars/farhan.svg"),
         "role": admin.get("role", "super_admin"),
     }
@@ -32,11 +34,13 @@ def verify_login(request: Request, admin: Dict = Depends(verify_admin_token)):
 @router.get("/me")
 def get_me(admin: Dict = Depends(verify_admin_token)):
     uid = admin.get("uid", "")
+    email = admin.get("email", "")
+    fallback_name = email.split("@")[0] if email else "Admin"
     profile = store.get_doc("admins", uid) or {}
     return {
         "uid": uid,
-        "email": admin.get("email"),
-        "name": profile.get("name") or admin.get("name", "Aarav Shah"),
+        "email": email,
+        "name": profile.get("name") or admin.get("name") or fallback_name,
         "avatarUrl": profile.get("avatarUrl") or admin.get("picture", "../assets/images/avatars/farhan.svg"),
         "role": admin.get("role", "super_admin"),
     }
