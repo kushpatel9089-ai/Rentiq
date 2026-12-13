@@ -99,10 +99,14 @@ $env:FIREBASE_SERVICE_ACCOUNT_PATH="C:\path\to\rentiq-service-account.json"
 node seed.js
 ```
 
-### 3. Run Flutter App Against Live Render API or Local Firebase Emulator
-Standard live mode:
+### 3. Run Flutter App (`dev` vs `prod` via `--dart-define`)
+Production live mode (`APP_ENV=prod` -> `https://rentlux-admin-api.onrender.com/api/v1`):
 ```powershell
-flutter run --dart-define=RENTIQ_API_BASE_URL=https://rentlux-admin-api.onrender.com/api/v1
+flutter run --dart-define=APP_ENV=prod --dart-define=RENTIQ_API_BASE_URL=https://rentlux-admin-api.onrender.com/api/v1
+```
+Dev / Secondary Firebase Project mode (`APP_ENV=dev`):
+```powershell
+flutter run --dart-define=APP_ENV=dev --dart-define=RENTIQ_API_BASE_URL=http://10.0.2.2:8000/api/v1 --dart-define=FIREBASE_PROJECT_ID=rentiq-dev --dart-define=FIREBASE_API_KEY=... --dart-define=FIREBASE_APP_ID=... --dart-define=FIREBASE_MESSAGING_SENDER_ID=...
 ```
 Local emulator mode:
 ```powershell
@@ -110,34 +114,52 @@ firebase emulators:start --only auth,firestore
 flutter run --dart-define=USE_FIREBASE_EMULATOR=true --dart-define=EMULATOR_HOST=10.0.2.2 --dart-define=RENTIQ_API_BASE_URL=http://10.0.2.2:8000/api/v1
 ```
 
-### 4. Flutter Static Analysis, Tests & APK Build
+### 4. Flutter Static Analysis, Tests, Web & Android Release Builds
 ```powershell
 flutter analyze
 flutter test -r expanded
+flutter build web --release --dart-define=APP_ENV=prod
 $env:JAVA_HOME = 'C:\Program Files\Android\Android Studio\jbr'
-flutter build apk --debug
+flutter build apk --release --dart-define=APP_ENV=prod
+flutter build appbundle --release --dart-define=APP_ENV=prod
 ```
 
 ### 5. Security Rules Unit Tests (Requires `firebase-tools`)
 ```powershell
-firebase emulators:exec --only firestore,storage "npx mocha backend/tests/security_rules.test.mjs"
+firebase emulators:exec --only firestore "npx mocha backend/tests/security_rules.test.mjs"
 ```
 
 ---
 
-## Production Deployment Checklist
+## Free Hosting & Distribution (Phase 6)
 
-1. **Render Web Service (`render.yaml`)**:
-   - Deploy repo with root directory `backend`, build `pip install -r requirements.txt`, start `uvicorn app.main:app --host 0.0.0.0 --port $PORT`.
-   - Configure secret env vars in Render Dashboard: `FIREBASE_SERVICE_ACCOUNT_JSON`, `OTP_PEPPER`, `CLOUDINARY_CLOUD_NAME`, `CLOUDINARY_API_KEY`, `CLOUDINARY_API_SECRET`, mail credentials (`RENTIQ_SMTP_EMAIL` + `RENTIQ_SMTP_APP_KEY` OR `RESEND_API_KEY`), `RAZORPAY_KEY_ID`, `RAZORPAY_KEY_SECRET`, `RAZORPAY_WEBHOOK_SECRET`, and `CORS_ORIGINS`.
+1. **Render Free Backend (`https://rentlux-admin-api.onrender.com`)**:
+   - Free Render Web Services sleep after ~15 minutes of inactivity (`30-60s` first cold wake). The Flutter app and Admin Panel automatically show wake feedback and retry with backoff.
+   - *(Optional free keep-alive)* Set up a free monitor on **UptimeRobot** (`uptimerobot.com`) pinging `GET https://rentlux-admin-api.onrender.com/health` every 14 minutes.
    - Verify `/health` reports `"firebase_configured": true`, `"cloudinary_configured": true`, and `"mail_configured": true`.
-2. **Firebase Native App Registration**:
-   - Run `flutterfire configure --project=rentiq-8220f` to generate `lib/firebase_options.dart`, `android/app/google-services.json`, and `ios/Runner/GoogleService-Info.plist`.
-   - Add debug and release **SHA-1** & **SHA-256** fingerprints in Firebase Console Project Settings (required for Google Sign-In & App Check Play Integrity).
-   - Update `GOOGLE_SERVER_CLIENT_ID` via `--dart-define` if using Web OAuth client ID for Google Sign-In.
-3. **Firebase Rules, Indexes & Hosting (Spark Free Plan compatible)**:
+2. **Firebase Hosting (Free Spark Plan — Dual Sites)**:
+   - **Admin Panel (`admin` target):** `https://rentiq-8220f.web.app` (`frontend/`)
+   - **Flutter Web App (`app` target):** `https://rentiq-app-8220f.web.app` (`build/web/`)
    ```powershell
-   firebase deploy --only firestore:rules,firestore:indexes,hosting
+   flutter build web --release
+   firebase deploy --only hosting,firestore:rules,firestore:indexes --project=rentiq-8220f
    ```
-4. **Seed Database Once**:
-   - Run `node backend/tools/seed.js` with `FIREBASE_SERVICE_ACCOUNT_PATH`, then configure real `helplinePhone`, Razorpay webhook URL (`https://<render-service>.onrender.com/api/v1/payments/webhook`), and enable `APP_CHECK_ENFORCE=true` once native App Check is live.
+   - Add `rentiq-app-8220f.web.app` and `rentiq-app-8220f.firebaseapp.com` under **Firebase Console → Authentication → Settings → Authorized domains** and Render `CORS_ORIGINS`.
+3. **Android Keystore, Firebase App Distribution (Free) & Google Play**:
+   - Generate a release keystore once (keep outside git):
+     ```powershell
+     & 'C:\Program Files\Android\Android Studio\jbr\bin\keytool.exe' -genkey -v -keystore android\rentiq-release.jks -storetype JKS -keyalg RSA -keysize 2048 -validity 10000 -alias rentiq
+     ```
+   - Copy [android/key.properties.example](android/key.properties.example) to `android/key.properties` with your passwords (`key.properties` and `*.jks` are gitignored).
+   - Distribute APK to testers for free using **Firebase App Distribution** (enable App Distribution in Firebase Console and create a tester group named `testers`):
+     ```powershell
+     firebase appdistribution:distribute build\app\outputs\flutter-apk\app-release.apk --app 1:8627158144:android:8c11e99c63d60fd1427a65 --groups testers --release-notes "Initial Rentiq release"
+     ```
+   - Later for **Google Play Store**: pay Google Play's one-time `$25` developer registration fee, run `flutter build appbundle --release`, and upload `build\app\outputs\bundle\release\app-release.aab` in Google Play Console (also register your release keystore's SHA-1/SHA-256 in Firebase Console).
+4. **iOS Distribution Note**:
+   - [ios/Runner/Info.plist](ios/Runner/Info.plist) now includes camera, photo library, and Google Sign-In `CFBundleURLTypes` entries (`com.googleusercontent.apps.8627158144-670jc8ecfa67bkcgjotummnq33l1ujhe`).
+   - Building & distributing to iOS **TestFlight / App Store** requires **macOS (Xcode)** and an active **Apple Developer Program membership (`$99/year`)**.
+5. **GitHub Actions CI ([.github/workflows/ci_deploy.yml](.github/workflows/ci_deploy.yml))**:
+   - Runs backend `pytest`, `flutter analyze`, `flutter test`, Web build, and Android release APK artifact on every push to `main`, plus automatic Firebase deploy when GitHub secret `FIREBASE_SERVICE_ACCOUNT_RENTIQ` (and optional `ANDROID_KEYSTORE_*` secrets) are configured.
+6. **Seed Database Once**:
+   - Run `node backend/tools/seed.js "C:\path\to\key.json"`, configure real `helplinePhone` & legal copy in Admin Settings, set Razorpay webhook (`https://rentlux-admin-api.onrender.com/api/v1/payments/webhook`), and turn on `APP_CHECK_ENFORCE=true` once Play Integrity / ReCaptcha keys are live.

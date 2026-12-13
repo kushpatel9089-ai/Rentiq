@@ -1,7 +1,6 @@
 
 import 'dart:async';
 import 'dart:convert';
-import 'dart:io';
 
 import 'package:firebase_app_check/firebase_app_check.dart';
 import 'package:firebase_auth/firebase_auth.dart';
@@ -9,6 +8,7 @@ import 'package:firebase_core/firebase_core.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:http/http.dart' as http;
 import '../config/app_backend_config.dart';
+import 'network_error.dart';
 
 class ApiException implements Exception {
   const ApiException(this.message, {this.statusCode});
@@ -139,16 +139,17 @@ class ApiClient {
         throw const ApiException(
           'Server took too long to wake up. Please try again in a moment.',
         );
-      } on SocketException {
-        if (attempt < maxAttempts - 1) {
-          await Future<void>.delayed(AppBackendConfig.coldStartBackoff[attempt]);
-          continue;
-        }
-        onWakeupChanged?.call(false);
-        throw const ApiException(
-          'Unable to reach server. Check your internet connection and retry.',
-        );
       } catch (err) {
+        if (err is http.ClientException || isSocketNetworkError(err)) {
+          if (attempt < maxAttempts - 1) {
+            await Future<void>.delayed(AppBackendConfig.coldStartBackoff[attempt]);
+            continue;
+          }
+          onWakeupChanged?.call(false);
+          throw const ApiException(
+            'Unable to reach server. Check your internet connection and retry.',
+          );
+        }
         onWakeupChanged?.call(false);
         rethrow;
       }

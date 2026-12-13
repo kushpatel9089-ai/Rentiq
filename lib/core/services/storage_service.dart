@@ -1,6 +1,5 @@
 import 'dart:async';
 import 'dart:convert';
-import 'dart:io';
 import 'dart:ui' as ui;
 
 import 'package:firebase_app_check/firebase_app_check.dart';
@@ -11,6 +10,7 @@ import 'package:http/http.dart' as http;
 
 import '../config/app_backend_config.dart';
 import 'api_client.dart';
+import 'network_error.dart';
 
 /// Uploads compressed images through the Render API -> Cloudinary Free Tier
 /// so Firebase stays 100% on the card-free Spark Plan.
@@ -161,16 +161,19 @@ abstract final class StorageService {
           throw const ApiException(
             'Upload timed out while server was waking up. Please retry.',
           );
-        } on SocketException {
-          if (attempt < maxAttempts - 1) {
-            await Future<void>.delayed(
-              AppBackendConfig.coldStartBackoff[attempt],
+        } catch (err) {
+          if (err is http.ClientException || isSocketNetworkError(err)) {
+            if (attempt < maxAttempts - 1) {
+              await Future<void>.delayed(
+                AppBackendConfig.coldStartBackoff[attempt],
+              );
+              continue;
+            }
+            throw const ApiException(
+              'Unable to upload image. Check your internet connection and retry.',
             );
-            continue;
           }
-          throw const ApiException(
-            'Unable to upload image. Check your internet connection and retry.',
-          );
+          rethrow;
         }
       }
       throw const ApiException('Image upload failed after retries.');

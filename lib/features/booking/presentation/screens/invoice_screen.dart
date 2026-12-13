@@ -1,11 +1,9 @@
-import 'dart:io';
-
+import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:intl/intl.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:path_provider/path_provider.dart';
 import 'package:pdf/pdf.dart';
 import 'package:pdf/widgets.dart' as pw;
 import 'package:printing/printing.dart';
@@ -287,20 +285,9 @@ class InvoiceScreen extends ConsumerStatefulWidget {
 class _InvoiceScreenState extends ConsumerState<InvoiceScreen> {
   bool _isBusy = false;
 
-  Future<File> _savePdfFile(
-    RentalBooking booking,
-    Uint8List bytes,
-  ) async {
-    Directory dir;
-    try {
-      dir = await getApplicationDocumentsDirectory();
-    } on PlatformException {
-      dir = await getTemporaryDirectory();
-    }
+  String _invoiceFileName(RentalBooking booking) {
     final cleanId = booking.id.replaceAll('#', '');
-    final file = File('${dir.path}${Platform.pathSeparator}Rentiq_Invoice_$cleanId.pdf');
-    await file.writeAsBytes(bytes, flush: true);
-    return file;
+    return 'Rentiq_Invoice_$cleanId.pdf';
   }
 
   Future<void> _downloadPdf(
@@ -316,46 +303,44 @@ class _InvoiceScreenState extends ConsumerState<InvoiceScreen> {
         customerName: customerName,
         serverInvoice: serverInvoice,
       );
-      final savedFile = await _savePdfFile(booking, bytes);
-      try {
-        await Printing.layoutPdf(
-          name: 'Rentiq_Invoice_${booking.id.replaceAll('#', '')}.pdf',
-          onLayout: (_) async => bytes,
-        );
-      } on MissingPluginException {
-        // Headless/desktop fallback: saved file is still ready for Share/Open.
+      final fileName = _invoiceFileName(booking);
+      if (kIsWeb) {
+        final ok = await Printing.sharePdf(bytes: bytes, filename: fileName);
+        if (!ok) {
+          await Printing.layoutPdf(name: fileName, onLayout: (_) async => bytes);
+        }
+      } else {
+        try {
+          await Printing.layoutPdf(name: fileName, onLayout: (_) async => bytes);
+        } on MissingPluginException {
+          // Headless/desktop fallback: still allow immediate Share.
+        }
       }
       if (!mounted) return;
+      final xFile = XFile.fromData(
+        bytes,
+        mimeType: 'application/pdf',
+        name: fileName,
+      );
       ScaffoldMessenger.of(context)
         ..hideCurrentSnackBar()
         ..showSnackBar(
           SnackBar(
-            content: Text(
-              'Invoice downloaded: Rentiq_Invoice_${booking.id.replaceAll('#', '')}.pdf',
-            ),
+            content: Text('Invoice downloaded: $fileName'),
             action: SnackBarAction(
               label: 'Share',
               onPressed: () {
                 SharePlus.instance.share(
                   ShareParams(
-                    files: [XFile(savedFile.path)],
+                    files: [xFile],
                     subject:
-                        'Rentiq Invoice ${RentalInvoicePdfBuilder.invoiceNumberFor(booking)}',
+                        'Rentiq Invoice ${serverInvoice?.invoiceNumber ?? RentalInvoicePdfBuilder.invoiceNumberFor(booking)}',
                   ),
                 );
               },
             ),
           ),
         );
-    } on FileSystemException {
-      if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text(
-            'Storage permission denied or unavailable. Could not save PDF.',
-          ),
-        ),
-      );
     } on PlatformException catch (e) {
       if (!mounted) return;
       final isPerm = (e.code).toLowerCase().contains('perm') ||
@@ -394,14 +379,23 @@ class _InvoiceScreenState extends ConsumerState<InvoiceScreen> {
         customerName: customerName,
         serverInvoice: serverInvoice,
       );
-      final file = await _savePdfFile(booking, bytes);
-      await SharePlus.instance.share(
-        ShareParams(
-          files: [XFile(file.path)],
-          subject:
-              'Rentiq Invoice ${RentalInvoicePdfBuilder.invoiceNumberFor(booking)}',
-        ),
-      );
+      final fileName = _invoiceFileName(booking);
+      if (kIsWeb) {
+        await Printing.sharePdf(bytes: bytes, filename: fileName);
+      } else {
+        final xFile = XFile.fromData(
+          bytes,
+          mimeType: 'application/pdf',
+          name: fileName,
+        );
+        await SharePlus.instance.share(
+          ShareParams(
+            files: [xFile],
+            subject:
+                'Rentiq Invoice ${serverInvoice?.invoiceNumber ?? RentalInvoicePdfBuilder.invoiceNumberFor(booking)}',
+          ),
+        );
+      }
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(content: Text('Sharing invoice ${booking.id}')),
@@ -411,13 +405,6 @@ class _InvoiceScreenState extends ConsumerState<InvoiceScreen> {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
           content: Text('Share sheet is unavailable on this device.'),
-        ),
-      );
-    } on FileSystemException {
-      if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('Storage permission denied while preparing invoice.'),
         ),
       );
     } catch (_) {

@@ -1,6 +1,7 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:firebase_core/firebase_core.dart';
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:google_sign_in/google_sign_in.dart';
 
 import '../../../core/config/app_backend_config.dart';
@@ -130,23 +131,29 @@ class FirebaseApiAuthRepository implements AuthRepository {
       );
     }
     try {
-      if (!_googleInitialized) {
-        await GoogleSignIn.instance.initialize(
-          serverClientId: AppBackendConfig.googleServerClientId.isEmpty
-              ? null
-              : AppBackendConfig.googleServerClientId,
-        );
-        _googleInitialized = true;
-      }
+      if (kIsWeb) {
+        await FirebaseAuth.instance.signInWithPopup(GoogleAuthProvider());
+      } else {
+        if (!_googleInitialized) {
+          await GoogleSignIn.instance.initialize(
+            serverClientId: AppBackendConfig.googleServerClientId.isEmpty
+                ? null
+                : AppBackendConfig.googleServerClientId,
+          );
+          _googleInitialized = true;
+        }
 
-      final googleAccount = await GoogleSignIn.instance.authenticate();
-      final idToken = googleAccount.authentication.idToken;
-      if (idToken == null || idToken.isEmpty) {
-        throw const AuthOtpException('Google Sign-In did not return an ID token.');
-      }
+        final googleAccount = await GoogleSignIn.instance.authenticate();
+        final idToken = googleAccount.authentication.idToken;
+        if (idToken == null || idToken.isEmpty) {
+          throw const AuthOtpException(
+            'Google Sign-In did not return an ID token.',
+          );
+        }
 
-      final cred = GoogleAuthProvider.credential(idToken: idToken);
-      await FirebaseAuth.instance.signInWithCredential(cred);
+        final cred = GoogleAuthProvider.credential(idToken: idToken);
+        await FirebaseAuth.instance.signInWithCredential(cred);
+      }
 
       final fcmToken = await _fcmService.getCurrentTokenSafe();
       final resp = await _apiClient.post(

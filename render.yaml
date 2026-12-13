@@ -17,7 +17,7 @@ services:
       - key: FIREBASE_PROJECT_ID
         value: rentiq-8220f
       - key: CORS_ORIGINS
-        value: https://rentiq-8220f.web.app,https://rentiq-8220f.firebaseapp.com
+        value: https://rentiq-8220f.web.app,https://rentiq-8220f.firebaseapp.com,https://rentiq-app-8220f.web.app,https://rentiq-app-8220f.firebaseapp.com
       - key: CLOUDINARY_CLOUD_NAME
         sync: false
       - key: CLOUDINARY_API_KEY

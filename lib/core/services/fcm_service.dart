@@ -4,6 +4,7 @@ import 'package:firebase_auth/firebase_auth.dart';
 import 'package:firebase_core/firebase_core.dart';
 import 'package:firebase_messaging/firebase_messaging.dart';
 import 'package:flutter/foundation.dart';
+import '../config/app_backend_config.dart';
 import 'api_client.dart';
 
 /// Handles Firebase Cloud Messaging permissions, token sync, and tap routing.
@@ -16,10 +17,15 @@ class FcmService {
   bool _started = false;
 
   Future<String?> getCurrentTokenSafe() async {
-    if (Firebase.apps.isEmpty || kIsWeb) return null;
+    if (Firebase.apps.isEmpty) return null;
+    if (kIsWeb && AppBackendConfig.webVapidKey.isEmpty) return null;
     try {
       // ignore: deprecated_member_use
-      return await FirebaseMessaging.instance.getToken();
+      return await FirebaseMessaging.instance.getToken(
+        vapidKey: kIsWeb && AppBackendConfig.webVapidKey.isNotEmpty
+            ? AppBackendConfig.webVapidKey
+            : null,
+      );
     } catch (_) {
       return null;
     }
@@ -37,8 +43,15 @@ class FcmService {
         badge: true,
         sound: true,
       );
+      if (kIsWeb && AppBackendConfig.webVapidKey.isEmpty) {
+        return;
+      }
       // ignore: deprecated_member_use
-      final token = await messaging.getToken();
+      final token = await messaging.getToken(
+        vapidKey: kIsWeb && AppBackendConfig.webVapidKey.isNotEmpty
+            ? AppBackendConfig.webVapidKey
+            : null,
+      );
       if (token != null && token.isNotEmpty) {
         await _uploadToken(token, role);
       }

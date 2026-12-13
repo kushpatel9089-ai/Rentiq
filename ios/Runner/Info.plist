@@ -66,5 +66,22 @@
 		<string>UIInterfaceOrientationLandscapeLeft</string>
 		<string>UIInterfaceOrientationLandscapeRight</string>
 	</array>
+	<key>NSCameraUsageDescription</key>
+	<string>Rentiq uses your camera to capture product photos, inspection photos, profile avatars, and KYC verification selfies.</string>
+	<key>NSPhotoLibraryUsageDescription</key>
+	<string>Rentiq accesses your photo library to upload product images, profile avatars, and KYC verification documents.</string>
+	<key>NSPhotoLibraryAddUsageDescription</key>
+	<string>Rentiq saves downloaded rental invoice PDFs when requested.</string>
+	<key>CFBundleURLTypes</key>
+	<array>
+		<dict>
+			<key>CFBundleTypeRole</key>
+			<string>Editor</string>
+			<key>CFBundleURLSchemes</key>
+			<array>
+				<string>com.googleusercontent.apps.8627158144-670jc8ecfa67bkcgjotummnq33l1ujhe</string>
+			</array>
+		</dict>
+	</array>
 </dict>
 </plist>

@@ -23,6 +23,9 @@ backend/.env.*
 *firebase-adminsdk*.json
 google-services.json.bak
 GoogleService-Info.plist.bak
+android/key.properties
+*.jks
+*.keystore
 
 # Python / Node / Firebase caches
 __pycache__/

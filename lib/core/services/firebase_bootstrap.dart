@@ -4,7 +4,6 @@ import 'package:firebase_auth/firebase_auth.dart';
 import 'package:firebase_core/firebase_core.dart';
 import 'package:flutter/foundation.dart';
 import '../config/app_backend_config.dart';
-import '../../firebase_options.dart';
 
 /// Initializes Firebase Core, Firestore offline persistence, Emulator hooks, and App Check.
 abstract final class FirebaseBootstrap {
@@ -20,14 +19,14 @@ abstract final class FirebaseBootstrap {
         if (AppBackendConfig.useFirebaseEmulator) {
           try {
             await Firebase.initializeApp(
-              options: DefaultFirebaseOptions.currentPlatform,
+              options: AppBackendConfig.resolveFirebaseOptions(),
             );
           } catch (_) {
             await Firebase.initializeApp(demoProjectId: 'demo-rentiq');
           }
         } else {
           await Firebase.initializeApp(
-            options: DefaultFirebaseOptions.currentPlatform,
+            options: AppBackendConfig.resolveFirebaseOptions(),
           );
         }
       }
@@ -48,9 +47,12 @@ abstract final class FirebaseBootstrap {
           host,
           AppBackendConfig.authEmulatorPort,
         );
-      } else {
+      } else if (!kIsWeb || AppBackendConfig.webRecaptchaSiteKey.isNotEmpty) {
         try {
           await FirebaseAppCheck.instance.activate(
+            providerWeb: AppBackendConfig.webRecaptchaSiteKey.isNotEmpty
+                ? ReCaptchaV3Provider(AppBackendConfig.webRecaptchaSiteKey)
+                : null,
             providerAndroid: kDebugMode
                 ? const AndroidDebugProvider()
                 : const AndroidPlayIntegrityProvider(),

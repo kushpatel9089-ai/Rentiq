@@ -23,7 +23,8 @@ class Settings(BaseSettings):
 
     cors_origins: str = (
         "http://localhost:5500,http://127.0.0.1:5500,"
-        "https://rentiq-8220f.web.app,https://rentiq-8220f.firebaseapp.com"
+        "https://rentiq-8220f.web.app,https://rentiq-8220f.firebaseapp.com,"
+        "https://rentiq-app-8220f.web.app,https://rentiq-app-8220f.firebaseapp.com"
     )
     login_rate_limit: str = "10/minute"
     otp_pepper: str = "dev-only-otp-pepper-override-in-prod"
