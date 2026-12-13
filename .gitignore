@@ -67,6 +67,7 @@ app.*.map.json
 .vscode/
 .pytest_cache/
 android/.gradle/
+android/build/
 android/app/.cxx/
 android/local.properties
 linux/flutter/ephemeral/

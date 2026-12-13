@@ -15,19 +15,45 @@ const fs = require('fs');
 const path = require('path');
 const admin = require('firebase-admin');
 
-function initFirebase() {
-  const credPath =
+function resolveCredPath() {
+  const argPath = process.argv.slice(2).find((a) => !a.startsWith('-')) || '';
+  const raw =
+    argPath ||
     process.env.FIREBASE_SERVICE_ACCOUNT_PATH ||
     process.env.GOOGLE_APPLICATION_CREDENTIALS ||
     '';
+  const cleaned = raw.trim().replace(/^["']|["']$/g, '').trim();
+  if (cleaned) return path.resolve(cleaned);
 
-  if (credPath && fs.existsSync(path.resolve(credPath))) {
-    const sa = JSON.parse(fs.readFileSync(path.resolve(credPath), 'utf8'));
+  const candidates = [
+    path.resolve(__dirname, 'service-account.json'),
+    path.resolve(__dirname, '..', 'service-account.json'),
+    path.resolve(__dirname, '..', '..', 'service-account.json'),
+  ];
+  return candidates.find((c) => fs.existsSync(c)) || '';
+}
+
+function initFirebase() {
+  const credPath = resolveCredPath();
+
+  if (credPath) {
+    if (!fs.existsSync(credPath)) {
+      throw new Error(
+        `Service account JSON file not found at:\n  ${credPath}\nDownload a fresh key from Firebase Console -> Project Settings -> Service accounts, then run:\n  node seed.js "C:\\path\\to\\your-key.json"`
+      );
+    }
+    const sa = JSON.parse(fs.readFileSync(credPath, 'utf8'));
+    if (!sa.private_key || !sa.client_email) {
+      throw new Error(`Invalid service account JSON at ${credPath} (missing client_email/private_key).`);
+    }
+    console.log(`Authenticating with ${sa.client_email} (project: ${sa.project_id})...`);
     admin.initializeApp({ credential: admin.credential.cert(sa) });
   } else if (process.env.FIRESTORE_EMULATOR_HOST) {
     admin.initializeApp({ projectId: process.env.FIREBASE_PROJECT_ID || 'demo-rentiq' });
   } else {
-    admin.initializeApp({ projectId: process.env.FIREBASE_PROJECT_ID || 'rentiq-8220f' });
+    throw new Error(
+      'Missing Firebase service account JSON.\nPass it directly:\n  node seed.js "C:\\Users\\kushp\\Downloads\\your-key.json"'
+    );
   }
   return admin.firestore();
 }
@@ -55,14 +81,14 @@ async function seed() {
   const saleEndsAt = new Date(Date.now() + 72 * 3600 * 1000).toISOString();
 
   const categories = [
-    { id: 'cat_electronics', name: 'Electronics', iconUrl: 'https://images.unsplash.com/photo-1517336714731-489689fd1ca8?w=600&q=80', maxDailyRate: 3000, kycLevel: 'standard', enabled: true, sortOrder: 1 },
-    { id: 'cat_cameras', name: 'Cameras', iconUrl: 'https://images.unsplash.com/photo-1516035069371-29a1b244cc32?w=600&q=80', maxDailyRate: 4000, kycLevel: 'standard', enabled: true, sortOrder: 2 },
-    { id: 'cat_gaming', name: 'Gaming', iconUrl: 'https://images.unsplash.com/photo-1606813907291-d86efa9b94db?w=600&q=80', maxDailyRate: 2000, kycLevel: 'standard', enabled: true, sortOrder: 3 },
-    { id: 'cat_cars', name: 'Cars', iconUrl: 'https://images.unsplash.com/photo-1503376780353-7e6692767b70?w=600&q=80', maxDailyRate: 15000, kycLevel: 'enhanced', enabled: true, sortOrder: 4 },
-    { id: 'cat_bikes', name: 'Bikes', iconUrl: 'https://images.unsplash.com/photo-1558981403-c5f9899a28bc?w=600&q=80', maxDailyRate: 2500, kycLevel: 'standard', enabled: true, sortOrder: 5 },
-    { id: 'cat_fashion', name: 'Fashion', iconUrl: 'https://images.unsplash.com/photo-1548036328-c9fa89d128fa?w=600&q=80', maxDailyRate: 5000, kycLevel: 'standard', enabled: true, sortOrder: 6 },
-    { id: 'cat_tools', name: 'Tools', iconUrl: 'https://images.unsplash.com/photo-1504148455328-c376907d081c?w=600&q=80', maxDailyRate: 1500, kycLevel: 'standard', enabled: true, sortOrder: 7 },
-    { id: 'cat_furniture', name: 'Furniture', iconUrl: 'https://images.unsplash.com/photo-1555041469-a586c61ea9bc?w=600&q=80', maxDailyRate: 1800, kycLevel: 'standard', enabled: true, sortOrder: 8 },
+    { id: 'cat_electronics', name: 'Electronics', iconKey: 'electronics', iconUrl: 'https://images.unsplash.com/photo-1517336714731-489689fd1ca8?w=600&q=80', imageUrl: 'https://images.unsplash.com/photo-1517336714731-489689fd1ca8?w=600&q=80', maxDailyRate: 3000, kycLevel: 'standard', enabled: true, status: 'active', sortOrder: 1 },
+    { id: 'cat_cameras', name: 'Cameras', iconKey: 'cameras', iconUrl: 'https://images.unsplash.com/photo-1516035069371-29a1b244cc32?w=600&q=80', imageUrl: 'https://images.unsplash.com/photo-1516035069371-29a1b244cc32?w=600&q=80', maxDailyRate: 4000, kycLevel: 'standard', enabled: true, status: 'active', sortOrder: 2 },
+    { id: 'cat_gaming', name: 'Gaming', iconKey: 'gaming', iconUrl: 'https://images.unsplash.com/photo-1606813907291-d86efa9b94db?w=600&q=80', imageUrl: 'https://images.unsplash.com/photo-1606813907291-d86efa9b94db?w=600&q=80', maxDailyRate: 2000, kycLevel: 'standard', enabled: true, status: 'active', sortOrder: 3 },
+    { id: 'cat_cars', name: 'Cars', iconKey: 'cars', iconUrl: 'https://images.unsplash.com/photo-1503376780353-7e6692767b70?w=600&q=80', imageUrl: 'https://images.unsplash.com/photo-1503376780353-7e6692767b70?w=600&q=80', maxDailyRate: 15000, kycLevel: 'enhanced', enabled: true, status: 'active', sortOrder: 4 },
+    { id: 'cat_bikes', name: 'Bikes', iconKey: 'bikes', iconUrl: 'https://images.unsplash.com/photo-1558981403-c5f9899a28bc?w=600&q=80', imageUrl: 'https://images.unsplash.com/photo-1558981403-c5f9899a28bc?w=600&q=80', maxDailyRate: 2500, kycLevel: 'standard', enabled: true, status: 'active', sortOrder: 5 },
+    { id: 'cat_fashion', name: 'Fashion', iconKey: 'fashion', iconUrl: 'https://images.unsplash.com/photo-1548036328-c9fa89d128fa?w=600&q=80', imageUrl: 'https://images.unsplash.com/photo-1548036328-c9fa89d128fa?w=600&q=80', maxDailyRate: 5000, kycLevel: 'standard', enabled: true, status: 'active', sortOrder: 6 },
+    { id: 'cat_tools', name: 'Tools', iconKey: 'tools', iconUrl: 'https://images.unsplash.com/photo-1504148455328-c376907d081c?w=600&q=80', imageUrl: 'https://images.unsplash.com/photo-1504148455328-c376907d081c?w=600&q=80', maxDailyRate: 1500, kycLevel: 'standard', enabled: true, status: 'active', sortOrder: 7 },
+    { id: 'cat_furniture', name: 'Furniture', iconKey: 'furniture', iconUrl: 'https://images.unsplash.com/photo-1555041469-a586c61ea9bc?w=600&q=80', imageUrl: 'https://images.unsplash.com/photo-1555041469-a586c61ea9bc?w=600&q=80', maxDailyRate: 1800, kycLevel: 'standard', enabled: true, status: 'active', sortOrder: 8 },
   ];
 
   for (const c of categories) {
@@ -106,7 +132,7 @@ async function seed() {
       categoryId: 'cat_electronics',
       categoryName: 'Electronics',
       description: 'Apple M3 Pro chip, 18GB unified memory, 512GB SSD with Liquid Retina XDR display and MagSafe charger.',
-      specifications: ['M3 Pro 11-Core CPU', '18GB Unified RAM', '512GB NVMe SSD', '96W Fast Charger Included'],
+      specifications: { Processor: 'M3 Pro 11-Core CPU', Memory: '18GB Unified RAM', Storage: '512GB NVMe SSD', Charger: '96W Fast Charger Included' },
       pricePerDay: 499,
       originalDailyPrice: 649,
       pricePerWeek: 2990,
@@ -140,7 +166,7 @@ async function seed() {
       categoryId: 'cat_cameras',
       categoryName: 'Cameras',
       description: '33MP Full-Frame mirrorless camera paired with FE 28-70mm lens, 2x NP-FZ100 batteries, and dual charger.',
-      specifications: ['33MP Full-Frame CMOS', '4K 60p 10-bit Video', '2x NP-FZ100 Batteries', '64GB UHS-II SD Card'],
+      specifications: { Sensor: '33MP Full-Frame CMOS', Video: '4K 60p 10-bit', Power: '2x NP-FZ100 Batteries', Storage: '64GB UHS-II SD Card' },
       pricePerDay: 799,
       originalDailyPrice: 999,
       pricePerWeek: 4890,
@@ -173,7 +199,7 @@ async function seed() {
       categoryId: 'cat_gaming',
       categoryName: 'Gaming',
       description: 'Sony PS5 4K 120Hz console bundled with two DualSense wireless controllers and HDMI 2.1 cable.',
-      specifications: ['825GB Custom SSD', '2x DualSense Controllers', '4K HDR @ 120Hz', 'HDMI 2.1 Cable'],
+      specifications: { Storage: '825GB Custom SSD', Controllers: '2x DualSense Wireless', Display: '4K HDR @ 120Hz', Cable: 'HDMI 2.1 Included' },
       pricePerDay: 449,
       originalDailyPrice: 549,
       pricePerWeek: 2490,
@@ -205,7 +231,7 @@ async function seed() {
       categoryId: 'cat_electronics',
       categoryName: 'Electronics',
       description: 'Natural Titanium iPhone 15 Pro Max unlocked for creators, events, and travel ProRes 4K video shoots.',
-      specifications: ['A17 Pro Chip', '5x Telephoto Lens', 'ProRes Log Recording', 'USB-C Braided Cable'],
+      specifications: { Chip: 'A17 Pro Bionic', Camera: '5x Telephoto Lens', Recording: 'ProRes Log 4K', Cable: 'USB-C Braided Cable' },
       pricePerDay: 399,
       originalDailyPrice: 499,
       pricePerWeek: 2390,
@@ -230,7 +256,8 @@ async function seed() {
   ];
 
   for (const p of products) {
-    const keywords = buildKeywords(p.title, p.categoryName, p.providerName, ...(p.specifications || []));
+    const specValues = p.specifications ? Object.values(p.specifications) : [];
+    const keywords = buildKeywords(p.title, p.categoryName, p.providerName, ...specValues);
     await db.collection('products').doc(p.id).set({
       ...p,
       imageUrl: p.images[0],
@@ -248,8 +275,11 @@ async function seed() {
       id: 'BNR-01',
       title: 'Rent Pro Tech From ₹399/day',
       subtitle: 'MacBooks, iPhones & Creator Kits delivered fast',
+      pricePerDayLabel: 'From ₹399/day',
       ctaLabel: 'Explore Deals',
       imageUrl: 'https://images.unsplash.com/photo-1517336714731-489689fd1ca8?w=1200&q=85',
+      categoryId: 'cat_electronics',
+      productId: 'PRD-MBP-M3',
       targetCategoryName: 'Electronics',
       sortOrder: 0,
       active: true,
@@ -258,8 +288,11 @@ async function seed() {
       id: 'BNR-02',
       title: 'Mirrorless Cameras & Lenses',
       subtitle: 'Sony A7 IV & cinema rigs for your weekend shoot',
+      pricePerDayLabel: 'From ₹799/day',
       ctaLabel: 'Browse Cameras',
       imageUrl: 'https://images.unsplash.com/photo-1516035069371-29a1b244cc32?w=1200&q=85',
+      categoryId: 'cat_cameras',
+      productId: 'PRD-SONY-A7IV',
       targetCategoryName: 'Cameras',
       sortOrder: 1,
       active: true,
@@ -268,8 +301,11 @@ async function seed() {
       id: 'BNR-03',
       title: 'Weekend PS5 & VR Parties',
       subtitle: 'DualSense controllers included at zero extra deposit',
+      pricePerDayLabel: 'From ₹449/day',
       ctaLabel: 'Rent Consoles',
       imageUrl: 'https://images.unsplash.com/photo-1606813907291-d86efa9b94db?w=1200&q=85',
+      categoryId: 'cat_gaming',
+      productId: 'PRD-PS5-SLIM',
       targetCategoryName: 'Gaming',
       sortOrder: 2,
       active: true,
