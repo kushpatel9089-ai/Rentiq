@@ -100,16 +100,28 @@ export async function apiFetch(path, options = {}) {
     headers.Authorization = `Bearer ${token}`;
   }
 
+  const retryDelays = [2000, 4500];
   let res;
-  try {
-    res = await fetch(`${APP_CONFIG.apiBaseUrl}${path}`, {
-      ...options,
-      headers,
-    });
-  } catch {
-    throw new Error(
-      `Cannot reach Rentiq API at ${APP_CONFIG.apiBaseUrl}. Ensure backend/ is deployed on Render or running locally.`
-    );
+  for (let attempt = 0; attempt <= retryDelays.length; attempt++) {
+    try {
+      res = await fetch(`${APP_CONFIG.apiBaseUrl}${path}`, {
+        ...options,
+        headers,
+      });
+      if ([502, 503, 504].includes(res.status) && attempt < retryDelays.length) {
+        await new Promise((r) => setTimeout(r, retryDelays[attempt]));
+        continue;
+      }
+      break;
+    } catch {
+      if (attempt < retryDelays.length) {
+        await new Promise((r) => setTimeout(r, retryDelays[attempt]));
+        continue;
+      }
+      throw new Error(
+        `Cannot reach Rentiq API at ${APP_CONFIG.apiBaseUrl}. Render may be waking up — retry in a few seconds.`
+      );
+    }
   }
 
   if (res.status === 401) {

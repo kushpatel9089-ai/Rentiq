@@ -102,7 +102,7 @@ node seed.js
 ### 3. Run Flutter App Against Live Render API or Local Firebase Emulator
 Standard live mode:
 ```powershell
-flutter run --dart-define=RENTIQ_API_BASE_URL=https://rentiq-api.onrender.com/api/v1
+flutter run --dart-define=RENTIQ_API_BASE_URL=https://rentlux-admin-api.onrender.com/api/v1
 ```
 Local emulator mode:
 ```powershell
