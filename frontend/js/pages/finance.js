@@ -19,7 +19,7 @@ const monthOptions = getLastNMonths(12)
 
 renderSidebar('finance');
 renderHeader({
-  breadcrumb: 'RentLux Admin Panel • Finance & Escrow',
+  breadcrumb: 'Rentiq Admin Panel • Finance & Escrow',
   title: 'Finance, Escrow & Payout Control',
   searchPlaceholder: '',
   actionsHtml: `
@@ -225,7 +225,7 @@ document.getElementById('batchPayoutBtn').onclick = async (e) => {
 document.getElementById('gstReportBtn').onclick = async () => {
   try {
     const csv = await apiFetch(`/finance/gst-report?month=${currentMonth}`);
-    downloadCsvText(`rentlux_gst_report_${currentMonth}.csv`, csv);
+    downloadCsvText(`rentiq_gst_report_${currentMonth}.csv`, csv);
     showToast('GST report downloaded');
   } catch (err) {
     showToast(err.message, 'error');

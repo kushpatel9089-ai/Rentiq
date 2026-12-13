@@ -100,10 +100,17 @@ export async function apiFetch(path, options = {}) {
     headers.Authorization = `Bearer ${token}`;
   }
 
-  const res = await fetch(`${APP_CONFIG.apiBaseUrl}${path}`, {
-    ...options,
-    headers,
-  });
+  let res;
+  try {
+    res = await fetch(`${APP_CONFIG.apiBaseUrl}${path}`, {
+      ...options,
+      headers,
+    });
+  } catch {
+    throw new Error(
+      `Cannot reach Rentiq API at ${APP_CONFIG.apiBaseUrl}. Ensure backend/ is deployed on Render or running locally.`
+    );
+  }
 
   if (res.status === 401) {
     clearSession();

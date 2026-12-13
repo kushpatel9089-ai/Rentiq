@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>RentLux Admin — Disputes &amp; Claims</title>
+  <title>Rentiq Admin — Disputes &amp; Claims</title>
   <link rel="icon" type="image/svg+xml" href="../assets/logo/favicon.svg">
   <link rel="stylesheet" href="../css/variables.css">
   <link rel="stylesheet" href="../css/global.css">
@@ -71,10 +71,15 @@
 
           <aside class="card" id="disputePanel"></aside>
         </section>
+        <div id="supportModerationMount"></div>
       </main>
     </div>
   </div>
 
   <script type="module" src="../js/pages/disputes.js"></script>
+  <script type="module">
+    import { mountSupportModeration } from '../js/extensions/support_moderation.js';
+    mountSupportModeration({ mountId: 'supportModerationMount' });
+  </script>
 </body>
 </html>

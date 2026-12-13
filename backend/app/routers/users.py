@@ -4,9 +4,11 @@ from typing import Dict, Optional
 from fastapi import APIRouter, Depends, HTTPException, Query
 from fastapi.responses import StreamingResponse
 
-from app.core.security import require_roles, verify_admin_token
-from app.models.schemas import DepositAdjustRequest, UserCreate, UserUpdate
-from app.services.store import paginate_items, store
+from app.core.config import get_settings
+from app.core.firebase import get_auth
+from app.core.security import require_roles, verify_admin_token, verify_user_token
+from app.models.schemas import DepositAdjustRequest, FcmTokenRequest, UserCreate, UserUpdate
+from app.services.store import now_iso, paginate_items, store
 
 router = APIRouter(prefix="/users", tags=["Users"])
 
@@ -116,6 +118,23 @@ def adjust_user_deposit(user_id: str, payload: DepositAdjustRequest, _admin: Dic
     return updated
 
 
+@router.post("/fcm-token")
+def register_fcm_token(payload: FcmTokenRequest, user: Dict = Depends(verify_user_token)):
+    """Register a device FCM push token on users/{uid}."""
+    uid = user["uid"]
+    user_doc = store.get_doc("users", uid) or {}
+    tokens = [str(t) for t in (user_doc.get("fcmTokens") or []) if str(t).strip()]
+    if payload.token not in tokens:
+        tokens.append(payload.token)
+    store.set_doc(
+        "users",
+        uid,
+        {"fcmTokens": tokens[-10:], "role": payload.role, "updatedAt": now_iso()},
+        merge=True,
+    )
+    return {"registered": True, "count": min(len(tokens), 10)}
+
+
 @router.post("/{user_id}/suspend")
 def suspend_user(user_id: str, _admin: Dict = Depends(require_roles(["kyc_officer", "support_lead"]))):
     updated = store.update_doc("users", user_id, {"status": "suspended", "kycStatus": "suspended"})
@@ -123,3 +142,19 @@ def suspend_user(user_id: str, _admin: Dict = Depends(require_roles(["kyc_office
         raise HTTPException(status_code=404, detail="User not found")
     store.add_audit(f"Suspended user {user_id}")
     return updated
+
+
+@router.post("/{user_id}/force-logout")
+def force_logout_user(user_id: str, _admin: Dict = Depends(require_roles(["support_lead"]))):
+    """Revoke Firebase refresh tokens and clear device push tokens."""
+    user = store.get_doc("users", user_id)
+    if not user:
+        raise HTTPException(status_code=404, detail="User not found")
+    if not get_settings().demo_mode:
+        try:
+            get_auth().revoke_refresh_tokens(user_id)
+        except Exception:
+            pass
+    store.update_doc("users", user_id, {"fcmTokens": [], "updatedAt": now_iso()})
+    store.add_audit(f"Forced logout & token revoke for {user.get('name', user_id)}")
+    return {"revoked": True, "userId": user_id}

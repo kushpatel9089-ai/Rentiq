@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>RentLux Admin — Manage Products</title>
+  <title>Rentiq Admin — Manage Products</title>
   <link rel="icon" type="image/svg+xml" href="../assets/logo/favicon.svg">
   <link rel="stylesheet" href="../css/variables.css">
   <link rel="stylesheet" href="../css/global.css">
@@ -93,10 +93,15 @@
 
           <div class="table-footer" id="productsFooter"></div>
         </section>
+        <div id="cmsManagerMount"></div>
       </main>
     </div>
   </div>
 
   <script type="module" src="../js/pages/products.js"></script>
+  <script type="module">
+    import { mountCmsManagers } from '../js/extensions/cms_manager.js';
+    mountCmsManagers({ mountId: 'cmsManagerMount' });
+  </script>
 </body>
 </html>

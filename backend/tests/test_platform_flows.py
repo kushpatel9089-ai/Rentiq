@@ -1,0 +1,336 @@
+import hashlib
+import hmac
+import json
+import os
+from datetime import datetime, timedelta, timezone
+
+os.environ["DEMO_MODE"] = "true"
+os.environ["RAZORPAY_KEY_ID"] = "rzp_test_demo123"
+os.environ["RAZORPAY_KEY_SECRET"] = "rzp_secret_demo456"
+os.environ["RAZORPAY_WEBHOOK_SECRET"] = "whsec_demo789"
+
+from app.core.config import get_settings  # noqa: E402
+get_settings.cache_clear()
+
+from fastapi.testclient import TestClient  # noqa: E402
+from app.main import app  # noqa: E402
+from app.services.pricing_service import calculate_booking_quote, dates_overlap  # noqa: E402
+from app.services.store import store  # noqa: E402
+
+client = TestClient(app)
+ADMIN_HEADERS = {"Authorization": "Bearer demo-admin-token"}
+USER_HEADERS = {"Authorization": "Bearer demo-user-token"}
+PROVIDER_HEADERS = {"Authorization": "Bearer demo-provider-token"}
+
+
+def test_pricing_calculation_and_date_overlap():
+    product = {
+        "pricePerDay": 500,
+        "pricePerWeek": 2990,
+        "pricePerMonth": 10990,
+        "depositAmount": 5000,
+    }
+    quote = calculate_booking_quote(
+        product=product,
+        plan_type="days",
+        start_date_iso="2026-12-20",
+        end_date_iso="2026-12-22",
+        quantity=1,
+        gst_rate_pct=18,
+        commission_pct=12,
+    )
+    assert quote["days"] == 3
+    assert quote["subtotal"] == 1500
+    assert quote["escrowAmount"] == 5000
+    assert quote["totalAmount"] == 6500
+    assert quote["platformCommission"] == 180
+    assert quote["netRentalPayout"] == 1320
+
+    assert dates_overlap("2026-12-12", "2026-12-15", "2026-12-14", "2026-12-17") is True
+    assert dates_overlap("2026-12-12", "2026-12-15", "2026-12-16", "2026-12-18") is False
+
+
+def test_otp_flow_and_attempt_cap():
+    res = client.post(
+        "/api/v1/auth/send-otp",
+        json={"email": "otp_test@rentiq.in", "role": "user"},
+    )
+    assert res.status_code == 200
+    otp = res.json()["demoOtp"]
+    assert len(otp) == 5
+
+    bad = client.post(
+        "/api/v1/auth/verify-otp",
+        json={"email": "otp_test@rentiq.in", "otp": "00000" if otp != "00000" else "99999", "role": "user"},
+    )
+    assert bad.status_code == 400
+
+    ok = client.post(
+        "/api/v1/auth/verify-otp",
+        json={
+            "email": "otp_test@rentiq.in",
+            "otp": otp,
+            "role": "user",
+            "registration": {"fullName": "OTP Tester", "phone": "+919876543210"},
+        },
+    )
+    assert ok.status_code == 200
+    assert ok.json()["customToken"] == "demo-user-token"
+
+
+def test_booking_transaction_double_booking_and_settlement():
+    # Create clean product with stock=1
+    prod_res = client.post(
+        "/api/v1/provider/products",
+        headers=PROVIDER_HEADERS,
+        json={
+            "title": "Test Cinema Camera",
+            "categoryId": "cat_cameras",
+            "categoryName": "Cameras",
+            "pricePerDay": 1000,
+            "depositAmount": 4000,
+            "stock": 1,
+            "instantBooking": True,
+            "images": ["https://example.com/cam.jpg"],
+        },
+    )
+    assert prod_res.status_code == 200
+    pid = prod_res.json()["id"]
+
+    # Admin approves product
+    app_res = client.patch(
+        f"/api/v1/admin/products/{pid}/approve",
+        headers=ADMIN_HEADERS,
+        json={"approved": True},
+    )
+    assert app_res.status_code == 200
+    assert app_res.json()["status"] == "live"
+
+    # First booking succeeds
+    b1 = client.post(
+        "/api/v1/bookings",
+        headers=USER_HEADERS,
+        json={
+            "productId": pid,
+            "planType": "days",
+            "startDate": "2027-01-10",
+            "endDate": "2027-01-12",
+            "quantity": 1,
+            "paymentMethod": "upi",
+            "addressSnapshot": {"name": "Farhan", "city": "Ahmedabad", "area": "Vijaynagar"},
+        },
+    )
+    assert b1.status_code == 201
+    bid = b1.json()["id"]
+    assert b1.json()["totalAmount"] == 7000
+
+    # Overlapping double booking rejected (409)
+    b2 = client.post(
+        "/api/v1/bookings",
+        headers=USER_HEADERS,
+        json={
+            "productId": pid,
+            "planType": "days",
+            "startDate": "2027-01-11",
+            "endDate": "2027-01-13",
+            "quantity": 1,
+            "paymentMethod": "upi",
+            "addressSnapshot": {"name": "Farhan", "city": "Ahmedabad"},
+        },
+    )
+    assert b2.status_code == 409
+
+    # Complete return credits provider wallet & creates invoice
+    ret = client.patch(
+        f"/api/v1/bookings/{bid}/status",
+        headers=PROVIDER_HEADERS,
+        json={"action": "complete_return", "returnCondition": "good", "damageDeduction": 0},
+    )
+    assert ret.status_code == 200
+    assert ret.json()["stage"] == "completed"
+    wallet = store.get_doc("wallets", "PRV-001")
+    assert wallet is not None and wallet["availableBalance"] >= 2640
+
+    inv = client.get(f"/api/v1/invoices/{bid}", headers=USER_HEADERS)
+    assert inv.status_code == 200
+    assert inv.json()["invoiceNumber"].startswith("INV-")
+
+    # Verified renter can submit review once
+    rev = client.post(
+        "/api/v1/reviews",
+        headers=USER_HEADERS,
+        json={"bookingId": bid, "rating": 5.0, "tags": ["Clean"], "comment": "Excellent camera kit!"},
+    )
+    assert rev.status_code == 200
+
+
+def test_withdrawal_validation_and_admin_refund_on_failure():
+    # Ensure wallet has funds & below min fails
+    low = client.post(
+        "/api/v1/withdrawals",
+        headers=PROVIDER_HEADERS,
+        json={"amount": 100, "destinationKind": "upi"},
+    )
+    assert low.status_code == 400
+
+    wallet_before = store.get_doc("wallets", "PRV-001")["availableBalance"]
+    ok = client.post(
+        "/api/v1/withdrawals",
+        headers=PROVIDER_HEADERS,
+        json={"amount": 1000, "destinationKind": "bank"},
+    )
+    assert ok.status_code == 200
+    wid = ok.json()["id"]
+    assert store.get_doc("wallets", "PRV-001")["availableBalance"] == wallet_before - 1000
+
+    # Admin marking failed refunds balance automatically
+    fail_res = client.patch(
+        f"/api/v1/admin/withdrawals/{wid}",
+        headers=ADMIN_HEADERS,
+        json={"status": "failed", "failureReason": "IFSC mismatch"},
+    )
+    assert fail_res.status_code == 200
+    assert store.get_doc("wallets", "PRV-001")["availableBalance"] == wallet_before
+
+
+def test_role_enforcement_and_razorpay_verify_and_kyc():
+    # Renter cannot call admin endpoints
+    forbidden = client.get("/api/v1/admin/withdrawals", headers=USER_HEADERS)
+    assert forbidden.status_code == 403
+
+    # Renter KYC stores ONLY last 4 digits and rejects invalid path
+    bad_kyc = client.post(
+        "/api/v1/kyc/submit",
+        headers=USER_HEADERS,
+        json={"aadhaarLast4": "1234", "frontStoragePath": "kyc/OTHER/a.jpg", "selfieStoragePath": "kyc/OTHER/s.jpg"},
+    )
+    assert bad_kyc.status_code == 400
+
+    ok_kyc = client.post(
+        "/api/v1/kyc/submit",
+        headers=USER_HEADERS,
+        json={
+            "aadhaarLast4": "9012",
+            "frontStoragePath": "kyc/USR-90412/front.jpg",
+            "selfieStoragePath": "kyc/USR-90412/selfie.jpg",
+        },
+    )
+    assert ok_kyc.status_code == 200
+    assert ok_kyc.json()["aadhaarLast4"] == "9012"
+    assert "rawAadhaar" not in store.get_doc("users", "USR-90412")
+
+    # Razorpay webhook signature check
+    payload_bytes = json.dumps({"event": "ping"}).encode("utf-8")
+    sig = hmac.new(b"whsec_demo789", payload_bytes, hashlib.sha256).hexdigest()
+    wh = client.post(
+        "/api/v1/payments/webhook",
+        content=payload_bytes,
+        headers={"X-Razorpay-Signature": sig},
+    )
+    assert wh.status_code == 200
+    assert wh.json()["received"] is True
+
+
+def test_api_auth_middleware_and_ownership_checks():
+    # Unauthenticated requests rejected with 401
+    assert client.post("/api/v1/withdrawals", json={"amount": 500, "destinationKind": "upi"}).status_code == 401
+    assert client.post("/api/v1/provider/products", json={"title": "Test", "categoryId": "cat_1", "categoryName": "Tech", "pricePerDay": 100}).status_code == 401
+
+    # Regular renter cannot create provider listings (403)
+    renter_prod = client.post(
+        "/api/v1/provider/products",
+        headers=USER_HEADERS,
+        json={
+            "title": "Unauthorized Item",
+            "categoryId": "cat_cameras",
+            "categoryName": "Cameras",
+            "pricePerDay": 100,
+            "depositAmount": 500,
+            "stock": 1,
+            "instantBooking": True,
+            "images": ["https://example.com/cam.jpg"],
+        },
+    )
+    assert renter_prod.status_code == 403
+
+    # Regular provider cannot hit finance/admin routes (403)
+    assert client.get("/api/v1/admin/withdrawals", headers=PROVIDER_HEADERS).status_code == 403
+    assert client.patch("/api/v1/admin/app-config", headers=PROVIDER_HEADERS, json={"minWithdrawalAmount": 100}).status_code == 403
+
+
+def test_cloudinary_storage_upload_and_isolation():
+    health = client.get("/health")
+    assert health.status_code == 200
+    assert "cloudinary_configured" in health.json()
+
+    png_stub = b"\x89PNG\r\n\x1a\n" + b"\x00" * 16
+
+    # Unauthenticated upload denied (401)
+    unauth = client.post(
+        "/api/v1/storage/upload?folder=kyc/USR-90412",
+        files={"file": ("front.png", png_stub, "image/png")},
+    )
+    assert unauth.status_code == 401
+
+    # Cross-user KYC upload & CMS upload denied for renter (403)
+    cross_kyc = client.post(
+        "/api/v1/storage/upload?folder=kyc/OTHER_USER",
+        headers=USER_HEADERS,
+        files={"file": ("front.png", png_stub, "image/png")},
+    )
+    assert cross_kyc.status_code == 403
+
+    cms_forbidden = client.post(
+        "/api/v1/storage/upload?folder=categories",
+        headers=USER_HEADERS,
+        files={"file": ("cat.png", png_stub, "image/png")},
+    )
+    assert cms_forbidden.status_code == 403
+
+    # Renter can upload private KYC doc under own kyc/{uid} folder (returns path, blank url)
+    own_kyc = client.post(
+        "/api/v1/storage/upload?folder=kyc/USR-90412",
+        headers=USER_HEADERS,
+        files={"file": ("front.jpg", png_stub, "application/octet-stream")},
+    )
+    assert own_kyc.status_code == 200
+    assert own_kyc.json()["path"].startswith("kyc/USR-90412/")
+    assert own_kyc.json()["url"] == ""
+
+    # Admin KYC inspection returns signed preview URLs
+    docs = client.get("/api/v1/admin/kyc/USR-90412/docs", headers=ADMIN_HEADERS)
+    assert docs.status_code == 200
+    assert docs.json()["frontUrl"].startswith("https://")
+
+    # Provider uploads listing photo, renter cannot upload or delete provider photo
+    renter_prod = client.post(
+        "/api/v1/storage/upload?folder=products/PRV-001",
+        headers=USER_HEADERS,
+        files={"file": ("prod.png", png_stub, "image/png")},
+    )
+    assert renter_prod.status_code == 403
+
+    prov_prod = client.post(
+        "/api/v1/storage/upload?folder=products/PRV-001",
+        headers=PROVIDER_HEADERS,
+        files={"file": ("prod.png", png_stub, "image/png")},
+    )
+    assert prov_prod.status_code == 200
+    uploaded_url = prov_prod.json()["url"]
+    assert uploaded_url.startswith("https://")
+
+    del_forbidden = client.post(
+        "/api/v1/storage/delete",
+        headers=USER_HEADERS,
+        json={"url": uploaded_url},
+    )
+    assert del_forbidden.status_code == 403
+
+    del_ok = client.post(
+        "/api/v1/storage/delete",
+        headers=PROVIDER_HEADERS,
+        json={"url": uploaded_url},
+    )
+    assert del_ok.status_code == 200
+    assert del_ok.json()["deleted"] is True
+

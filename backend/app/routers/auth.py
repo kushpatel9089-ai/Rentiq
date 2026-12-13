@@ -1,17 +1,336 @@
-from typing import Dict
-from fastapi import APIRouter, Depends, Request
+import hashlib
+import hmac
+import secrets
+from datetime import datetime, timedelta, timezone
+from typing import Any, Dict
+import uuid
+
+from fastapi import APIRouter, Depends, HTTPException, Request, status
 from slowapi import Limiter
 from slowapi.util import get_remote_address
 
 from app.core.config import get_settings
 from app.core.firebase import get_auth
-from app.core.security import verify_admin_token
-from app.models.schemas import AdminProfileUpdate
-from app.services.store import store
+from app.core.security import verify_admin_token, verify_user_token
+from app.models.schemas import (
+    AdminProfileUpdate,
+    SendOtpRequest,
+    SessionSyncRequest,
+    VerifyOtpRequest,
+)
+from app.services.mailer import send_otp_email
+from app.services.store import now_iso, store
 
 router = APIRouter(prefix="/auth", tags=["Auth"])
 limiter = Limiter(key_func=get_remote_address)
 
+
+def _email_doc_id(email: str) -> str:
+    return hashlib.sha256(email.strip().lower().encode("utf-8")).hexdigest()[:32]
+
+
+def _hash_otp(email: str, otp: str) -> str:
+    pepper = get_settings().otp_pepper.encode("utf-8")
+    msg = f"{email.strip().lower()}:{otp.strip()}".encode("utf-8")
+    return hmac.new(pepper, msg, hashlib.sha256).hexdigest()
+
+
+def _parse_iso(raw: str) -> datetime:
+    return datetime.fromisoformat(str(raw).replace("Z", "+00:00"))
+
+
+def _ensure_user_and_provider_docs(
+    *,
+    uid: str,
+    email: str,
+    role: str,
+    default_name: str = "",
+    registration: Any = None,
+    fcm_token: str = "",
+) -> Dict[str, Any]:
+    """Create or merge users/{uid} (and providers/{uid} + wallets/{uid} for providers)."""
+    now = now_iso()
+    user_doc = store.get_doc("users", uid)
+    display_name = (
+        (registration.fullName if registration else None)
+        or (user_doc or {}).get("name")
+        or default_name
+        or email.split("@")[0]
+    )
+    phone = (registration.phone if registration else None) or (user_doc or {}).get("phone", "")
+    tokens = list((user_doc or {}).get("fcmTokens") or [])
+    if fcm_token and fcm_token not in tokens:
+        tokens.append(fcm_token)
+
+    if not user_doc:
+        user_doc = store.create_doc(
+            "users",
+            {
+                "id": uid,
+                "name": display_name,
+                "email": email,
+                "phone": phone,
+                "city": "",
+                "role": role,
+                "kycStatus": "not_submitted",
+                "aadhaarLast4": "",
+                "activeRentalsCount": 0,
+                "activeRentalItems": "",
+                "depositHeld": 0,
+                "trustScore": 85,
+                "status": "active",
+                "avatar": "",
+                "fcmTokens": tokens,
+                "notificationPrefs": {
+                    "returnReminders": True,
+                    "deliveryUpdates": True,
+                    "promotionalAlerts": False,
+                    "smsUpdates": True,
+                },
+                "permissions": {
+                    "allowBookings": True,
+                    "instantCheckout": True,
+                    "promoEligible": True,
+                    "chatAccess": True,
+                },
+                "createdAt": now,
+                "updatedAt": now,
+            },
+            doc_id=uid,
+        )
+    else:
+        updates: Dict[str, Any] = {"role": role, "updatedAt": now}
+        if registration and registration.fullName:
+            updates["name"] = registration.fullName
+        if registration and registration.phone:
+            updates["phone"] = registration.phone
+        if fcm_token:
+            updates["fcmTokens"] = tokens
+        user_doc = store.update_doc("users", uid, updates) or user_doc
+
+    provider_doc = store.get_doc("providers", uid)
+    if role == "provider":
+        biz_name = (
+            (registration.companyName if registration else None)
+            or (provider_doc or {}).get("businessName")
+            or f"{display_name} Rentals"
+        )
+        cat_name = (
+            (registration.rentalCategory if registration else None)
+            or (provider_doc or {}).get("category")
+            or "Electronics"
+        )
+        gstin = (
+            (registration.gstin if registration else None)
+            or (provider_doc or {}).get("gstin")
+            or ""
+        )
+        if not provider_doc:
+            provider_doc = store.create_doc(
+                "providers",
+                {
+                    "id": uid,
+                    "ownerUid": uid,
+                    "businessName": biz_name,
+                    "ownerName": display_name,
+                    "email": email,
+                    "phone": phone,
+                    "avatarUrl": (user_doc or {}).get("avatar", ""),
+                    "gstin": gstin,
+                    "category": cat_name,
+                    "kycStatus": "kyc_pending",
+                    "listingsCount": 0,
+                    "commissionRate": 12,
+                    "rating": None,
+                    "reviewCount": 0,
+                    "totalOrders": 0,
+                    "pickupZone": "",
+                    "sameDayHandoff": True,
+                    "serviceRadiusKm": 10,
+                    "bankAccount": {},
+                    "status": "pending",
+                    "docs": {"gstinCert": bool(gstin), "panCard": False, "bankProof": False},
+                    "controls": {
+                        "storefrontLive": True,
+                        "autoApproveListings": False,
+                        "featuredPartner": False,
+                        "payoutsEnabled": True,
+                    },
+                    "createdAt": now,
+                    "updatedAt": now,
+                },
+                doc_id=uid,
+            )
+        if not store.get_doc("wallets", uid):
+            store.create_doc(
+                "wallets",
+                {
+                    "id": uid,
+                    "providerId": uid,
+                    "totalEarned": 0,
+                    "availableBalance": 0,
+                    "pendingBalance": 0,
+                    "thisMonthEarnings": 0,
+                    "totalWithdrawn": 0,
+                    "autoPayoutDate": "15th of month",
+                    "updatedAt": now,
+                },
+                doc_id=uid,
+            )
+
+    return {"user": user_doc, "provider": provider_doc}
+
+
+@router.post("/send-otp")
+@limiter.limit("5/minute")
+def send_otp(request: Request, payload: SendOtpRequest):
+    """Generate a 5-digit OTP, persist only its salted SHA-256 hash, and dispatch email."""
+    settings = get_settings()
+    email = payload.email.strip().lower()
+    doc_id = _email_doc_id(email)
+    existing = store.get_doc("otp_requests", doc_id)
+    now = datetime.now(timezone.utc)
+
+    if existing and existing.get("resendAfter"):
+        try:
+            if now < _parse_iso(existing["resendAfter"]):
+                raise HTTPException(
+                    status_code=status.HTTP_429_TOO_MANY_REQUESTS,
+                    detail="Please wait before requesting another OTP.",
+                )
+        except ValueError:
+            pass
+
+    code = f"{secrets.randbelow(100000):05d}"
+    expires_at = (now + timedelta(seconds=settings.otp_expiry_seconds)).isoformat()
+    resend_after = (now + timedelta(seconds=settings.otp_resend_seconds)).isoformat()
+
+    store.set_doc(
+        "otp_requests",
+        doc_id,
+        {
+            "emailHash": doc_id,
+            "otpHash": _hash_otp(email, code),
+            "role": payload.role,
+            "attempts": 0,
+            "expiresAt": expires_at,
+            "resendAfter": resend_after,
+            "createdAt": now.isoformat(),
+        },
+        merge=False,
+    )
+
+    try:
+        provider_used = send_otp_email(recipient_email=email, otp_code=code, role=payload.role)
+    except Exception as exc:
+        raise HTTPException(
+            status_code=status.HTTP_502_BAD_GATEWAY,
+            detail=f"Unable to deliver OTP email: {exc}",
+        ) from exc
+
+    res: Dict[str, Any] = {
+        "sent": True,
+        "provider": provider_used,
+        "resendAfterSeconds": settings.otp_resend_seconds,
+        "expiresInSeconds": settings.otp_expiry_seconds,
+    }
+    if settings.demo_mode:
+        res["demoOtp"] = code
+    return res
+
+
+@router.post("/verify-otp")
+@limiter.limit("10/minute")
+def verify_otp(request: Request, payload: VerifyOtpRequest):
+    """Verify hashed 5-digit OTP, provision Firebase Auth user + Firestore docs, and return Custom Token."""
+    settings = get_settings()
+    email = payload.email.strip().lower()
+    doc_id = _email_doc_id(email)
+    record = store.get_doc("otp_requests", doc_id)
+
+    if not record:
+        raise HTTPException(status_code=400, detail="No OTP request found. Please request a new code.")
+
+    now = datetime.now(timezone.utc)
+    if now > _parse_iso(record["expiresAt"]):
+        store.delete_doc("otp_requests", doc_id)
+        raise HTTPException(status_code=400, detail="OTP has expired. Please request a new code.")
+
+    attempts = int(record.get("attempts", 0))
+    if attempts >= settings.otp_max_attempts:
+        store.delete_doc("otp_requests", doc_id)
+        raise HTTPException(status_code=429, detail="Too many failed OTP attempts. Request a new code.")
+
+    expected_hash = str(record.get("otpHash", ""))
+    supplied_hash = _hash_otp(email, payload.otp)
+    if not hmac.compare_digest(expected_hash, supplied_hash):
+        store.update_doc("otp_requests", doc_id, {"attempts": attempts + 1})
+        raise HTTPException(status_code=400, detail="Invalid OTP code. Please try again.")
+
+    store.delete_doc("otp_requests", doc_id)
+
+    role = payload.role
+    if settings.demo_mode:
+        uid = f"USR-{uuid.uuid5(uuid.NAMESPACE_DNS, email).hex[:8].upper()}"
+        custom_token = "demo-provider-token" if role == "provider" else "demo-user-token"
+    else:
+        fb_auth = get_auth()
+        try:
+            fb_user = fb_auth.get_user_by_email(email)
+        except fb_auth.UserNotFoundError:
+            display = payload.registration.fullName if payload.registration else email.split("@")[0]
+            fb_user = fb_auth.create_user(email=email, display_name=display, email_verified=True)
+        uid = fb_user.uid
+        existing_claims = fb_user.custom_claims or {}
+        if existing_claims.get("role") not in {"admin", "super_admin", "kyc_officer", "finance_ops", "support_lead"}:
+            fb_auth.set_custom_user_claims(uid, {**existing_claims, "role": role})
+        raw_token = fb_auth.create_custom_token(uid, {"role": role})
+        custom_token = raw_token.decode("utf-8") if isinstance(raw_token, bytes) else str(raw_token)
+
+    provisioned = _ensure_user_and_provider_docs(
+        uid=uid,
+        email=email,
+        role=role,
+        registration=payload.registration,
+    )
+    return {
+        "customToken": custom_token,
+        "uid": uid,
+        "role": role,
+        **provisioned,
+    }
+
+
+@router.post("/session")
+def sync_session(payload: SessionSyncRequest, user: Dict = Depends(verify_user_token)):
+    """Sync Firebase Google Sign-In or Custom Token user into Firestore users/providers."""
+    uid = user["uid"]
+    email = user.get("email", "")
+    name = user.get("name", "")
+    provisioned = _ensure_user_and_provider_docs(
+        uid=uid,
+        email=email,
+        role=payload.role,
+        default_name=name,
+        registration=payload.registration,
+        fcm_token=payload.fcmToken or "",
+    )
+    return {"uid": uid, "role": payload.role, **provisioned}
+
+
+@router.post("/logout")
+def mobile_logout(body: Dict[str, Any], user: Dict = Depends(verify_user_token)):
+    """Remove device FCM token on client logout."""
+    uid = user["uid"]
+    token_to_remove = str(body.get("fcmToken", "")).strip()
+    user_doc = store.get_doc("users", uid)
+    if user_doc and token_to_remove:
+        remaining = [t for t in (user_doc.get("fcmTokens") or []) if t != token_to_remove]
+        store.update_doc("users", uid, {"fcmTokens": remaining, "updatedAt": now_iso()})
+    return {"loggedOut": True}
+
+
+# --- Existing Admin Panel endpoints preserved cleanly ---
 
 @router.post("/verify")
 @limiter.limit("10/minute")
@@ -58,12 +377,16 @@ def update_profile(payload: AdminProfileUpdate, admin: Dict = Depends(verify_adm
     if existing:
         store.update_doc("admins", uid, updates)
     else:
-        store.create_doc("admins", {
-            "id": uid,
-            "email": admin.get("email", ""),
-            "role": admin.get("role", "super_admin"),
-            **updates,
-        }, doc_id=uid)
+        store.create_doc(
+            "admins",
+            {
+                "id": uid,
+                "email": admin.get("email", ""),
+                "role": admin.get("role", "super_admin"),
+                **updates,
+            },
+            doc_id=uid,
+        )
 
     if not get_settings().demo_mode and uid:
         try:

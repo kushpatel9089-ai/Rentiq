@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>RentLux Admin — System Control, Roles &amp; Campaigns</title>
+  <title>Rentiq Admin — System Control, Roles &amp; Campaigns</title>
   <link rel="icon" type="image/svg+xml" href="../assets/logo/favicon.svg">
   <link rel="stylesheet" href="../css/variables.css">
   <link rel="stylesheet" href="../css/global.css">
@@ -176,10 +176,15 @@
             </div>
           </section>
         </div>
+        <div id="settingsCmsMount"></div>
       </main>
     </div>
   </div>
 
   <script type="module" src="../js/pages/settings.js"></script>
+  <script type="module">
+    import { mountSettingsCms } from '../js/extensions/settings_cms.js';
+    mountSettingsCms({ mountId: 'settingsCmsMount' });
+  </script>
 </body>
 </html>

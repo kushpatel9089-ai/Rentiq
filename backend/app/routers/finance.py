@@ -129,6 +129,7 @@ def update_financial_rules(payload: FinancialRulesUpdate, _admin: Dict = Depends
     rules = dict(settings_doc.get("financialRules", {}))
     rules.update({k: v for k, v in payload.model_dump().items() if v is not None})
     store.update_doc("settings", "global", {"financialRules": rules})
+    store.sync_public_config()
     store.add_audit("Updated Global Pricing & Commission Rules")
     return {"rules": rules}
 

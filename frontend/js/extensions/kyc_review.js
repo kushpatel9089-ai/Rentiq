@@ -1,0 +1,164 @@
+import { apiFetch } from '../services/api.js';
+import { openModal } from '../components/modal.js';
+import { showToast } from '../components/toast.js';
+import { escapeHtml, formatDateIST } from '../utils/format.js';
+
+export function mountKycReviewQueue({ mountId, target }) {
+  const host = document.getElementById(mountId);
+  if (!host) return;
+
+  const isProvider = target === 'provider';
+  const title = isProvider
+    ? 'Provider KYC & Document Review Queue'
+    : 'Customer Aadhaar KYC Verification Queue';
+  const endpoint = isProvider ? '/providers?tab=all&page=1&limit=100' : '/users?tab=all&page=1&limit=100';
+
+  host.innerHTML = `
+    <div class="card" style="margin-top:16px;">
+      <div class="card-header">
+        <div>
+          <h2 class="card-title">${title}</h2>
+          <div class="card-subtitle">Inspect KYC documents and approve or reject directly through Render API</div>
+        </div>
+        <button type="button" class="btn btn-outline btn-sm" id="kycRefreshBtn">Refresh Queue</button>
+      </div>
+      <div class="table-wrap">
+        <table class="data-table">
+          <thead>
+            <tr>
+              <th>${isProvider ? 'Business / Owner' : 'User'}</th>
+              <th>Email</th>
+              <th>${isProvider ? 'GSTIN' : 'Aadhaar Last 4'}</th>
+              <th>KYC Status</th>
+              <th>Updated</th>
+              <th style="text-align:right;">Actions</th>
+            </tr>
+          </thead>
+          <tbody id="kycQueueBody"><tr><td colspan="6" style="color:var(--text-muted);">Loading queue...</td></tr></tbody>
+        </table>
+      </div>
+    </div>
+  `;
+
+  async function loadQueue() {
+    const tbody = document.getElementById('kycQueueBody');
+    try {
+      const res = await apiFetch(endpoint, { noCache: true });
+      const rows = (res.items || []).filter((item) => {
+        const st = String(item.kycStatus || '').toLowerCase();
+        return st === 'pending' || st === 'pending_kyc' || st === 'rejected' || st === 'verified' || st === 'gstin_verified';
+      });
+      if (!rows.length) {
+        tbody.innerHTML = '<tr><td colspan="6" style="color:var(--text-muted);">No KYC records found.</td></tr>';
+        return;
+      }
+      rows.sort((a, b) => {
+        const pA = String(a.kycStatus || '').includes('pending') ? 0 : 1;
+        const pB = String(b.kycStatus || '').includes('pending') ? 0 : 1;
+        return pA - pB;
+      });
+      tbody.innerHTML = rows.slice(0, 20).map((r) => {
+        const st = String(r.kycStatus || 'not_submitted');
+        const badgeClass = (st === 'verified' || st === 'gstin_verified')
+          ? 'badge-success'
+          : (st === 'rejected' ? 'badge-danger' : 'badge-warning');
+        const name = isProvider ? (r.businessName || r.ownerName || 'Provider') : (r.name || 'User');
+        const idCol = isProvider
+          ? escapeHtml(r.gstin || '—')
+          : (r.aadhaarLast4 ? `•••• ${escapeHtml(r.aadhaarLast4)}` : 'Not uploaded');
+
+        return `
+          <tr>
+            <td><strong>${escapeHtml(name)}</strong><div class="sub-line">${escapeHtml(r.id)}</div></td>
+            <td>${escapeHtml(r.email || '—')}</td>
+            <td class="tabular-nums">${idCol}</td>
+            <td><span class="badge ${badgeClass}">${escapeHtml(st)}</span></td>
+            <td>${escapeHtml(formatDateIST(r.kycSubmittedAt || r.updatedAt || r.createdAt))}</td>
+            <td style="text-align:right;white-space:nowrap;">
+              <button type="button" class="btn btn-dark btn-sm kyc-inspect-btn" data-id="${escapeHtml(r.id)}" data-name="${escapeHtml(name)}">Review KYC</button>
+              ${!isProvider ? `<button type="button" class="btn btn-outline btn-sm user-logout-btn" data-id="${escapeHtml(r.id)}" style="margin-left:6px;">Force Logout</button>` : ''}
+            </td>
+          </tr>
+        `;
+      }).join('');
+
+      tbody.querySelectorAll('.kyc-inspect-btn').forEach((btn) => {
+        btn.onclick = () => openKycModal(btn.dataset.id, btn.dataset.name);
+      });
+      tbody.querySelectorAll('.user-logout-btn').forEach((btn) => {
+        btn.onclick = async () => {
+          try {
+            await apiFetch(`/users/${encodeURIComponent(btn.dataset.id)}/force-logout`, { method: 'POST' });
+            showToast('User tokens revoked & logged out.', 'success');
+          } catch (err) {
+            showToast(err.message, 'error');
+          }
+        };
+      });
+    } catch (err) {
+      tbody.innerHTML = `<tr><td colspan="6" style="color:#DC2626;">${escapeHtml(err.message)}</td></tr>`;
+    }
+  }
+
+  async function openKycModal(uid, name) {
+    let docs = {};
+    try {
+      docs = await apiFetch(`/admin/kyc/${encodeURIComponent(uid)}/docs`, { noCache: true });
+    } catch (_) {}
+
+    const docsHtml = isProvider
+      ? `<p style="font-size:12.5px;">Reviewing provider KYC &amp; GSTIN verification for <strong>${escapeHtml(name)}</strong>.</p>`
+      : `
+        <div style="font-size:12.5px;margin-bottom:10px;">
+          <strong>Aadhaar Last 4 Digits:</strong> ${escapeHtml(docs.aadhaarLast4 || 'Not provided')}
+        </div>
+        <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:12px;">
+          <div>
+            <div class="sub-line" style="margin-bottom:4px;">Aadhaar Front Image</div>
+            ${docs.frontUrl ? `<img src="${escapeHtml(docs.frontUrl)}" alt="Aadhaar Front" style="width:100%;height:130px;object-fit:cover;border-radius:8px;border:1px solid var(--border-subtle);">` : '<div style="padding:20px;border:1px dashed var(--border-subtle);border-radius:8px;font-size:11px;color:var(--text-muted);">No image uploaded</div>'}
+          </div>
+          <div>
+            <div class="sub-line" style="margin-bottom:4px;">Selfie Photo</div>
+            ${docs.selfieUrl ? `<img src="${escapeHtml(docs.selfieUrl)}" alt="Selfie" style="width:100%;height:130px;object-fit:cover;border-radius:8px;border:1px solid var(--border-subtle);">` : '<div style="padding:20px;border:1px dashed var(--border-subtle);border-radius:8px;font-size:11px;color:var(--text-muted);">No selfie uploaded</div>'}
+          </div>
+        </div>
+      `;
+
+    openModal({
+      title: `KYC Decision — ${escapeHtml(name)}`,
+      confirmLabel: 'Approve KYC',
+      bodyHtml: `
+        ${docsHtml}
+        <div class="form-group">
+          <label class="form-label">Decision</label>
+          <select class="form-control" id="kycDecisionSelect">
+            <option value="approve">Approve &amp; Verify</option>
+            <option value="reject">Reject Submission</option>
+          </select>
+        </div>
+        <div class="form-group" style="margin-top:8px;">
+          <label class="form-label">Reason / Notes (required if rejecting)</label>
+          <input class="form-control" id="kycReasonInput" placeholder="e.g. Blurry Aadhaar photo or mismatch">
+        </div>
+      `,
+      onConfirm: async (modal) => {
+        const approved = modal.querySelector('#kycDecisionSelect').value === 'approve';
+        const reason = modal.querySelector('#kycReasonInput').value.trim();
+        if (!approved && !reason) {
+          showToast('Please enter a rejection reason.', 'error');
+          return false;
+        }
+        await apiFetch(`/admin/kyc/${encodeURIComponent(uid)}`, {
+          method: 'PATCH',
+          body: JSON.stringify({ target, approved, reason }),
+        });
+        showToast(approved ? 'KYC approved & notification sent.' : 'KYC rejected.', 'success');
+        await loadQueue();
+        return true;
+      },
+    });
+  }
+
+  document.getElementById('kycRefreshBtn').onclick = loadQueue;
+  loadQueue();
+}

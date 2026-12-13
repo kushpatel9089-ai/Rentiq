@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>RentLux Admin — Provider Management &amp; KYC Control</title>
+  <title>Rentiq Admin — Provider Management &amp; KYC Control</title>
   <link rel="icon" type="image/svg+xml" href="../assets/logo/favicon.svg">
   <link rel="stylesheet" href="../css/variables.css">
   <link rel="stylesheet" href="../css/global.css">
@@ -111,10 +111,15 @@
 
           <aside class="card" id="providerControlPanel"></aside>
         </section>
+        <div id="providerKycQueueMount"></div>
       </main>
     </div>
   </div>
 
   <script type="module" src="../js/pages/providers.js"></script>
+  <script type="module">
+    import { mountKycReviewQueue } from '../js/extensions/kyc_review.js';
+    mountKycReviewQueue({ mountId: 'providerKycQueueMount', target: 'provider' });
+  </script>
 </body>
 </html>

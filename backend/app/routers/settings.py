@@ -67,6 +67,7 @@ def update_platform_controls(payload: PlatformControlsUpdate, admin: Dict = Depe
         "lastModifiedBy": admin.get("name", "Aarav Shah"),
         "lastModifiedText": "just now",
     })
+    store.sync_public_config()
     store.add_audit("Updated Global Platform Controls")
     return result
 

@@ -23,9 +23,9 @@ export function renderSidebar(activeId) {
     <aside class="sidebar" id="appSidebar">
       <div>
         <div class="sidebar-brand">
-          <img src="../assets/logo/rentlux-logo.svg" alt="RentLux" width="34" height="34">
+          <img src="../assets/logo/rentlux-logo.svg" alt="Rentiq" width="34" height="34">
           <div>
-            <div class="sidebar-brand-title">RentLux Admin</div>
+            <div class="sidebar-brand-title">Rentiq Admin</div>
             <div class="sidebar-brand-sub">Control Center</div>
           </div>
         </div>

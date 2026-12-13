@@ -1,0 +1,317 @@
+import secrets
+from typing import Dict
+
+from fastapi import APIRouter, Depends, HTTPException, Query
+from firebase_admin import firestore as fb_firestore
+
+from app.core.config import get_settings
+from app.core.firebase import get_db
+from app.core.security import require_roles, verify_user_token
+from app.models.schemas import (
+    AdminWithdrawalUpdate,
+    ProviderProductCreateRequest,
+    ProviderProductUpdateRequest,
+    ProviderProfileMeUpdate,
+    WithdrawalCreateRequest,
+)
+from app.services.notifications_service import create_and_push_notification
+from app.services.pricing_service import build_search_keywords
+from app.services.store import now_iso, store
+
+router = APIRouter(tags=["Provider Operations & Withdrawals"])
+
+
+@router.post("/provider/products")
+def create_provider_product(payload: ProviderProductCreateRequest, user: Dict = Depends(verify_user_token)):
+    """Create a product listing as authenticated provider (starts pending_review unless auto-approve)."""
+    uid = user["uid"]
+    provider = store.get_doc("providers", uid)
+    if not provider:
+        raise HTTPException(status_code=403, detail="Only registered providers can add listings.")
+
+    settings_doc = store.get_doc("settings", "global") or {}
+    auto_approve = bool(settings_doc.get("platformControls", {}).get("providerAutoApprove", False))
+    provider_auto = bool((provider.get("controls") or {}).get("autoApproveListings", False))
+
+    status_val = "draft" if payload.isDraft else ("live" if (auto_approve or provider_auto) else "pending_review")
+    now = now_iso()
+    sku = f"RTQ-{secrets.token_hex(3).upper()}"
+    keywords = build_search_keywords(payload.title, payload.categoryName, provider.get("businessName", ""))
+
+    product = store.create_doc(
+        "products",
+        {
+            "title": payload.title,
+            "shortName": payload.title.split("(")[0].strip()[:24],
+            "sku": sku,
+            "providerId": uid,
+            "providerName": provider.get("businessName", "Provider"),
+            "ownerLocation": provider.get("pickupZone", "India"),
+            "categoryId": payload.categoryId,
+            "categoryName": payload.categoryName,
+            "description": payload.description,
+            "specifications": payload.specifications,
+            "tags": [payload.categoryName, provider.get("businessName", "")],
+            "searchKeywords": keywords,
+            "pricePerDay": payload.pricePerDay,
+            "pricePerWeek": payload.pricePerWeek or (payload.pricePerDay * 6),
+            "pricePerMonth": payload.pricePerMonth or (payload.pricePerDay * 22),
+            "depositAmount": payload.depositAmount,
+            "stock": payload.stock,
+            "available": not payload.isDraft and payload.stock > 0,
+            "instantBooking": payload.instantBooking,
+            "images": payload.images,
+            "imageUrl": payload.images[0] if payload.images else "",
+            "blockedDates": [],
+            "bookedDates": [],
+            "status": status_val,
+            "featured": False,
+            "rating": 5.0,
+            "reviewCount": 0,
+            "bookingCount": 0,
+            "createdAt": now,
+            "updatedAt": now,
+        },
+    )
+    store.update_doc("providers", uid, {"listingsCount": int(provider.get("listingsCount", 0)) + 1})
+    store.add_audit(f"Provider {provider.get('businessName')} submitted listing '{payload.title}' ({status_val})")
+    return product
+
+
+@router.patch("/provider/products/{product_id}")
+def update_provider_product(
+    product_id: str,
+    payload: ProviderProductUpdateRequest,
+    user: Dict = Depends(verify_user_token),
+):
+    product = store.get_doc("products", product_id)
+    if not product:
+        raise HTTPException(status_code=404, detail="Product not found")
+    if product.get("providerId") != user["uid"]:
+        raise HTTPException(status_code=403, detail="You can only edit your own listings.")
+
+    updates = {k: v for k, v in payload.model_dump().items() if v is not None}
+    if "title" in updates or "categoryName" in updates:
+        updates["searchKeywords"] = build_search_keywords(
+            updates.get("title", product.get("title", "")),
+            updates.get("categoryName", product.get("categoryName", "")),
+            product.get("providerName", ""),
+        )
+    if "images" in updates and updates["images"]:
+        updates["imageUrl"] = updates["images"][0]
+    if "available" in updates and product.get("status") not in ("pending_review", "rejected"):
+        updates["status"] = "live" if updates["available"] else "draft"
+    updates["updatedAt"] = now_iso()
+
+    updated = store.update_doc("products", product_id, updates)
+    return updated
+
+
+@router.patch("/providers/me")
+def update_my_provider_profile(payload: ProviderProfileMeUpdate, user: Dict = Depends(verify_user_token)):
+    uid = user["uid"]
+    provider = store.get_doc("providers", uid)
+    if not provider:
+        raise HTTPException(status_code=404, detail="Provider profile not found")
+
+    updates = {k: v for k, v in payload.model_dump().items() if v is not None}
+    updates["updatedAt"] = now_iso()
+    updated = store.update_doc("providers", uid, updates)
+
+    user_updates: Dict = {"updatedAt": updates["updatedAt"]}
+    if "ownerName" in updates:
+        user_updates["name"] = updates["ownerName"]
+    if "avatarUrl" in updates:
+        user_updates["avatar"] = updates["avatarUrl"]
+    if len(user_updates) > 1:
+        store.update_doc("users", uid, user_updates)
+
+    return updated
+
+
+@router.post("/withdrawals")
+def request_withdrawal(payload: WithdrawalCreateRequest, user: Dict = Depends(verify_user_token)):
+    """Validate available balance & minimum withdrawal atomically and queue payout."""
+    uid = user["uid"]
+    provider = store.get_doc("providers", uid)
+    if not provider:
+        raise HTTPException(status_code=403, detail="Provider profile required")
+    if not (provider.get("controls") or {}).get("payoutsEnabled", True):
+        raise HTTPException(status_code=403, detail="Payouts are currently frozen for this account.")
+
+    settings_doc = store.get_doc("settings", "global") or {}
+    min_withdrawal = int((settings_doc.get("appConfig") or {}).get("minWithdrawalAmount", 500))
+    if payload.amount < min_withdrawal:
+        raise HTTPException(status_code=400, detail=f"Minimum withdrawal amount is ₹{min_withdrawal:,}.")
+
+    bank = provider.get("bankAccount") or {}
+    destination = (
+        bank.get("upiId") or "UPI not linked"
+        if payload.destinationKind == "upi"
+        else f"{bank.get('bankName', 'Bank')} ••{bank.get('accountLast4', '0000')}"
+    )
+    tx_code = f"WDL-2026-{secrets.randbelow(9000) + 1000}"
+    wd_id = f"wd_{secrets.token_hex(4)}"
+    now = now_iso()
+
+    def _build_record() -> Dict:
+        return {
+            "id": wd_id,
+            "transactionId": tx_code,
+            "providerId": uid,
+            "providerName": provider.get("businessName", "Provider"),
+            "amount": payload.amount,
+            "destination": destination,
+            "destinationKind": payload.destinationKind,
+            "bankSnapshot": bank,
+            "status": "pending",
+            "estimatedArrival": (
+                "Instant credit (under 15 mins upon approval)"
+                if payload.destinationKind == "upi"
+                else "2–4 hours via IMPS upon approval"
+            ),
+            "failureReason": "",
+            "utrNumber": "",
+            "createdAt": now,
+        }
+
+    if get_settings().demo_mode:
+        wallet = store.get_doc("wallets", uid) or {"availableBalance": 0, "totalWithdrawn": 0}
+        avail = int(wallet.get("availableBalance", 0))
+        if payload.amount > avail:
+            raise HTTPException(status_code=400, detail=f"Insufficient available balance (₹{avail:,}).")
+        store.set_doc(
+            "wallets",
+            uid,
+            {
+                "availableBalance": avail - payload.amount,
+                "totalWithdrawn": int(wallet.get("totalWithdrawn", 0)) + payload.amount,
+                "updatedAt": now,
+            },
+            merge=True,
+        )
+        record = _build_record()
+        store.create_doc("withdrawals", record, doc_id=wd_id)
+    else:
+        db = get_db()
+        wallet_ref = db.collection("wallets").document(uid)
+        wd_ref = db.collection("withdrawals").document(wd_id)
+        ledger_ref = wallet_ref.collection("ledger").document(wd_id)
+        tx = db.transaction()
+
+        @fb_firestore.transactional
+        def _txn_withdraw(transaction):
+            w_snap = wallet_ref.get(transaction=transaction)
+            wallet = w_snap.to_dict() if w_snap.exists else {"availableBalance": 0, "totalWithdrawn": 0}
+            avail = int((wallet or {}).get("availableBalance", 0))
+            if payload.amount > avail:
+                raise HTTPException(status_code=400, detail=f"Insufficient available balance (₹{avail:,}).")
+            transaction.set(
+                wallet_ref,
+                {
+                    "providerId": uid,
+                    "availableBalance": avail - payload.amount,
+                    "totalWithdrawn": int((wallet or {}).get("totalWithdrawn", 0)) + payload.amount,
+                    "updatedAt": now,
+                },
+                merge=True,
+            )
+            record = _build_record()
+            transaction.set(wd_ref, record)
+            transaction.set(
+                ledger_ref,
+                {
+                    "id": wd_id,
+                    "title": f"{destination} Withdrawal",
+                    "kind": "withdrawal",
+                    "amount": -payload.amount,
+                    "createdAt": now,
+                },
+            )
+            return record
+
+        record = _txn_withdraw(tx)
+        store.invalidate_cache("col:withdrawals")
+        store.invalidate_cache(f"doc:wallets:{uid}")
+
+    create_and_push_notification(
+        recipient_uid=uid,
+        target_role="provider",
+        category="withdrawalUpdate",
+        title="Withdrawal Requested",
+        body=f"₹{payload.amount:,} withdrawal ({tx_code}) submitted to {destination}.",
+        target_route="/withdraw-funds",
+        ref_id=wd_id,
+    )
+    store.add_audit(f"Provider {provider.get('businessName')} requested withdrawal ₹{payload.amount:,} ({tx_code})")
+    return record
+
+
+@router.get("/admin/withdrawals")
+def list_withdrawals(
+    status_filter: str = Query(default="all", alias="status"),
+    _admin: Dict = Depends(require_roles(["finance_ops"])),
+):
+    items = store.list_collection("withdrawals")
+    if status_filter != "all":
+        items = [w for w in items if w.get("status") == status_filter]
+    items.sort(key=lambda x: str(x.get("createdAt", "")), reverse=True)
+    return {"items": items}
+
+
+@router.patch("/admin/withdrawals/{withdrawal_id}")
+def admin_process_withdrawal(
+    withdrawal_id: str,
+    payload: AdminWithdrawalUpdate,
+    admin: Dict = Depends(require_roles(["finance_ops"])),
+):
+    """Admin marks withdrawal processing/completed/failed; refunds wallet balance if failed."""
+    wd = store.get_doc("withdrawals", withdrawal_id)
+    if not wd:
+        raise HTTPException(status_code=404, detail="Withdrawal request not found")
+
+    prev_status = wd.get("status")
+    now = now_iso()
+    updates = {
+        "status": payload.status,
+        "utrNumber": payload.utrNumber or wd.get("utrNumber", ""),
+        "failureReason": payload.failureReason or "",
+        "processedBy": admin.get("email", admin.get("uid", "admin")),
+        "processedAt": now,
+    }
+
+    if payload.status == "failed" and prev_status != "failed":
+        prov_id = str(wd.get("providerId", ""))
+        amt = int(wd.get("amount", 0))
+        wallet = store.get_doc("wallets", prov_id) or {"availableBalance": 0, "totalWithdrawn": 0}
+        store.set_doc(
+            "wallets",
+            prov_id,
+            {
+                "availableBalance": int(wallet.get("availableBalance", 0)) + amt,
+                "totalWithdrawn": max(0, int(wallet.get("totalWithdrawn", 0)) - amt),
+                "updatedAt": now,
+            },
+            merge=True,
+        )
+
+    updated = store.update_doc("withdrawals", withdrawal_id, updates)
+    create_and_push_notification(
+        recipient_uid=str(wd.get("providerId", "")),
+        target_role="provider",
+        category="withdrawalUpdate",
+        title=f"Withdrawal {payload.status.title()}",
+        body=(
+            f"₹{wd['amount']:,} credited to {wd['destination']} (UTR: {updates['utrNumber'] or 'Processed'})."
+            if payload.status == "completed"
+            else (
+                f"Withdrawal {wd['transactionId']} failed & refunded to wallet: {updates['failureReason'] or 'Bank check failed'}."
+                if payload.status == "failed"
+                else f"Withdrawal {wd['transactionId']} is now being processed."
+            )
+        ),
+        target_route="/withdraw-funds",
+        ref_id=withdrawal_id,
+    )
+    store.add_audit(f"Withdrawal {wd['transactionId']} marked {payload.status}")
+    return updated

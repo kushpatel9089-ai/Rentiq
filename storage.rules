@@ -1,35 +1,75 @@
 rules_version = '2';
 service firebase.storage {
   match /b/{bucket}/o {
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
     function isAdmin() {
-      return request.auth != null && request.auth.token.role in [
-        'admin',
-        'super_admin',
-        'kyc_officer',
-        'finance_ops',
-        'support_lead'
-      ];
+      return isSignedIn() && (
+        request.auth.token.admin == true ||
+        request.auth.token.role in [
+          'admin',
+          'super_admin',
+          'kyc_officer',
+          'finance_ops',
+          'support_lead'
+        ]
+      );
     }
 
-    match /products/{allPaths=**} {
+    function isImageUnder(maxBytes) {
+      return request.resource != null
+        && request.resource.size < maxBytes
+        && request.resource.contentType.matches('image/.*');
+    }
+
+    // Provider product listing images & admin catalog uploads
+    match /products/{providerId}/{allPaths=**} {
       allow read: if true;
-      allow write: if isAdmin() && request.resource.size < 5 * 1024 * 1024;
+      allow write: if (isAdmin() || (isSignedIn() && request.auth.uid == providerId))
+                   && isImageUnder(5 * 1024 * 1024);
     }
 
+    // Legacy /products/{file} uploads by admins
+    match /products/{fileName} {
+      allow read: if true;
+      allow write: if isAdmin() && isImageUnder(5 * 1024 * 1024);
+    }
+
+    // User & provider profile avatars
     match /avatars/{userId}/{allPaths=**} {
       allow read: if true;
-      allow write: if (isAdmin() || (request.auth != null && request.auth.uid == userId))
-                   && request.resource.size < 3 * 1024 * 1024;
+      allow write: if (isAdmin() || (isSignedIn() && request.auth.uid == userId))
+                   && isImageUnder(3 * 1024 * 1024);
+    }
+
+    // Private KYC documents (Aadhaar front + selfie) - ONLY owner & admins may read
+    // NOTE: Production KYC verification should be routed through a licensed KYC provider.
+    match /kyc/{uid}/{allPaths=**} {
+      allow read: if isAdmin() || (isSignedIn() && request.auth.uid == uid);
+      allow write: if (isAdmin() || (isSignedIn() && request.auth.uid == uid))
+                   && isImageUnder(5 * 1024 * 1024);
+    }
+
+    // Return inspection condition photos uploaded by provider / renter
+    match /returns/{bookingId}/{allPaths=**} {
+      allow read: if isSignedIn();
+      allow write: if isSignedIn() && isImageUnder(5 * 1024 * 1024);
     }
 
     match /banners/{allPaths=**} {
       allow read: if true;
-      allow write: if isAdmin() && request.resource.size < 5 * 1024 * 1024;
+      allow write: if isAdmin() && isImageUnder(5 * 1024 * 1024);
     }
 
     match /categories/{allPaths=**} {
       allow read: if true;
-      allow write: if isAdmin() && request.resource.size < 5 * 1024 * 1024;
+      allow write: if isAdmin() && isImageUnder(5 * 1024 * 1024);
+    }
+
+    match /{allPaths=**} {
+      allow read, write: if false;
     }
   }
 }

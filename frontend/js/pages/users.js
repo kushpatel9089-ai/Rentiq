@@ -295,7 +295,7 @@ document.getElementById('userFilterTabs').addEventListener('click', (e) => {
 document.getElementById('exportCsvBtn').addEventListener('click', async () => {
   try {
     const csv = await apiFetch('/users/export');
-    downloadCsvText('rentlux_users.csv', csv);
+    downloadCsvText('rentiq_users.csv', csv);
     showToast('Users CSV exported');
   } catch (err) {
     showToast(err.message, 'error');

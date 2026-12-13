@@ -3,13 +3,16 @@ from fastapi import APIRouter, Depends, HTTPException, Query
 
 from app.core.security import require_roles, verify_admin_token
 from app.models.schemas import (
+    AdminProductApproveRequest,
     BulkProductAction,
     CategoryCreate,
     CategoryUpdate,
     ProductCreate,
     ProductUpdate,
 )
-from app.services.store import paginate_items, store
+from app.services.notifications_service import create_and_push_notification
+from app.services.pricing_service import build_search_keywords
+from app.services.store import now_iso, paginate_items, store
 
 router = APIRouter(tags=["Listings & Categories"])
 
@@ -77,6 +80,11 @@ def create_product(payload: ProductCreate, _admin: Dict = Depends(require_roles(
     data = payload.model_dump()
     if not data.get("imageUrl") and data.get("images"):
         data["imageUrl"] = data["images"][0]
+    data["searchKeywords"] = build_search_keywords(
+        data.get("title", ""),
+        data.get("categoryName", ""),
+        data.get("providerName", ""),
+    )
     product = store.create_doc("products", data)
     store.add_audit(f"Added product {product['title']}")
     return product
@@ -87,10 +95,56 @@ def update_product(product_id: str, payload: ProductUpdate, _admin: Dict = Depen
     updates = {k: v for k, v in payload.model_dump().items() if v is not None}
     if "images" in updates and updates["images"] and not updates.get("imageUrl"):
         updates["imageUrl"] = updates["images"][0]
+    if "title" in updates or "categoryName" in updates:
+        existing = store.get_doc("products", product_id) or {}
+        updates["searchKeywords"] = build_search_keywords(
+            updates.get("title", existing.get("title", "")),
+            updates.get("categoryName", existing.get("categoryName", "")),
+            updates.get("providerName", existing.get("providerName", "")),
+        )
     updated = store.update_doc("products", product_id, updates)
     if not updated:
         raise HTTPException(status_code=404, detail="Product not found")
     store.add_audit(f"Updated listing {updated['title']}")
+    return updated
+
+
+@router.patch("/admin/products/{product_id}/approve")
+def approve_or_reject_product(
+    product_id: str,
+    payload: AdminProductApproveRequest,
+    _admin: Dict = Depends(require_roles(["kyc_officer"])),
+):
+    """Approve or reject a pending provider listing and notify the provider via FCM."""
+    status_val = "live" if payload.approved else "taken_down"
+    updates: Dict = {
+        "status": status_val,
+        "available": payload.approved,
+        "updatedAt": now_iso(),
+    }
+    if not payload.approved:
+        updates["flagReason"] = payload.flagReason or "Policy or quality review failed"
+    else:
+        updates["flagReason"] = ""
+
+    updated = store.update_doc("products", product_id, updates)
+    if not updated:
+        raise HTTPException(status_code=404, detail="Product not found")
+
+    create_and_push_notification(
+        recipient_uid=str(updated.get("providerId", "")),
+        target_role="provider",
+        category="productApproved",
+        title="Product Approved & Live!" if payload.approved else "Listing Needs Changes",
+        body=(
+            f"Your listing '{updated['title']}' is now visible to renters."
+            if payload.approved
+            else f"'{updated['title']}' was not approved: {updates['flagReason']}"
+        ),
+        target_route="/listings",
+        ref_id=product_id,
+    )
+    store.add_audit(f"{'Approved' if payload.approved else 'Rejected'} product '{updated['title']}'")
     return updated
 
 

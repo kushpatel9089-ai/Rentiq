@@ -1,0 +1,208 @@
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:rentiq/features/account/domain/account_models.dart';
+import 'package:rentiq/features/account/presentation/providers/account_provider.dart';
+import 'package:rentiq/features/auth/domain/auth_state.dart';
+import 'package:rentiq/features/booking/domain/booking.dart';
+import 'package:rentiq/features/booking/presentation/providers/booking_provider.dart';
+import 'package:rentiq/features/catalog/domain/category.dart';
+import 'package:rentiq/features/catalog/domain/product.dart';
+import 'package:rentiq/features/chat/domain/chat_models.dart';
+import 'package:rentiq/features/earnings/domain/withdrawal_models.dart';
+import 'package:rentiq/features/listings/models/provider_listing.dart';
+
+import 'test_fakes.dart';
+
+void main() {
+  test('Model serialization parses Firestore documents safely across all domains', () {
+    final cat = CategoryItem.fromFirestore('cat_1', {
+      'name': 'Cameras',
+      'imageUrl': 'https://example.com/cam.jpg',
+      'sortOrder': 2,
+    });
+    expect(cat.id, 'cat_1');
+    expect(cat.name, 'Cameras');
+    expect(cat.imageAsset, 'https://example.com/cam.jpg');
+
+    final prod = Product.fromFirestore('p_1', {
+      'title': 'Sony A7 IV',
+      'categoryName': 'Cameras',
+      'pricePerDay': 799,
+      'depositAmount': 8000,
+      'bookedDates': ['2026-12-20'],
+      'blockedDates': ['2026-12-25'],
+      'images': ['https://example.com/a7.jpg'],
+    });
+    expect(prod.dailyPrice, 799);
+    expect(prod.isDateUnavailable(DateTime(2026, 12, 20)), isTrue);
+    expect(prod.isDateUnavailable(DateTime(2026, 12, 25)), isTrue);
+    expect(prod.isDateUnavailable(DateTime(2026, 12, 21)), isFalse);
+
+    final booking = RentalBooking.fromMap('RLX-1001', {
+      'orderCode': '#RLX-1001',
+      'productId': 'p_1',
+      'productTitle': 'Sony A7 IV',
+      'startDateIso': '2026-12-12',
+      'endDateIso': '2026-12-14',
+      'days': 3,
+      'subtotal': 2397,
+      'escrowAmount': 8000,
+      'totalAmount': 10397,
+      'stage': 'confirmed',
+    });
+    expect(booking.id, 'RLX-1001');
+    expect(booking.status, BookingStatus.confirmed);
+    expect(booking.totalPaid, 10397);
+
+    final inv = RentalInvoice.fromMap({
+      'invoiceNumber': 'INV-2026-0042',
+      'bookingId': 'RLX-1001',
+      'orderCode': '#RLX-1001',
+      'productTitle': 'Sony A7 IV',
+      'totalPaid': 10397,
+      'renterSnapshot': {'name': 'Aarav', 'address': 'Ahmedabad'},
+      'providerSnapshot': {'businessName': 'LensHub', 'gstin': '24ABCDE1234F1Z5'},
+    });
+    expect(inv.invoiceNumber, 'INV-2026-0042');
+    expect(inv.providerName, 'LensHub');
+
+    final user = AppUser.fromMap({
+      'id': 'u1',
+      'name': 'Kush',
+      'email': 'kush@rentiq.in',
+      'role': 'provider',
+      'kycStatus': 'verified',
+    });
+    expect(user.role, UserRole.provider);
+    expect(user.verified, isTrue);
+
+    final notif = AppNotification.fromFirestore('n1', {
+      'title': 'Booking Confirmed',
+      'body': 'Ready for pickup',
+      'category': 'booking',
+      'read': false,
+    });
+    expect(notif.subtitle, 'Ready for pickup');
+    expect(notif.isRead, isFalse);
+
+    final chat = SupportConversation.fromFirestore(
+      'c1',
+      {
+        'userId': 'u1',
+        'userName': 'Renter',
+        'providerId': 'p1',
+        'providerName': 'Studio',
+        'unreadCounts': {'u1': 2, 'p1': 0},
+      },
+      currentUid: 'u1',
+    );
+    expect(chat.unreadCount, 2);
+    expect(chat.displayNameFor('u1'), 'Studio');
+    expect(chat.displayNameFor('p1'), 'Renter');
+
+    final wd = WithdrawalRecord.fromMap({
+      'id': 'w1',
+      'transactionId': 'WDL-2026-1001',
+      'amount': 2500,
+      'destination': 'HDFC ••4821',
+      'status': 'completed',
+    });
+    expect(wd.status, WithdrawalStatus.completed);
+
+    final listing = ProviderListing.fromFirestore('lst_1', {
+      'title': 'PS5',
+      'status': 'pending_review',
+      'available': false,
+      'pricePerDay': 499,
+    });
+    expect(listing.status, ListingStatus.pendingReview);
+  });
+
+  test('BookingDraft calculates daily, weekly, monthly pricing cleanly', () {
+    final prod = FakeCatalogRepository.buildSampleProducts().first;
+    final daily = BookingDraft(
+      product: prod,
+      planType: RentalPlanType.days,
+      startDate: DateTime(2026, 3, 28),
+      endDate: DateTime(2026, 3, 30),
+      quantity: 2,
+    );
+    expect(daily.totalDays, 3);
+    expect(daily.subtotal, 2994);
+    expect(daily.securityDeposit, 10000);
+    expect(daily.totalPayable, 12994);
+
+    final weekly = daily.copyWith(
+      planType: RentalPlanType.week,
+      startDate: DateTime(2026, 4, 1),
+      endDate: DateTime(2026, 4, 10),
+      quantity: 1,
+    );
+    expect(weekly.totalDays, 10);
+    expect(weekly.subtotal, 5980);
+
+    final monthly = daily.copyWith(
+      planType: RentalPlanType.month,
+      startDate: DateTime(2026, 5, 1),
+      endDate: DateTime(2026, 5, 30),
+      quantity: 1,
+    );
+    expect(monthly.totalDays, 30);
+    expect(monthly.subtotal, 10990);
+  });
+
+  test('Availability conflict logic blocks booked dates and validates ranges', () {
+    final container = ProviderContainer(
+      overrides: buildTestOverrides(),
+    );
+    addTearDown(container.dispose);
+
+    final prod = FakeCatalogRepository.buildSampleProducts().first;
+    final notifier = container.read(bookingDraftProvider.notifier);
+    notifier.initForProduct(prod);
+
+    final today = notifier.todayDate;
+    final d5 = today.add(const Duration(days: 5));
+    final d7 = today.add(const Duration(days: 7));
+    final booked = today.add(const Duration(days: 8));
+
+    notifier.clearDates();
+    expect(notifier.selectDate(d5), isNull);
+    expect(container.read(bookingDraftProvider).totalDays, 1);
+    expect(notifier.selectDate(d7), isNull);
+    expect(container.read(bookingDraftProvider).totalDays, 3);
+    expect(notifier.selectDate(booked), 'Selected date is unavailable.');
+    expect(
+      notifier.setTypedDates(start: d7, end: d5),
+      'End date cannot be before start date.',
+    );
+    expect(
+      notifier.setTypedDates(start: d5, end: booked),
+      contains('unavailable'),
+    );
+  });
+
+  test('Withdrawal validation rejects zero, below-min, and over-balance amounts', () {
+    expect(validateWithdrawalAmount('', 48250), isNotNull);
+    expect(validateWithdrawalAmount('0', 48250), isNotNull);
+    expect(validateWithdrawalAmount('400', 48250), contains('Minimum'));
+    expect(
+      validateWithdrawalAmount('900', 48250, minAmount: 1000),
+      contains('Minimum'),
+    );
+    expect(validateWithdrawalAmount('50000', 48250), contains('exceed'));
+    expect(validateWithdrawalAmount('500', 48250), isNull);
+  });
+
+  test('KycNotifier stores only last 4 digits of Aadhaar never full 12 digits', () {
+    final container = ProviderContainer(
+      overrides: buildTestOverrides(),
+    );
+    addTearDown(container.dispose);
+
+    container.read(kycProvider.notifier).setAadhaarLast4Preview('123456789012');
+    final kyc = container.read(kycProvider);
+    expect(kyc.aadhaarLast4, '9012');
+    expect(kyc.maskedAadhaar, 'XXXX XXXX 9012');
+  });
+}

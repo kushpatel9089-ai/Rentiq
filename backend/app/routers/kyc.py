@@ -1,0 +1,156 @@
+from typing import Dict
+
+from fastapi import APIRouter, Depends, HTTPException
+
+from app.core.security import require_roles, verify_user_token
+from app.models.schemas import AdminKycDecisionRequest, KycSubmitRequest
+from app.services.cloudinary_service import generate_signed_kyc_url
+from app.services.notifications_service import create_and_push_notification
+from app.services.store import now_iso, store
+
+router = APIRouter(tags=["KYC Verification"])
+
+# NOTE: Production KYC verification should be integrated with a licensed KYC / UIDAI-compliant provider
+# rather than manual image inspection. Never persist full 12-digit Aadhaar numbers.
+
+
+@router.post("/kyc/submit")
+def submit_user_kyc(payload: KycSubmitRequest, user: Dict = Depends(verify_user_token)):
+    """Record user KYC submission with masked Aadhaar last-4 and private Storage paths only."""
+    uid = user["uid"]
+    expected_prefix = f"kyc/{uid}/"
+    if not payload.frontStoragePath.startswith(expected_prefix) or not payload.selfieStoragePath.startswith(expected_prefix):
+        raise HTTPException(
+            status_code=400,
+            detail="KYC files must be uploaded under your own private kyc/{uid}/ path.",
+        )
+
+    now = now_iso()
+    updated = store.update_doc(
+        "users",
+        uid,
+        {
+            "aadhaarLast4": payload.aadhaarLast4,
+            "kycPaths": {
+                "front": payload.frontStoragePath,
+                "selfie": payload.selfieStoragePath,
+            },
+            "kycStatus": "pending",
+            "kycSubmittedAt": now,
+            "kycRejectedReason": "",
+            "updatedAt": now,
+        },
+    )
+    if not updated:
+        raise HTTPException(status_code=404, detail="User profile not found")
+
+    store.add_audit(f"User {updated.get('name', uid)} submitted Aadhaar KYC (••••{payload.aadhaarLast4})")
+    return {
+        "kycStatus": "pending",
+        "aadhaarLast4": payload.aadhaarLast4,
+        "submittedAt": now,
+    }
+
+
+@router.get("/admin/kyc/{uid}/docs")
+def get_kyc_signed_urls(uid: str, _admin: Dict = Depends(require_roles(["kyc_officer"]))):
+    """Return short-lived signed URLs for private KYC inspection (admin-only)."""
+    user_doc = store.get_doc("users", uid) or {}
+    paths = user_doc.get("kycPaths") or {}
+    urls: Dict[str, str] = {}
+    for key in ("front", "selfie"):
+        p = str(paths.get(key, "")).strip()
+        if p:
+            try:
+                urls[key] = generate_signed_kyc_url(p)
+            except Exception:
+                urls[key] = ""
+        else:
+            urls[key] = ""
+
+    return {
+        "uid": uid,
+        "aadhaarLast4": user_doc.get("aadhaarLast4", ""),
+        "kycStatus": user_doc.get("kycStatus", "not_submitted"),
+        "frontUrl": urls.get("front", ""),
+        "selfieUrl": urls.get("selfie", ""),
+    }
+
+
+@router.patch("/admin/kyc/{uid}")
+def decide_kyc(
+    uid: str,
+    payload: AdminKycDecisionRequest,
+    _admin: Dict = Depends(require_roles(["kyc_officer"])),
+):
+    """Approve or reject user Aadhaar KYC or provider GSTIN KYC and push notification."""
+    now = now_iso()
+    if payload.target == "provider":
+        updates = (
+            {
+                "kycStatus": "gstin_verified",
+                "status": "live",
+                "docs": {"gstinCert": True, "panCard": True, "bankProof": True},
+                "controls": {
+                    "storefrontLive": True,
+                    "autoApproveListings": True,
+                    "featuredPartner": False,
+                    "payoutsEnabled": True,
+                },
+                "updatedAt": now,
+            }
+            if payload.approved
+            else {
+                "kycStatus": "rejected",
+                "status": "paused",
+                "kycRejectedReason": payload.reason or "Documents need clearer upload",
+                "updatedAt": now,
+            }
+        )
+        updated = store.update_doc("providers", uid, updates)
+        if not updated:
+            raise HTTPException(status_code=404, detail="Provider not found")
+        create_and_push_notification(
+            recipient_uid=updated.get("ownerUid") or uid,
+            target_role="provider",
+            category="product",
+            title="Provider KYC Approved" if payload.approved else "Provider KYC Rejected",
+            body=(
+                f"{updated.get('businessName', 'Your storefront')} is now verified and live."
+                if payload.approved
+                else f"KYC update needed: {payload.reason or 'Please re-submit clear GSTIN details.'}"
+            ),
+            target_route="/provider-profile",
+            ref_id=uid,
+        )
+        store.add_audit(f"Provider KYC {'approved' if payload.approved else 'rejected'} for {updated.get('businessName', uid)}")
+        return updated
+
+    new_status = "verified" if payload.approved else "rejected"
+    updated_user = store.update_doc(
+        "users",
+        uid,
+        {
+            "kycStatus": new_status,
+            "kycRejectedReason": "" if payload.approved else (payload.reason or "Verification unsuccessful"),
+            "updatedAt": now,
+        },
+    )
+    if not updated_user:
+        raise HTTPException(status_code=404, detail="User not found")
+
+    create_and_push_notification(
+        recipient_uid=uid,
+        target_role="user",
+        category="booking",
+        title="KYC Verified ✓" if payload.approved else "KYC Rejected",
+        body=(
+            "Your Aadhaar & selfie verification is complete. You can book all Rentiq items."
+            if payload.approved
+            else f"KYC needs attention: {payload.reason or 'Please re-upload Aadhaar & selfie.'}"
+        ),
+        target_route="/kyc-verification",
+        ref_id=uid,
+    )
+    store.add_audit(f"User KYC {new_status} for {updated_user.get('name', uid)}")
+    return updated_user

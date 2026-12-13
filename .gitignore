@@ -1,23 +1,76 @@
-# Secrets & credentials
+# Miscellaneous
+*.class
+*.log
+*.pyc
+*.swp
+.DS_Store
+.atom/
+.build/
+.buildlog/
+.history
+.svn/
+.swiftpm/
+migrate_working_dir/
+
+# Secrets & Credentials (never commit)
 .env
+.env.*
+!.env.example
 backend/.env
+backend/.env.*
+!backend/.env.example
 *service-account*.json
 *firebase-adminsdk*.json
+google-services.json.bak
+GoogleService-Info.plist.bak
 
-# Python
+# Python / Node / Firebase caches
 __pycache__/
 *.py[cod]
 *$py.class
 .venv/
 venv/
-
-# OS & Editors
-.DS_Store
-Thumbs.db
-.vscode/
-.idea/
-
-# Firebase local cache
+node_modules/
 .firebase/
 firebase-debug.log
 firestore-debug.log
+
+# IntelliJ related
+*.iml
+*.ipr
+*.iws
+.idea/
+
+# Flutter/Dart/Pub related
+**/doc/api/
+**/ios/Flutter/.last_build_id
+.dart_tool/
+.flutter-plugins-dependencies
+.pub-cache/
+.pub/
+/build/
+/coverage/
+
+# Symbolication / Obfuscation
+app.*.symbols
+app.*.map.json
+
+# Android Studio build outputs
+/android/app/debug
+/android/app/profile
+/android/app/release
+
+# Widget Preview related
+.widget_preview/
+
+# IDE & local machine SDK / build caches
+.vscode/
+.pytest_cache/
+android/.gradle/
+android/app/.cxx/
+android/local.properties
+linux/flutter/ephemeral/
+windows/flutter/ephemeral/
+macos/Flutter/ephemeral/
+ios/.symlinks/
+ios/Pods/

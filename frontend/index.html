@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>RentLux Admin — Sign In</title>
+  <title>Rentiq Admin — Sign In</title>
   <link rel="icon" type="image/svg+xml" href="assets/logo/favicon.svg">
   <link rel="stylesheet" href="css/variables.css">
   <link rel="stylesheet" href="css/global.css">
@@ -106,9 +106,9 @@
   <div class="login-shell">
     <aside class="login-brand-panel">
       <div class="login-brand-head">
-        <img src="assets/logo/rentlux-logo.svg" alt="RentLux" width="40" height="40">
+        <img src="assets/logo/rentlux-logo.svg" alt="Rentiq" width="40" height="40">
         <div>
-          <div class="sidebar-brand-title" style="font-size:17px;">RentLux Admin</div>
+          <div class="sidebar-brand-title" style="font-size:17px;">Rentiq Admin</div>
           <div class="sidebar-brand-sub">Control Center</div>
         </div>
       </div>
@@ -134,7 +134,7 @@
 
     <main class="login-form-panel">
       <div class="login-card">
-        <h1>Sign in to RentLux</h1>
+        <h1>Sign in to Rentiq</h1>
         <p class="sub">Authorized admin accounts only</p>
 
         <div id="loginError" class="error-banner"></div>
@@ -142,11 +142,11 @@
         <form id="loginForm">
           <div class="form-group">
             <label class="form-label" for="emailInput">Admin Email</label>
-            <input class="form-control" id="emailInput" type="email" placeholder="aarav.shah@rentlux.in" value="aarav.shah@rentlux.in" required>
+            <input class="form-control" id="emailInput" type="email" placeholder="admin@rentiq.in" value="" required>
           </div>
           <div class="form-group">
             <label class="form-label" for="passwordInput">Password</label>
-            <input class="form-control" id="passwordInput" type="password" placeholder="••••••••" value="RentLux@2026" required>
+            <input class="form-control" id="passwordInput" type="password" placeholder="••••••••" value="" required>
           </div>
           <button type="submit" class="btn btn-dark btn-block" id="loginSubmitBtn" style="margin-top: 6px;">
             Sign In to Control Center →
@@ -163,7 +163,7 @@
 
   <script type="module">
     import { APP_CONFIG } from './js/services/config.js';
-    import { getAuthToken, setSession } from './js/services/api.js';
+    import { getAuthToken, getFirebaseAuth, setSession } from './js/services/api.js';
 
     if (getAuthToken()) {
       window.location.href = 'pages/dashboard.html';
@@ -176,13 +176,20 @@
     };
 
     async function verifyWithBackend(idToken) {
-      const res = await fetch(`${APP_CONFIG.apiBaseUrl}/auth/verify`, {
-        method: 'POST',
-        headers: { Authorization: `Bearer ${idToken}` },
-      });
+      let res;
+      try {
+        res = await fetch(`${APP_CONFIG.apiBaseUrl}/auth/verify`, {
+          method: 'POST',
+          headers: { Authorization: `Bearer ${idToken}` },
+        });
+      } catch (networkErr) {
+        throw new Error(
+          `Cannot reach API at ${APP_CONFIG.apiBaseUrl}. Deploy backend/ to Render or start local API (backend/run_local.ps1).`
+        );
+      }
       if (!res.ok) {
         const body = await res.json().catch(() => ({}));
-        throw new Error(body.detail || 'Admin verification failed');
+        throw new Error(body.detail || body.message || `Admin verification failed (${res.status})`);
       }
       return res.json();
     }
@@ -196,10 +203,8 @@
 
       try {
         if (APP_CONFIG.firebaseConfig) {
-          const { initializeApp } = await import('https://www.gstatic.com/firebasejs/10.14.1/firebase-app.js');
-          const { getAuth, signInWithEmailAndPassword } = await import('https://www.gstatic.com/firebasejs/10.14.1/firebase-auth.js');
-          const app = initializeApp(APP_CONFIG.firebaseConfig);
-          const auth = getAuth(app);
+          const { signInWithEmailAndPassword } = await import('https://www.gstatic.com/firebasejs/10.14.1/firebase-auth.js');
+          const auth = await getFirebaseAuth();
           const email = document.getElementById('emailInput').value.trim();
           const password = document.getElementById('passwordInput').value;
           const cred = await signInWithEmailAndPassword(auth, email, password);

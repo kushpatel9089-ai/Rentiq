@@ -1,41 +1,128 @@
-import uuid
-from urllib.parse import quote
+import re
 from typing import Dict
-from fastapi import APIRouter, Depends, File, HTTPException, UploadFile
 
-from app.core.config import get_settings
-from app.core.firebase import get_bucket
-from app.core.security import verify_admin_token
+from fastapi import APIRouter, Depends, HTTPException, UploadFile, File
+from pydantic import BaseModel, Field
+
+from app.core.security import ALLOWED_ADMIN_ROLES, verify_user_token
+from app.services.cloudinary_service import (
+    delete_image,
+    extract_public_id_from_url,
+    upload_image_bytes,
+)
+from app.services.store import store
 
 router = APIRouter(prefix="/storage", tags=["Storage"])
+
+MAX_IMAGE_BYTES = 8 * 1024 * 1024  # 8 MB cap per compressed image
+_ALLOWED_ROOTS = {"avatars", "categories", "banners", "products", "returns", "kyc"}
+_FOLDER_RE = re.compile(r"^[a-zA-Z0-9_\-/]{1,160}$")
+_IMAGE_EXTS = {"jpg", "jpeg", "png", "webp", "gif", "heic"}
+
+
+class DeleteImageRequest(BaseModel):
+    url: str = Field(..., min_length=4, max_length=600)
+
+
+def _is_admin(user: Dict) -> bool:
+    role = str(user.get("role", "")).lower()
+    staff_role = str(user.get("staffRole", "")).lower()
+    return bool(user.get("admin")) or role in ALLOWED_ADMIN_ROLES or staff_role in ALLOWED_ADMIN_ROLES
+
+
+def _is_provider(user: Dict) -> bool:
+    if str(user.get("role", "")).lower() == "provider":
+        return True
+    uid = str(user.get("uid", ""))
+    user_doc = store.get_doc("users", uid) or {}
+    if str(user_doc.get("role", "")).lower() == "provider":
+        return True
+    return store.get_doc("providers", uid) is not None
+
+
+def _looks_like_image(file: UploadFile, content: bytes) -> bool:
+    ctype = (file.content_type or "").lower()
+    if ctype.startswith("image/"):
+        return True
+    if len(content) >= 8:
+        if content[:3] == b"\xff\xd8\xff":
+            return True
+        if content[:8] == b"\x89PNG\r\n\x1a\n":
+            return True
+        if content[:4] in {b"GIF8", b"RIFF"}:
+            return True
+    ext = (file.filename or "").rsplit(".", 1)[-1].lower() if "." in (file.filename or "") else ""
+    return ext in _IMAGE_EXTS and len(content) >= 8
 
 
 @router.post("/upload")
 async def upload_image(
     folder: str = "products",
     file: UploadFile = File(...),
-    _admin: Dict = Depends(verify_admin_token),
+    user: Dict = Depends(verify_user_token),
 ):
-    if not file.content_type or not file.content_type.startswith("image/"):
+    clean_folder = folder.strip().strip("/")
+    if not clean_folder or ".." in clean_folder or not _FOLDER_RE.match(clean_folder):
+        raise HTTPException(status_code=400, detail="Invalid upload folder path")
+
+    parts = clean_folder.split("/")
+    root = parts[0]
+    if root not in _ALLOWED_ROOTS:
+        raise HTTPException(status_code=400, detail="Unsupported storage folder")
+
+    uid = str(user.get("uid", ""))
+    admin = _is_admin(user)
+    if not admin:
+        if root in {"categories", "banners"}:
+            raise HTTPException(status_code=403, detail="Only admins can upload CMS assets")
+        if root in {"avatars", "kyc"}:
+            if len(parts) != 2 or parts[1] != uid:
+                raise HTTPException(status_code=403, detail="You may only upload inside your own user folder")
+        elif root == "products":
+            if len(parts) != 2 or parts[1] != uid or not _is_provider(user):
+                raise HTTPException(status_code=403, detail="Only the owning provider can upload listing photos")
+        elif root == "returns":
+            if len(parts) != 2:
+                raise HTTPException(status_code=400, detail="Invalid returns upload path")
+            booking_ref = parts[1].removeprefix("review_")
+            booking = store.get_doc("bookings", booking_ref)
+            if booking is not None:
+                renter_id = booking.get("renterId") or booking.get("userId")
+                if uid not in {renter_id, booking.get("providerId")}:
+                    raise HTTPException(status_code=403, detail="Not authorized for this booking upload")
+
+    content = await file.read()
+    if not content:
+        raise HTTPException(status_code=400, detail="Uploaded file is empty")
+    if len(content) > MAX_IMAGE_BYTES:
+        raise HTTPException(status_code=413, detail="Image exceeds 8 MB limit")
+    if not _looks_like_image(file, content):
         raise HTTPException(status_code=400, detail="Only image uploads are allowed")
 
-    settings = get_settings()
-    if settings.demo_mode:
-        return {
-            "url": "../assets/images/products/macbook.svg",
-            "filename": file.filename,
-            "demo": True,
-        }
+    result = upload_image_bytes(
+        content=content,
+        folder=clean_folder,
+        private_kyc=(root == "kyc"),
+    )
+    if file.filename and "filename" not in result:
+        result["filename"] = file.filename
+    return result
 
-    ext = (file.filename or "img.png").split(".")[-1]
-    blob_name = f"{folder}/{uuid.uuid4().hex}.{ext}"
-    download_token = str(uuid.uuid4())
-    bucket = get_bucket()
-    blob = bucket.blob(blob_name)
-    blob.metadata = {"firebaseStorageDownloadTokens": download_token}
-    content = await file.read()
-    blob.upload_from_string(content, content_type=file.content_type)
 
-    encoded_path = quote(blob_name, safe="")
-    url = f"https://firebasestorage.googleapis.com/v0/b/{bucket.name}/o/{encoded_path}?alt=media&token={download_token}"
-    return {"url": url, "path": blob_name}
+@router.post("/delete")
+def remove_image(
+    payload: DeleteImageRequest,
+    user: Dict = Depends(verify_user_token),
+):
+    public_id = extract_public_id_from_url(payload.url)
+    if not public_id:
+        return {"deleted": False}
+
+    uid = str(user.get("uid", ""))
+    if not _is_admin(user):
+        allowed_prefixes = (f"products/{uid}/", f"avatars/{uid}/")
+        if not public_id.startswith(allowed_prefixes):
+            raise HTTPException(status_code=403, detail="Not permitted to delete this image")
+
+    deleted = delete_image(public_id)
+    return {"deleted": deleted, "publicId": public_id}

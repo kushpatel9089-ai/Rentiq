@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>RentLux Admin — Finance, Escrow &amp; Payout Control</title>
+  <title>Rentiq Admin — Finance, Escrow &amp; Payout Control</title>
   <link rel="icon" type="image/svg+xml" href="../assets/logo/favicon.svg">
   <link rel="stylesheet" href="../css/variables.css">
   <link rel="stylesheet" href="../css/global.css">
@@ -114,10 +114,15 @@
             </div>
           </aside>
         </section>
+        <div id="withdrawalsMount"></div>
       </main>
     </div>
   </div>
 
   <script type="module" src="../js/pages/finance.js"></script>
+  <script type="module">
+    import { mountWithdrawalsPanel } from '../js/extensions/withdrawals_tab.js';
+    mountWithdrawalsPanel({ mountId: 'withdrawalsMount' });
+  </script>
 </body>
 </html>
