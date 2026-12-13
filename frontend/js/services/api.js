@@ -49,15 +49,18 @@ async function getFreshToken() {
   if (!stored || stored === 'demo-admin-token') return stored;
   try {
     const auth = await getFirebaseAuth();
-    if (auth && auth.currentUser) {
-      const fresh = await auth.currentUser.getIdToken();
-      if (fresh) {
-        localStorage.setItem('rentlux_token', fresh);
-        return fresh;
+    if (auth) {
+      await auth.authStateReady();
+      if (auth.currentUser) {
+        const fresh = await auth.currentUser.getIdToken();
+        if (fresh) {
+          localStorage.setItem('rentlux_token', fresh);
+          return fresh;
+        }
       }
     }
   } catch {
-    // Fallback to stored token if Firebase SDK not ready yet
+    // Fallback to stored token if Firebase SDK fails
   }
   return stored;
 }

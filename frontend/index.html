@@ -163,17 +163,38 @@
 
   <script type="module">
     import { APP_CONFIG } from './js/services/config.js';
-    import { getAuthToken, setSession } from './js/services/api.js';
-
-    if (getAuthToken()) {
-      window.location.href = 'pages/dashboard.html';
-    }
+    import { getAuthToken, getFirebaseAuth, setSession } from './js/services/api.js';
 
     const errBox = document.getElementById('loginError');
     const showError = (msg) => {
       errBox.textContent = msg;
       errBox.classList.add('show');
     };
+
+    // Only auto-redirect if Firebase session is actually active (or demo token)
+    (async () => {
+      const tok = getAuthToken();
+      if (!tok) return;
+      if (tok === 'demo-admin-token') {
+        window.location.href = 'pages/dashboard.html';
+        return;
+      }
+      try {
+        const auth = await getFirebaseAuth();
+        if (auth) {
+          await auth.authStateReady();
+          if (auth.currentUser) {
+            const fresh = await auth.currentUser.getIdToken();
+            localStorage.setItem('rentlux_token', fresh);
+            window.location.href = 'pages/dashboard.html';
+          } else {
+            localStorage.removeItem('rentlux_token');
+          }
+        }
+      } catch {
+        // stay on login page
+      }
+    })();
 
     async function verifyWithBackend(idToken) {
       const res = await fetch(`${APP_CONFIG.apiBaseUrl}/auth/verify`, {
