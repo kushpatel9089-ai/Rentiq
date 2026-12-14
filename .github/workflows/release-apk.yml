@@ -50,13 +50,13 @@ jobs:
         run: >
           flutter build apk --release
           --dart-define=ENV=prod
-          --dart-define=API_BASE_URL=${{ secrets.API_BASE_URL || 'https://rentlux-admin-api.onrender.com/api/v1' }}
+          --dart-define=API_BASE_URL=${{ secrets.API_BASE_URL || 'https://rentiq-api-0j75.onrender.com/api/v1' }}
 
       - name: Build Split-Per-ABI Release APKs
         run: >
           flutter build apk --release --split-per-abi
           --dart-define=ENV=prod
-          --dart-define=API_BASE_URL=${{ secrets.API_BASE_URL || 'https://rentlux-admin-api.onrender.com/api/v1' }}
+          --dart-define=API_BASE_URL=${{ secrets.API_BASE_URL || 'https://rentiq-api-0j75.onrender.com/api/v1' }}
 
       - name: Publish GitHub Release with APK Assets
         uses: softprops/action-gh-release@v2

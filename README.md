@@ -100,9 +100,9 @@ node seed.js
 ```
 
 ### 3. Run Flutter App (`dev` vs `prod` via `--dart-define`)
-Production live mode (`APP_ENV=prod` -> `https://rentlux-admin-api.onrender.com/api/v1`):
+Production live mode (`APP_ENV=prod` -> `https://rentiq-api-0j75.onrender.com/api/v1`):
 ```powershell
-flutter run --dart-define=APP_ENV=prod --dart-define=RENTIQ_API_BASE_URL=https://rentlux-admin-api.onrender.com/api/v1
+flutter run --dart-define=APP_ENV=prod --dart-define=RENTIQ_API_BASE_URL=https://rentiq-api-0j75.onrender.com/api/v1
 ```
 Dev / Secondary Firebase Project mode (`APP_ENV=dev`):
 ```powershell
@@ -133,9 +133,9 @@ firebase emulators:exec --only firestore "npx mocha backend/tests/security_rules
 
 ## Free Hosting & Distribution (Phase 6)
 
-1. **Render Free Backend (`https://rentlux-admin-api.onrender.com`)**:
+1. **Render Free Backend (`https://rentiq-api-0j75.onrender.com`)**:
    - Free Render Web Services sleep after ~15 minutes of inactivity (`30-60s` first cold wake). The Flutter app and Admin Panel automatically show wake feedback and retry with backoff.
-   - *(Optional free keep-alive)* Set up a free monitor on **UptimeRobot** (`uptimerobot.com`) pinging `GET https://rentlux-admin-api.onrender.com/health` every 14 minutes.
+   - *(Optional free keep-alive)* Set up a free monitor on **UptimeRobot** (`uptimerobot.com`) pinging `GET https://rentiq-api-0j75.onrender.com/health` every 14 minutes.
    - Verify `/health` reports `"firebase_configured": true`, `"cloudinary_configured": true`, and `"mail_configured": true`.
 2. **Firebase Hosting (Free Spark Plan — Dual Sites)**:
    - **Admin Panel (`admin` target):** `https://rentiq-8220f.web.app` (`frontend/`)
@@ -162,4 +162,4 @@ firebase emulators:exec --only firestore "npx mocha backend/tests/security_rules
 5. **GitHub Actions CI ([.github/workflows/ci_deploy.yml](.github/workflows/ci_deploy.yml))**:
    - Runs backend `pytest`, `flutter analyze`, `flutter test`, Web build, and Android release APK artifact on every push to `main`, plus automatic Firebase deploy when GitHub secret `FIREBASE_SERVICE_ACCOUNT_RENTIQ` (and optional `ANDROID_KEYSTORE_*` secrets) are configured.
 6. **Seed Database Once**:
-   - Run `node backend/tools/seed.js "C:\path\to\key.json"`, configure real `helplinePhone` & legal copy in Admin Settings, set Razorpay webhook (`https://rentlux-admin-api.onrender.com/api/v1/payments/webhook`), and turn on `APP_CHECK_ENFORCE=true` once Play Integrity / ReCaptcha keys are live.
+   - Run `node backend/tools/seed.js "C:\path\to\key.json"`, configure real `helplinePhone` & legal copy in Admin Settings, set Razorpay webhook (`https://rentiq-api-0j75.onrender.com/api/v1/payments/webhook`), and turn on `APP_CHECK_ENFORCE=true` once Play Integrity / ReCaptcha keys are live.

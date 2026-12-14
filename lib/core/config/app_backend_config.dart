@@ -5,7 +5,7 @@ import '../../firebase_options.dart';
 ///
 /// Override any flag via `--dart-define`:
 /// - `--dart-define=ENV=prod` (or `APP_ENV=prod` / `dev`)
-/// - `--dart-define=API_BASE_URL=https://rentlux-admin-api.onrender.com/api/v1`
+/// - `--dart-define=API_BASE_URL=https://rentiq-api-0j75.onrender.com/api/v1`
 ///   (also accepts `RENTIQ_API_BASE_URL`)
 /// - `--dart-define=USE_FIREBASE_EMULATOR=true`
 /// - `--dart-define=EMULATOR_HOST=10.0.2.2`
@@ -40,7 +40,7 @@ abstract final class AppBackendConfig {
   );
 
   static const String _prodApiBaseUrl =
-      'https://rentlux-admin-api.onrender.com/api/v1';
+      'https://rentiq-api-0j75.onrender.com/api/v1';
 
   static const String _devApiBaseUrl = 'http://10.0.2.2:8000/api/v1';
 

@@ -43,7 +43,7 @@ jobs:
         run: >
           flutter build web --release
           --dart-define=APP_ENV=prod
-          --dart-define=RENTIQ_API_BASE_URL=${{ secrets.RENTIQ_API_BASE_URL || 'https://rentlux-admin-api.onrender.com/api/v1' }}
+          --dart-define=RENTIQ_API_BASE_URL=${{ secrets.RENTIQ_API_BASE_URL || 'https://rentiq-api-0j75.onrender.com/api/v1' }}
 
       - name: Configure Android Release Keystore (if provided via Secrets)
         if: env.ANDROID_KEYSTORE_BASE64 != ''
@@ -65,7 +65,7 @@ jobs:
         run: >
           flutter build apk --release
           --dart-define=APP_ENV=prod
-          --dart-define=RENTIQ_API_BASE_URL=${{ secrets.RENTIQ_API_BASE_URL || 'https://rentlux-admin-api.onrender.com/api/v1' }}
+          --dart-define=RENTIQ_API_BASE_URL=${{ secrets.RENTIQ_API_BASE_URL || 'https://rentiq-api-0j75.onrender.com/api/v1' }}
 
       - name: Upload Release APK Artifact
         uses: actions/upload-artifact@v4
