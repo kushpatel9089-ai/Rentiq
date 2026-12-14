@@ -10,6 +10,8 @@ class RuntimeAppConfig {
     this.carouselIntervalSeconds = 3,
     this.saleCountdownSeconds = 16335,
     this.appVersion = '1.0.0',
+    this.latestVersion = '',
+    this.apkUrl = '',
     this.legalTerms = '',
     this.privacyPolicy = '',
     this.rentalTerms = '',
@@ -23,6 +25,8 @@ class RuntimeAppConfig {
   final int carouselIntervalSeconds;
   final int saleCountdownSeconds;
   final String appVersion;
+  final String latestVersion;
+  final String apkUrl;
   final String legalTerms;
   final String privacyPolicy;
   final String rentalTerms;
@@ -37,7 +41,31 @@ class RuntimeAppConfig {
         seconds: saleCountdownSeconds.clamp(60, 86400 * 7),
       );
 
+  /// Compares dotted semantic versions like `1.0.1` > `1.0.0`.
+  static bool isVersionNewer(String latest, String current) {
+    final l = latest.trim().split('+').first;
+    final c = current.trim().split('+').first;
+    if (l.isEmpty || c.isEmpty) return false;
+    final lp = l.split('.').map((s) => int.tryParse(s.trim()) ?? 0).toList();
+    final cp = c.split('.').map((s) => int.tryParse(s.trim()) ?? 0).toList();
+    final len = lp.length > cp.length ? lp.length : cp.length;
+    for (var i = 0; i < len; i++) {
+      final a = i < lp.length ? lp[i] : 0;
+      final b = i < cp.length ? cp[i] : 0;
+      if (a > b) return true;
+      if (a < b) return false;
+    }
+    return false;
+  }
+
   factory RuntimeAppConfig.fromMap(Map<String, dynamic> map) {
+    final versionStr = map['appVersion']?.toString() ?? '1.0.0';
+    final latestStr = map['latest_version']?.toString().trim() ??
+        map['latestVersion']?.toString().trim() ??
+        '';
+    final apkStr = map['apk_url']?.toString().trim() ??
+        map['apkUrl']?.toString().trim() ??
+        '';
     return RuntimeAppConfig(
       helplinePhone: map['helplinePhone']?.toString() ?? '',
       minWithdrawalAmount:
@@ -47,7 +75,9 @@ class RuntimeAppConfig {
           (map['carouselIntervalSeconds'] as num?)?.toInt() ?? 3,
       saleCountdownSeconds:
           (map['saleCountdownSeconds'] as num?)?.toInt() ?? 16335,
-      appVersion: map['appVersion']?.toString() ?? '1.0.0',
+      appVersion: versionStr,
+      latestVersion: latestStr.isNotEmpty ? latestStr : versionStr,
+      apkUrl: apkStr,
       legalTerms: map['legalTerms']?.toString() ?? '',
       privacyPolicy: map['privacyPolicy']?.toString() ?? '',
       rentalTerms: map['rentalTerms']?.toString() ?? '',

@@ -10,6 +10,9 @@
         ],
         "app": [
           "rentiq-app-8220f"
+        ],
+        "download": [
+          "rentiq-download-8220f"
         ]
       }
     }

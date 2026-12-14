@@ -21,6 +21,8 @@ export function mountSettingsCms({ mountId }) {
           <div class="form-group"><label class="form-label">Min Withdrawal (₹)</label><input class="form-control" id="cfgMinWdl" type="number" value="500"></div>
           <div class="form-group"><label class="form-label">Carousel Interval (sec)</label><input class="form-control" id="cfgCarouselSec" type="number" value="3"></div>
           <div class="form-group"><label class="form-label">App Version Label</label><input class="form-control" id="cfgVersion" value="1.0.0"></div>
+          <div class="form-group"><label class="form-label">Latest Android Version</label><input class="form-control" id="cfgLatestVersion" placeholder="1.0.0"></div>
+          <div class="form-group"><label class="form-label">APK Download URL</label><input class="form-control" id="cfgApkUrl" placeholder="https://rentiq-download-8220f.web.app"></div>
         </div>
         <div class="form-group" style="margin-top:10px;"><label class="form-label">Terms &amp; Conditions Text</label><textarea class="form-control" id="cfgTerms" rows="3"></textarea></div>
         <div class="form-group" style="margin-top:8px;"><label class="form-label">Privacy Policy Text</label><textarea class="form-control" id="cfgPrivacy" rows="3"></textarea></div>
@@ -96,6 +98,8 @@ export function mountSettingsCms({ mountId }) {
       document.getElementById('cfgMinWdl').value = cfg.minWithdrawalAmount ?? 500;
       document.getElementById('cfgCarouselSec').value = cfg.carouselIntervalSeconds ?? 3;
       document.getElementById('cfgVersion').value = cfg.appVersion || '1.0.0';
+      document.getElementById('cfgLatestVersion').value = cfg.latest_version || cfg.appVersion || '1.0.0';
+      document.getElementById('cfgApkUrl').value = cfg.apk_url || '';
       document.getElementById('cfgTerms').value = cfg.legalTerms || '';
       document.getElementById('cfgPrivacy').value = cfg.privacyPolicy || '';
       document.getElementById('cfgRentalTerms').value = cfg.rentalTerms || '';
@@ -139,6 +143,8 @@ export function mountSettingsCms({ mountId }) {
           minWithdrawalAmount: Number(document.getElementById('cfgMinWdl').value || 500),
           carouselIntervalSeconds: Number(document.getElementById('cfgCarouselSec').value || 3),
           appVersion: document.getElementById('cfgVersion').value.trim(),
+          latest_version: document.getElementById('cfgLatestVersion').value.trim(),
+          apk_url: document.getElementById('cfgApkUrl').value.trim(),
           legalTerms: document.getElementById('cfgTerms').value.trim(),
           privacyPolicy: document.getElementById('cfgPrivacy').value.trim(),
           rentalTerms: document.getElementById('cfgRentalTerms').value.trim(),

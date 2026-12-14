@@ -22,6 +22,14 @@
           }
         },
         {
+          "client_id": "8627158144-a3ee30qi785vk9f44prva74rf8uedr6b.apps.googleusercontent.com",
+          "client_type": 1,
+          "android_info": {
+            "package_name": "com.rentiq.rentiq",
+            "certificate_hash": "6660a9e4db60c58b3f359c327c9056d9e556e76f"
+          }
+        },
+        {
           "client_id": "8627158144-v8l2dp0l3166rnoiesfeks2mvmfi0jkd.apps.googleusercontent.com",
           "client_type": 3
         }

@@ -750,6 +750,8 @@ class DataStore:
             "carouselIntervalSeconds": int(app_cfg.get("carouselIntervalSeconds", 3)),
             "saleCountdownSeconds": int(app_cfg.get("saleCountdownSeconds", 16335)),
             "appVersion": app_cfg.get("appVersion", "1.0.0"),
+            "latest_version": app_cfg.get("latest_version", app_cfg.get("appVersion", "1.0.0")),
+            "apk_url": app_cfg.get("apk_url", ""),
             "legalTerms": app_cfg.get("legalTerms", ""),
             "privacyPolicy": app_cfg.get("privacyPolicy", ""),
             "rentalTerms": app_cfg.get("rentalTerms", ""),

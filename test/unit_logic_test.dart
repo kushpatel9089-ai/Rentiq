@@ -6,6 +6,7 @@ import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:rentiq/core/config/app_backend_config.dart';
 import 'package:rentiq/core/services/api_client.dart';
+import 'package:rentiq/core/services/runtime_config_provider.dart';
 import 'package:rentiq/features/account/domain/account_models.dart';
 import 'package:rentiq/features/account/presentation/providers/account_provider.dart';
 import 'package:rentiq/features/auth/domain/auth_state.dart';
@@ -267,5 +268,15 @@ void main() {
         isA<ApiException>().having((e) => e.kind, 'kind', ApiErrorKind.rateLimited),
       ),
     );
+
+    expect(RuntimeAppConfig.isVersionNewer('1.0.1', '1.0.0'), isTrue);
+    expect(RuntimeAppConfig.isVersionNewer('1.0.0', '1.0.0'), isFalse);
+    expect(RuntimeAppConfig.isVersionNewer('1.0.0', '1.0.2'), isFalse);
+    final cfg = RuntimeAppConfig.fromMap({
+      'latest_version': '1.1.0',
+      'apk_url': 'https://rentiq-download-8220f.web.app',
+    });
+    expect(cfg.latestVersion, '1.1.0');
+    expect(cfg.apkUrl, 'https://rentiq-download-8220f.web.app');
   });
 }

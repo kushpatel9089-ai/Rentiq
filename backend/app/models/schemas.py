@@ -389,6 +389,8 @@ class AppConfigUpdate(BaseModel):
     carouselIntervalSeconds: Optional[int] = Field(default=None, ge=1, le=30)
     saleCountdownSeconds: Optional[int] = Field(default=None, ge=60)
     appVersion: Optional[str] = None
+    latest_version: Optional[str] = None
+    apk_url: Optional[str] = None
     legalTerms: Optional[str] = None
     privacyPolicy: Optional[str] = None
     rentalTerms: Optional[str] = None

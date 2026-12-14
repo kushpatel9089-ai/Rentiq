@@ -392,6 +392,8 @@ async function seed() {
     carouselIntervalSeconds: 3,
     saleCountdownSeconds: 16335,
     appVersion: '1.0.0',
+    latest_version: '1.0.0',
+    apk_url: 'https://rentiq-download-8220f.web.app',
     legalTerms: 'By renting on Rentiq, renters and providers agree to return items in verified handover condition, complete KYC checks honestly, and resolve disputes via documented inspection photos.',
     privacyPolicy: 'Rentiq encrypts KYC uploads in private storage buckets readable only by the account owner and verified compliance officers. Full Aadhaar numbers are never persisted.',
     rentalTerms: 'Providers must inspect items at handover using the 4-digit OTP and record condition photos on return to release escrow payouts.',
