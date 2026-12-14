@@ -55,6 +55,7 @@ dependencies:
   firebase_app_check: ^0.5.2
   google_sign_in: ^7.2.0
   http: ^1.7.0
+  connectivity_plus: ^7.3.2
 
 dependency_overrides:
   path_provider_android: 2.2.23

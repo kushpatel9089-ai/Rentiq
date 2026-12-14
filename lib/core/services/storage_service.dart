@@ -1,11 +1,14 @@
 import 'dart:async';
 import 'dart:convert';
+import 'dart:developer' as developer;
 import 'dart:ui' as ui;
 
+import 'package:connectivity_plus/connectivity_plus.dart';
 import 'package:firebase_app_check/firebase_app_check.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:firebase_core/firebase_core.dart';
 import 'package:flutter/foundation.dart';
+import 'package:flutter/services.dart';
 import 'package:http/http.dart' as http;
 
 import '../config/app_backend_config.dart';
@@ -109,6 +112,19 @@ abstract final class StorageService {
     final client = http.Client();
 
     try {
+      try {
+        final conn = await Connectivity().checkConnectivity();
+        if (conn.isNotEmpty &&
+            conn.every((r) => r == ConnectivityResult.none)) {
+          throw const ApiException(
+            'No internet connection. Please connect to Wi-Fi or mobile data and retry.',
+            kind: ApiErrorKind.noInternet,
+          );
+        }
+      } on MissingPluginException {
+        // Ignore in headless tests without connectivity plugin channel.
+      }
+
       for (var attempt = 0; attempt < maxAttempts; attempt++) {
         try {
           final headers = await _authHeaders(includeJsonContentType: false);
@@ -126,9 +142,20 @@ abstract final class StorageService {
               await client.send(request).timeout(AppBackendConfig.apiTimeout);
           final resp = await http.Response.fromStream(streamed);
 
+          Map<String, dynamic> decoded = {};
+          if (resp.body.isNotEmpty) {
+            try {
+              final raw = jsonDecode(resp.body);
+              if (raw is Map<String, dynamic>) {
+                decoded = raw;
+              }
+            } catch (_) {}
+          }
+
           if ((resp.statusCode == 502 ||
                   resp.statusCode == 503 ||
                   resp.statusCode == 504) &&
+              decoded['detail'] == null &&
               attempt < maxAttempts - 1) {
             await Future<void>.delayed(
               AppBackendConfig.coldStartBackoff[attempt],
@@ -136,13 +163,6 @@ abstract final class StorageService {
             continue;
           }
 
-          Map<String, dynamic> decoded = {};
-          if (resp.body.isNotEmpty) {
-            final raw = jsonDecode(resp.body);
-            if (raw is Map<String, dynamic>) {
-              decoded = raw;
-            }
-          }
           if (resp.statusCode >= 200 && resp.statusCode < 300) {
             onProgress?.call(1.0);
             return decoded;
@@ -151,7 +171,8 @@ abstract final class StorageService {
               decoded['error']?.toString() ??
               'Image upload failed (${resp.statusCode})';
           throw ApiException(msg, statusCode: resp.statusCode);
-        } on TimeoutException {
+        } on TimeoutException catch (err) {
+          developer.log('Upload timeout: $err', name: 'rentiq.storage');
           if (attempt < maxAttempts - 1) {
             await Future<void>.delayed(
               AppBackendConfig.coldStartBackoff[attempt],
@@ -160,9 +181,11 @@ abstract final class StorageService {
           }
           throw const ApiException(
             'Upload timed out while server was waking up. Please retry.',
+            kind: ApiErrorKind.wakingTimeout,
           );
         } catch (err) {
           if (err is http.ClientException || isSocketNetworkError(err)) {
+            developer.log('Upload network error: $err', name: 'rentiq.storage');
             if (attempt < maxAttempts - 1) {
               await Future<void>.delayed(
                 AppBackendConfig.coldStartBackoff[attempt],
@@ -170,7 +193,8 @@ abstract final class StorageService {
               continue;
             }
             throw const ApiException(
-              'Unable to upload image. Check your internet connection and retry.',
+              'Unable to upload image while contacting server. Please retry.',
+              kind: ApiErrorKind.wakingTimeout,
             );
           }
           rethrow;

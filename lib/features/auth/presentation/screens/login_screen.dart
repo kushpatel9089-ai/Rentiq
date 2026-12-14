@@ -1,7 +1,9 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_svg/flutter_svg.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
+import '../../../../core/config/app_backend_config.dart';
 import '../../../../core/constants/app_assets.dart';
 import '../../../../core/constants/app_spacing.dart';
 import '../../../../core/constants/app_strings.dart';
@@ -47,6 +49,21 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
         : AppRoutes.home;
   }
 
+  void _showErrorWithRetry(String message, VoidCallback onRetry) {
+    ScaffoldMessenger.of(context)
+      ..hideCurrentSnackBar()
+      ..showSnackBar(
+        SnackBar(
+          content: Text(message),
+          duration: const Duration(seconds: 6),
+          action: SnackBarAction(
+            label: 'Retry',
+            onPressed: onRetry,
+          ),
+        ),
+      );
+  }
+
   Future<void> _sendOtp() async {
     if (!(_formKey.currentState?.validate() ?? false)) return;
     final email = _emailController.text.trim();
@@ -60,14 +77,10 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
       );
     } on AuthOtpException catch (e) {
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text(e.message)),
-      );
+      _showErrorWithRetry(e.message, _sendOtp);
     } catch (_) {
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text(AppStrings.authFailedFallback)),
-      );
+      _showErrorWithRetry(AppStrings.authFailedFallback, _sendOtp);
     }
   }
 
@@ -76,12 +89,21 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
       await ref.read(authProvider.notifier).signInWithGoogle();
       if (!mounted) return;
       context.go(_dashboardRouteForCurrentUser());
+    } on AuthOtpException catch (e) {
+      if (!mounted) return;
+      _showErrorWithRetry(e.message, _submitGoogle);
     } catch (_) {
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text(AppStrings.authFailedFallback)),
-      );
+      _showErrorWithRetry(AppStrings.authFailedFallback, _submitGoogle);
     }
+  }
+
+  void _openDebugDiagnostics() {
+    if (!kDebugMode) return;
+    showDialog<void>(
+      context: context,
+      builder: (_) => const _DebugBackendDiagnosticsDialog(),
+    );
   }
 
   @override
@@ -106,13 +128,32 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                   padding: EdgeInsets.symmetric(
                     vertical: screenHeight < 700 ? 16 : 24,
                   ),
-                  child: RentBrandLogo(
-                    tagline: isUserRole
-                        ? AppStrings.loginTagline
-                        : AppStrings.providerTagline,
-                    darkBackground: true,
-                    circleSize: 48,
-                    titleSize: 26,
+                  child: Stack(
+                    alignment: Alignment.center,
+                    children: [
+                      RentBrandLogo(
+                        tagline: isUserRole
+                            ? AppStrings.loginTagline
+                            : AppStrings.providerTagline,
+                        darkBackground: true,
+                        circleSize: 48,
+                        titleSize: 26,
+                      ),
+                      if (kDebugMode)
+                        Positioned(
+                          right: 12,
+                          top: 0,
+                          child: IconButton(
+                            tooltip: 'Debug Backend Diagnostics',
+                            onPressed: _openDebugDiagnostics,
+                            icon: const Icon(
+                              Icons.bug_report_outlined,
+                              color: AppColors.textMuted,
+                              size: 20,
+                            ),
+                          ),
+                        ),
+                    ],
                   ),
                 ),
                 Expanded(
@@ -177,9 +218,13 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                                           auth.isLoading ? null : _sendOtp,
                                     ),
                                     if (auth.isLoading && isWakingServer) ...[
-                                      const SizedBox(height: 10),
+                                      const SizedBox(height: 12),
+                                      const LinearProgressIndicator(
+                                        minHeight: 3,
+                                      ),
+                                      const SizedBox(height: 8),
                                       Text(
-                                        'Waking up secure server, please wait...',
+                                        'Waking up the server, please wait...',
                                         textAlign: TextAlign.center,
                                         style: AppTypography.caption(
                                           color: AppColors.textSecondary,
@@ -275,6 +320,72 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
           ),
         ),
       ),
+    );
+  }
+}
+
+class _DebugBackendDiagnosticsDialog extends StatefulWidget {
+  const _DebugBackendDiagnosticsDialog();
+
+  @override
+  State<_DebugBackendDiagnosticsDialog> createState() =>
+      _DebugBackendDiagnosticsDialogState();
+}
+
+class _DebugBackendDiagnosticsDialogState
+    extends State<_DebugBackendDiagnosticsDialog> {
+  bool _checking = false;
+  String _result = 'Tap "Test /health" to verify backend reachability.';
+
+  Future<void> _runHealthCheck() async {
+    setState(() {
+      _checking = true;
+      _result = 'Calling ${AppBackendConfig.healthUrl}...';
+    });
+    try {
+      final res = await ApiClient().checkHealth();
+      if (!mounted) return;
+      setState(() => _result = res.toString());
+    } catch (e) {
+      if (!mounted) return;
+      setState(() => _result = 'Error: $e');
+    } finally {
+      if (mounted) setState(() => _checking = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return AlertDialog(
+      title: const Text('Debug API Diagnostics'),
+      content: SingleChildScrollView(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            SelectableText('ENV: ${AppBackendConfig.appEnv}'),
+            const SizedBox(height: 6),
+            SelectableText('API_BASE_URL:\n${AppBackendConfig.apiBaseUrl}'),
+            const SizedBox(height: 6),
+            SelectableText('HEALTH_URL:\n${AppBackendConfig.healthUrl}'),
+            const SizedBox(height: 12),
+            SelectableText(
+              _result,
+              style: AppTypography.caption(color: AppColors.textSecondary),
+            ),
+          ],
+        ),
+      ),
+      actions: [
+        TextButton(
+          onPressed: _checking ? null : _runHealthCheck,
+          child: Text(_checking ? 'Checking...' : 'Test /health'),
+        ),
+        TextButton(
+          onPressed: () => Navigator.of(context).pop(),
+          child: const Text('Close'),
+        ),
+      ],
     );
   }
 }

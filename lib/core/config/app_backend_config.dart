@@ -4,8 +4,9 @@ import '../../firebase_options.dart';
 /// Build-time environment (`dev` / `prod`), API URL, Firebase, and payment config.
 ///
 /// Override any flag via `--dart-define`:
-/// - `--dart-define=APP_ENV=prod` (or `dev`)
-/// - `--dart-define=RENTIQ_API_BASE_URL=https://rentlux-admin-api.onrender.com/api/v1`
+/// - `--dart-define=ENV=prod` (or `APP_ENV=prod` / `dev`)
+/// - `--dart-define=API_BASE_URL=https://rentlux-admin-api.onrender.com/api/v1`
+///   (also accepts `RENTIQ_API_BASE_URL`)
 /// - `--dart-define=USE_FIREBASE_EMULATOR=true`
 /// - `--dart-define=EMULATOR_HOST=10.0.2.2`
 /// - `--dart-define=GOOGLE_SERVER_CLIENT_ID=...`
@@ -15,14 +16,25 @@ import '../../firebase_options.dart';
 ///   `FIREBASE_PROJECT_ID`, `FIREBASE_API_KEY`, `FIREBASE_APP_ID`,
 ///   `FIREBASE_MESSAGING_SENDER_ID`, `FIREBASE_AUTH_DOMAIN`, `FIREBASE_STORAGE_BUCKET`
 abstract final class AppBackendConfig {
-  static const String appEnv = String.fromEnvironment(
+  static const String _envAlias = String.fromEnvironment(
+    'ENV',
+    defaultValue: '',
+  );
+  static const String _appEnvAlias = String.fromEnvironment(
     'APP_ENV',
     defaultValue: 'prod',
   );
 
+  static String get appEnv =>
+      _envAlias.trim().isNotEmpty ? _envAlias.trim() : _appEnvAlias.trim();
+
   static bool get isDev => appEnv.toLowerCase() == 'dev';
 
-  static const String _explicitApiBaseUrl = String.fromEnvironment(
+  static const String _apiBaseUrlAlias = String.fromEnvironment(
+    'API_BASE_URL',
+    defaultValue: '',
+  );
+  static const String _rentiqApiBaseUrlAlias = String.fromEnvironment(
     'RENTIQ_API_BASE_URL',
     defaultValue: '',
   );
@@ -32,9 +44,25 @@ abstract final class AppBackendConfig {
 
   static const String _devApiBaseUrl = 'http://10.0.2.2:8000/api/v1';
 
-  static String get apiBaseUrl => _explicitApiBaseUrl.isNotEmpty
-      ? _explicitApiBaseUrl
-      : (isDev ? _devApiBaseUrl : _prodApiBaseUrl);
+  /// Normalized API base URL ending with `/api/v1` (never a trailing slash).
+  static String get apiBaseUrl {
+    final explicit = _apiBaseUrlAlias.trim().isNotEmpty
+        ? _apiBaseUrlAlias.trim()
+        : _rentiqApiBaseUrlAlias.trim();
+    var resolved =
+        explicit.isNotEmpty ? explicit : (isDev ? _devApiBaseUrl : _prodApiBaseUrl);
+    resolved = resolved.replaceAll(RegExp(r'/+$'), '');
+    if (!resolved.endsWith('/api/v1')) {
+      resolved = '$resolved/api/v1';
+    }
+    return resolved;
+  }
+
+  /// Root `/health` URL derived cleanly from [apiBaseUrl].
+  static String get healthUrl {
+    final root = apiBaseUrl.replaceFirst(RegExp(r'/api/v1/?$'), '');
+    return '$root/health';
+  }
 
   static const bool useFirebaseEmulator = bool.fromEnvironment(
     'USE_FIREBASE_EMULATOR',
@@ -115,9 +143,13 @@ abstract final class AppBackendConfig {
     return DefaultFirebaseOptions.currentPlatform;
   }
 
-  static const Duration apiTimeout = Duration(seconds: 30);
+  /// 60s timeout accommodates Render free-tier 30-60s cold starts.
+  static const Duration apiTimeout = Duration(seconds: 60);
+
+  /// Exponential backoff for up to 3 automatic cold-start retries (2s, 4s, 8s).
   static const List<Duration> coldStartBackoff = [
-    Duration(milliseconds: 1500),
-    Duration(milliseconds: 3500),
+    Duration(seconds: 2),
+    Duration(seconds: 4),
+    Duration(seconds: 8),
   ];
 }

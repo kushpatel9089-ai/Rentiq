@@ -6,6 +6,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../../../core/constants/app_assets.dart';
 import '../../../../core/constants/app_spacing.dart';
 import '../../../../core/constants/app_strings.dart';
+import '../../../../core/services/api_client.dart';
 import '../../../../core/theme/app_colors.dart';
 import '../../../../core/theme/app_typography.dart';
 import '../../../../core/utils/app_validators.dart';
@@ -65,6 +66,21 @@ class _RegistrationScreenState extends ConsumerState<RegistrationScreen> {
     super.dispose();
   }
 
+  void _showErrorWithRetry(String message, VoidCallback onRetry) {
+    ScaffoldMessenger.of(context)
+      ..hideCurrentSnackBar()
+      ..showSnackBar(
+        SnackBar(
+          content: Text(message),
+          duration: const Duration(seconds: 6),
+          action: SnackBarAction(
+            label: 'Retry',
+            onPressed: onRetry,
+          ),
+        ),
+      );
+  }
+
   Future<void> _submit() async {
     if (!(_formKey.currentState?.validate() ?? false)) return;
     if (!_agreed) {
@@ -99,14 +115,10 @@ class _RegistrationScreenState extends ConsumerState<RegistrationScreen> {
       );
     } on AuthOtpException catch (e) {
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text(e.message)),
-      );
+      _showErrorWithRetry(e.message, _submit);
     } catch (_) {
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text(AppStrings.authFailedFallback)),
-      );
+      _showErrorWithRetry(AppStrings.authFailedFallback, _submit);
     }
   }
 
@@ -118,11 +130,12 @@ class _RegistrationScreenState extends ConsumerState<RegistrationScreen> {
       context.go(
         role == UserRole.provider ? AppRoutes.providerDashboard : AppRoutes.home,
       );
+    } on AuthOtpException catch (e) {
+      if (!mounted) return;
+      _showErrorWithRetry(e.message, _submitGoogle);
     } catch (_) {
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text(AppStrings.authFailedFallback)),
-      );
+      _showErrorWithRetry(AppStrings.authFailedFallback, _submitGoogle);
     }
   }
 
@@ -400,6 +413,19 @@ class _RegistrationScreenState extends ConsumerState<RegistrationScreen> {
                               isLoading: auth.isLoading,
                               onPressed: auth.isLoading ? null : _submit,
                             ),
+                            if (auth.isLoading &&
+                                ref.watch(serverWakeupProvider)) ...[
+                              const SizedBox(height: 12),
+                              const LinearProgressIndicator(minHeight: 3),
+                              const SizedBox(height: 8),
+                              Text(
+                                'Waking up the server, please wait...',
+                                textAlign: TextAlign.center,
+                                style: AppTypography.caption(
+                                  color: AppColors.textSecondary,
+                                ),
+                              ),
+                            ],
                             const SizedBox(height: 16),
                             Row(
                               children: [

@@ -1,5 +1,11 @@
+import 'dart:convert';
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:http/http.dart' as http;
+import 'package:http/testing.dart';
+import 'package:rentiq/core/config/app_backend_config.dart';
+import 'package:rentiq/core/services/api_client.dart';
 import 'package:rentiq/features/account/domain/account_models.dart';
 import 'package:rentiq/features/account/presentation/providers/account_provider.dart';
 import 'package:rentiq/features/auth/domain/auth_state.dart';
@@ -204,5 +210,62 @@ void main() {
     final kyc = container.read(kycProvider);
     expect(kyc.aadhaarLast4, '9012');
     expect(kyc.maskedAadhaar, 'XXXX XXXX 9012');
+  });
+
+  test('ApiClient classifies OTP, rate-limit, and server mail errors cleanly without catch-all retries', () async {
+    expect(AppBackendConfig.apiBaseUrl, endsWith('/api/v1'));
+    expect(AppBackendConfig.healthUrl, endsWith('/health'));
+    expect(AppBackendConfig.apiTimeout, const Duration(seconds: 60));
+
+    var mailerAttempts = 0;
+    final mailerClient = ApiClient(
+      httpClient: MockClient((_) async {
+        mailerAttempts++;
+        return http.Response(
+          jsonEncode({'detail': 'No mail provider configured on server'}),
+          502,
+          headers: {'content-type': 'application/json'},
+        );
+      }),
+    );
+    await expectLater(
+      () => mailerClient.post('/auth/send-otp', authenticated: false),
+      throwsA(
+        isA<ApiException>().having((e) => e.kind, 'kind', ApiErrorKind.serverError),
+      ),
+    );
+    expect(mailerAttempts, 1);
+
+    final otpClient = ApiClient(
+      httpClient: MockClient((_) async {
+        return http.Response(
+          jsonEncode({'detail': 'Invalid OTP code. Please try again.'}),
+          400,
+          headers: {'content-type': 'application/json'},
+        );
+      }),
+    );
+    await expectLater(
+      () => otpClient.post('/auth/verify-otp', authenticated: false),
+      throwsA(
+        isA<ApiException>().having((e) => e.kind, 'kind', ApiErrorKind.invalidOtp),
+      ),
+    );
+
+    final rateClient = ApiClient(
+      httpClient: MockClient((_) async {
+        return http.Response(
+          jsonEncode({'detail': 'Please wait before requesting another OTP.'}),
+          429,
+          headers: {'content-type': 'application/json'},
+        );
+      }),
+    );
+    await expectLater(
+      () => rateClient.post('/auth/send-otp', authenticated: false),
+      throwsA(
+        isA<ApiException>().having((e) => e.kind, 'kind', ApiErrorKind.rateLimited),
+      ),
+    );
   });
 }

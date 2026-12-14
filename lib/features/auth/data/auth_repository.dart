@@ -1,3 +1,5 @@
+import 'dart:developer' as developer;
+
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:firebase_core/firebase_core.dart';
@@ -63,9 +65,16 @@ class FirebaseApiAuthRepository implements AuthRepository {
         },
       );
     } on ApiException catch (e) {
+      developer.log(
+        'sendOtp ApiException (${e.kind}): ${e.technicalDetails ?? e.message}',
+        name: 'rentiq.auth',
+      );
       throw AuthOtpException(e.message);
-    } catch (e) {
-      throw AuthOtpException(e.toString());
+    } catch (e, st) {
+      developer.log('sendOtp unexpected failure: $e', name: 'rentiq.auth', stackTrace: st);
+      throw const AuthOtpException(
+        'Unable to send OTP right now. Please try again.',
+      );
     }
   }
 
@@ -117,9 +126,17 @@ class FirebaseApiAuthRepository implements AuthRepository {
         providerData: provData,
       );
     } on ApiException catch (e) {
+      developer.log(
+        'verifyOtp ApiException (${e.kind}): ${e.technicalDetails ?? e.message}',
+        name: 'rentiq.auth',
+      );
       throw AuthOtpException(e.message);
     } on FirebaseAuthException catch (e) {
+      developer.log('verifyOtp FirebaseAuthException: ${e.code} ${e.message}', name: 'rentiq.auth');
       throw AuthOtpException(e.message ?? 'Firebase authentication failed.');
+    } catch (e, st) {
+      developer.log('verifyOtp unexpected failure: $e', name: 'rentiq.auth', stackTrace: st);
+      throw const AuthOtpException('Could not verify OTP right now. Please try again.');
     }
   }
 
@@ -173,11 +190,22 @@ class FirebaseApiAuthRepository implements AuthRepository {
         providerData: provData,
       );
     } on GoogleSignInException catch (e) {
+      developer.log('GoogleSignInException: ${e.code} ${e.description}', name: 'rentiq.auth');
       throw AuthOtpException(e.description ?? 'Google Sign-In was cancelled.');
     } on ApiException catch (e) {
+      developer.log(
+        'Google Sign-In session ApiException (${e.kind}): ${e.technicalDetails ?? e.message}',
+        name: 'rentiq.auth',
+      );
       throw AuthOtpException(e.message);
     } on FirebaseAuthException catch (e) {
+      developer.log('Google FirebaseAuthException: ${e.code} ${e.message}', name: 'rentiq.auth');
       throw AuthOtpException(e.message ?? 'Google authentication failed.');
+    } catch (e, st) {
+      developer.log('Google Sign-In unexpected error: $e', name: 'rentiq.auth', stackTrace: st);
+      throw const AuthOtpException(
+        'Google Sign-In failed. Ensure network access and Firebase SHA keys are active.',
+      );
     }
   }
 

@@ -230,10 +230,24 @@ class _OtpScreenState extends ConsumerState<OtpScreen> {
         );
     } on AuthOtpException catch (e) {
       if (!mounted) return;
-      setState(() => _inlineError = e.message);
+      ScaffoldMessenger.of(context)
+        ..hideCurrentSnackBar()
+        ..showSnackBar(
+          SnackBar(
+            content: Text(e.message),
+            action: SnackBarAction(label: 'Retry', onPressed: _resendOtp),
+          ),
+        );
     } catch (_) {
       if (!mounted) return;
-      setState(() => _inlineError = AppStrings.authFailedFallback);
+      ScaffoldMessenger.of(context)
+        ..hideCurrentSnackBar()
+        ..showSnackBar(
+          SnackBar(
+            content: const Text(AppStrings.authFailedFallback),
+            action: SnackBarAction(label: 'Retry', onPressed: _resendOtp),
+          ),
+        );
     } finally {
       if (mounted) {
         setState(() => _isResending = false);
@@ -341,14 +355,25 @@ class _OtpScreenState extends ConsumerState<OtpScreen> {
                           ),
                           if (_inlineError != null) ...[
                             const SizedBox(height: 12),
-                            Text(
-                              _inlineError!,
-                              style: AppTypography.caption(
-                                color: AppColors.danger,
-                              ).copyWith(
-                                fontSize: 12.5,
-                                fontWeight: FontWeight.w500,
-                              ),
+                            Row(
+                              children: [
+                                Expanded(
+                                  child: Text(
+                                    _inlineError!,
+                                    style: AppTypography.caption(
+                                      color: AppColors.danger,
+                                    ).copyWith(
+                                      fontSize: 12.5,
+                                      fontWeight: FontWeight.w500,
+                                    ),
+                                  ),
+                                ),
+                                TextButton(
+                                  onPressed:
+                                      _isVerifying ? null : _verifyOtp,
+                                  child: const Text('Retry'),
+                                ),
+                              ],
                             ),
                           ],
                           const SizedBox(height: 22),
@@ -359,9 +384,11 @@ class _OtpScreenState extends ConsumerState<OtpScreen> {
                             onPressed: _isVerifying ? null : _verifyOtp,
                           ),
                           if ((_isVerifying || _isResending) && isWakingServer) ...[
-                            const SizedBox(height: 10),
+                            const SizedBox(height: 12),
+                            const LinearProgressIndicator(minHeight: 3),
+                            const SizedBox(height: 8),
                             Text(
-                              'Waking up secure server, please wait...',
+                              'Waking up the server, please wait...',
                               textAlign: TextAlign.center,
                               style: AppTypography.caption(
                                 color: AppColors.textSecondary,
