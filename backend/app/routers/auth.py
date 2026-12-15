@@ -41,6 +41,30 @@ def _parse_iso(raw: str) -> datetime:
     return datetime.fromisoformat(str(raw).replace("Z", "+00:00"))
 
 
+def _ensure_not_blocked(doc: Any) -> None:
+    """Reject suspended or banned user/provider accounts with a clear reason."""
+    if not isinstance(doc, dict):
+        return
+    raw_status = str(doc.get("status", "active")).strip().lower()
+    if raw_status not in {"suspended", "banned"}:
+        return
+    reason = str(
+        doc.get("suspendedReason")
+        or doc.get("banReason")
+        or doc.get("blockReason")
+        or ""
+    ).strip()
+    detail = (
+        f"Your account is {raw_status}: {reason}"
+        if reason
+        else f"Your account has been {raw_status}. Please contact support."
+    )
+    raise HTTPException(
+        status_code=status.HTTP_403_FORBIDDEN,
+        detail=detail,
+    )
+
+
 def _ensure_user_and_provider_docs(
     *,
     uid: str,
@@ -49,10 +73,28 @@ def _ensure_user_and_provider_docs(
     default_name: str = "",
     registration: Any = None,
     fcm_token: str = "",
+    auth_provider: str = "otp",
+    photo_url: str = "",
+    enforce_role_match: bool = True,
 ) -> Dict[str, Any]:
     """Create or merge users/{uid} (and providers/{uid} + wallets/{uid} for providers)."""
     now = now_iso()
     user_doc = store.get_doc("users", uid)
+    _ensure_not_blocked(user_doc)
+
+    if user_doc and enforce_role_match:
+        existing_role = str(user_doc.get("role", "")).strip().lower()
+        if existing_role in {"user", "provider"} and existing_role != role:
+            if existing_role == "provider":
+                raise HTTPException(
+                    status_code=status.HTTP_409_CONFLICT,
+                    detail="This account is registered as a Provider. Select Provider to continue.",
+                )
+            raise HTTPException(
+                status_code=status.HTTP_409_CONFLICT,
+                detail="This account is registered as a User. Select User to continue.",
+            )
+
     display_name = (
         (registration.fullName if registration else None)
         or (user_doc or {}).get("name")
@@ -60,28 +102,39 @@ def _ensure_user_and_provider_docs(
         or email.split("@")[0]
     )
     phone = (registration.phone if registration else None) or (user_doc or {}).get("phone", "")
+    effective_photo = (
+        photo_url.strip()
+        or str((user_doc or {}).get("photoUrl") or "")
+        or str((user_doc or {}).get("avatar") or "")
+    )
     tokens = list((user_doc or {}).get("fcmTokens") or [])
     if fcm_token and fcm_token not in tokens:
         tokens.append(fcm_token)
+
+    is_google_new_provider = role == "provider" and registration is None
+    initial_kyc = "not_uploaded" if is_google_new_provider else "not_submitted"
 
     if not user_doc:
         user_doc = store.create_doc(
             "users",
             {
                 "id": uid,
+                "uid": uid,
                 "name": display_name,
                 "email": email,
                 "phone": phone,
                 "city": "",
                 "role": role,
-                "kycStatus": "not_submitted",
+                "provider": auth_provider or "otp",
+                "kycStatus": initial_kyc,
                 "aadhaarLast4": "",
                 "activeRentalsCount": 0,
                 "activeRentalItems": "",
                 "depositHeld": 0,
                 "trustScore": 85,
                 "status": "active",
-                "avatar": "",
+                "avatar": effective_photo,
+                "photoUrl": effective_photo,
                 "fcmTokens": tokens,
                 "notificationPrefs": {
                     "returnReminders": True,
@@ -101,7 +154,17 @@ def _ensure_user_and_provider_docs(
             doc_id=uid,
         )
     else:
-        updates: Dict[str, Any] = {"role": role, "updatedAt": now}
+        updates: Dict[str, Any] = {"updatedAt": now}
+        if not user_doc.get("uid"):
+            updates["uid"] = uid
+        if not user_doc.get("role"):
+            updates["role"] = role
+        if not user_doc.get("provider") and auth_provider:
+            updates["provider"] = auth_provider
+        if effective_photo and not user_doc.get("avatar"):
+            updates["avatar"] = effective_photo
+        if effective_photo and not user_doc.get("photoUrl"):
+            updates["photoUrl"] = effective_photo
         if registration and registration.fullName:
             updates["name"] = registration.fullName
         if registration and registration.phone:
@@ -111,11 +174,12 @@ def _ensure_user_and_provider_docs(
         user_doc = store.update_doc("users", uid, updates) or user_doc
 
     provider_doc = store.get_doc("providers", uid)
+    _ensure_not_blocked(provider_doc)
     if role == "provider":
+        reg_company = (registration.companyName if registration else None) or ""
         biz_name = (
-            (registration.companyName if registration else None)
-            or (provider_doc or {}).get("businessName")
-            or f"{display_name} Rentals"
+            reg_company.strip()
+            or str((provider_doc or {}).get("businessName") or "").strip()
         )
         cat_name = (
             (registration.rentalCategory if registration else None)
@@ -128,19 +192,24 @@ def _ensure_user_and_provider_docs(
             or ""
         )
         if not provider_doc:
+            provider_kyc = "kyc_pending" if reg_company.strip() else "not_uploaded"
+            provider_status = "pending" if reg_company.strip() else "active"
             provider_doc = store.create_doc(
                 "providers",
                 {
                     "id": uid,
                     "ownerUid": uid,
+                    "role": "provider",
+                    "provider": auth_provider or "otp",
                     "businessName": biz_name,
                     "ownerName": display_name,
                     "email": email,
                     "phone": phone,
-                    "avatarUrl": (user_doc or {}).get("avatar", ""),
+                    "avatarUrl": effective_photo,
+                    "photoUrl": effective_photo,
                     "gstin": gstin,
                     "category": cat_name,
-                    "kycStatus": "kyc_pending",
+                    "kycStatus": provider_kyc,
                     "listingsCount": 0,
                     "commissionRate": 12,
                     "rating": None,
@@ -150,7 +219,7 @@ def _ensure_user_and_provider_docs(
                     "sameDayHandoff": True,
                     "serviceRadiusKm": 10,
                     "bankAccount": {},
-                    "status": "pending",
+                    "status": provider_status,
                     "docs": {"gstinCert": bool(gstin), "panCard": False, "bankProof": False},
                     "controls": {
                         "storefrontLive": True,
@@ -312,6 +381,12 @@ def sync_session(payload: SessionSyncRequest, user: Dict = Depends(verify_user_t
     uid = user["uid"]
     email = user.get("email", "")
     name = user.get("name", "")
+    photo = (payload.photoUrl or user.get("picture") or "").strip()
+    sign_in_provider = (
+        payload.provider
+        or str((user.get("firebase") or {}).get("sign_in_provider") or "").strip()
+        or "google"
+    )
     provisioned = _ensure_user_and_provider_docs(
         uid=uid,
         email=email,
@@ -319,8 +394,12 @@ def sync_session(payload: SessionSyncRequest, user: Dict = Depends(verify_user_t
         default_name=name,
         registration=payload.registration,
         fcm_token=payload.fcmToken or "",
+        auth_provider=sign_in_provider,
+        photo_url=photo,
+        enforce_role_match=True,
     )
-    return {"uid": uid, "role": payload.role, **provisioned}
+    resolved_role = provisioned["user"].get("role", payload.role)
+    return {"uid": uid, "role": resolved_role, **provisioned}
 
 
 @router.post("/logout")

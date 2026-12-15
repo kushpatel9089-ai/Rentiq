@@ -1,12 +1,18 @@
+import 'dart:async';
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:rentiq/app.dart';
+import 'package:rentiq/core/widgets/outlined_pill_button.dart';
 import 'package:rentiq/features/auth/data/session_storage.dart';
 import 'package:rentiq/features/auth/domain/auth_state.dart';
 import 'package:rentiq/features/auth/presentation/providers/auth_provider.dart';
+import 'package:rentiq/features/auth/presentation/screens/login_screen.dart';
+import 'package:rentiq/features/auth/presentation/screens/registration_screen.dart';
 import 'package:rentiq/features/catalog/presentation/screens/home_screen.dart';
 import 'package:rentiq/features/dashboard/presentation/provider_dashboard_screen.dart';
+import 'package:rentiq/features/profile/presentation/business_details_screen.dart';
 import 'package:rentiq/routes/app_router.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -337,5 +343,228 @@ void main() {
         expect(provPopScope.canPop, isFalse);
       },
     );
+  });
+
+  group('Google Sign-In one-tap flows, role gating, & account linking', () {
+    testWidgets(
+      'Login Google button signs in User directly without email/OTP and prevents double-tap',
+      (tester) async {
+        tester.view.physicalSize = const Size(780, 1688);
+        tester.view.devicePixelRatio = 2.0;
+        addTearDown(tester.view.resetPhysicalSize);
+        addTearDown(tester.view.resetDevicePixelRatio);
+
+        SharedPreferences.setMockInitialValues({
+          SessionStorage.keyOnboardingCompleted: true,
+        });
+        final completer = Completer<AppUser>();
+        final repo = FakeAuthRepository(onGoogleSignIn: (_) => completer.future);
+        final container =
+            ProviderContainer(overrides: buildTestOverrides(authRepo: repo));
+        addTearDown(container.dispose);
+        await container.read(authProvider.notifier).initializeSession();
+        appRouter.go(AppRoutes.login);
+
+        await tester.pumpWidget(
+          UncontrolledProviderScope(
+            container: container,
+            child: const RentiqProviderApp(),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        final googleBtn = find.byType(OutlinedPillButton);
+        expect(
+          find.widgetWithText(OutlinedPillButton, 'Continue with Google'),
+          findsOneWidget,
+        );
+        await tester.ensureVisible(googleBtn);
+        // Tap twice while request is in flight: no empty-email validation error appears
+        await tester.tap(googleBtn);
+        await tester.pump();
+        await tester.tap(googleBtn);
+        await tester.pump();
+
+        expect(repo.googleSignInCallCount, 1);
+        expect(find.text('Enter a valid email address'), findsNothing);
+        expect(
+          find.descendant(
+            of: find.byType(OutlinedPillButton),
+            matching: find.byType(CircularProgressIndicator),
+          ),
+          findsOneWidget,
+        );
+
+        completer.complete(
+          const AppUser(
+            id: 'ggl_user_1',
+            name: 'Google Renter',
+            email: 'renter@gmail.com',
+            phone: '',
+            role: UserRole.user,
+            verified: false,
+            kycStatus: 'not_submitted',
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        expect(find.byType(HomeScreen), findsOneWidget);
+        expect(find.byType(LoginScreen), findsNothing);
+      },
+    );
+
+    testWidgets(
+      'New Google Provider on Sign Up routes to Business Details onboarding',
+      (tester) async {
+        tester.view.physicalSize = const Size(780, 1688);
+        tester.view.devicePixelRatio = 2.0;
+        addTearDown(tester.view.resetPhysicalSize);
+        addTearDown(tester.view.resetDevicePixelRatio);
+
+        SharedPreferences.setMockInitialValues({
+          SessionStorage.keyOnboardingCompleted: true,
+        });
+        final repo = FakeAuthRepository(
+          onGoogleSignIn: (_) async => const AppUser(
+            id: 'ggl_prov_new',
+            name: 'New Partner',
+            email: 'partner@gmail.com',
+            phone: '',
+            role: UserRole.provider,
+            verified: false,
+            kycStatus: 'not_uploaded',
+            hasProviderProfile: true,
+            companyName: '',
+          ),
+        );
+        final container =
+            ProviderContainer(overrides: buildTestOverrides(authRepo: repo));
+        addTearDown(container.dispose);
+        await container.read(authProvider.notifier).initializeSession();
+        appRouter.go('${AppRoutes.register}?mode=provider');
+
+        await tester.pumpWidget(
+          UncontrolledProviderScope(
+            container: container,
+            child: const RentiqProviderApp(),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        expect(find.byType(RegistrationScreen), findsOneWidget);
+        final googleBtn = find.widgetWithText(
+          OutlinedPillButton,
+          'Continue with Google',
+        );
+        await tester.ensureVisible(googleBtn);
+        await tester.tap(googleBtn);
+        await tester.pumpAndSettle();
+
+        expect(find.byType(BusinessDetailsScreen), findsOneWidget);
+      },
+    );
+
+    testWidgets(
+      'Cancelling Google chooser stops silently while role conflict displays clear error',
+      (tester) async {
+        tester.view.physicalSize = const Size(780, 1688);
+        tester.view.devicePixelRatio = 2.0;
+        addTearDown(tester.view.resetPhysicalSize);
+        addTearDown(tester.view.resetDevicePixelRatio);
+
+        SharedPreferences.setMockInitialValues({
+          SessionStorage.keyOnboardingCompleted: true,
+        });
+
+        var shouldConflict = false;
+        final repo = FakeAuthRepository(
+          onGoogleSignIn: (_) async {
+            if (shouldConflict) {
+              throw const AuthOtpException(
+                'This account is registered as a Provider. Select Provider to continue.',
+              );
+            }
+            throw const AuthGoogleCancelledException();
+          },
+        );
+        final container =
+            ProviderContainer(overrides: buildTestOverrides(authRepo: repo));
+        addTearDown(container.dispose);
+        await container.read(authProvider.notifier).initializeSession();
+        appRouter.go(AppRoutes.login);
+
+        await tester.pumpWidget(
+          UncontrolledProviderScope(
+            container: container,
+            child: const RentiqProviderApp(),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        final googleBtn = find.widgetWithText(
+          OutlinedPillButton,
+          'Continue with Google',
+        );
+        await tester.ensureVisible(googleBtn);
+        await tester.tap(googleBtn);
+        await tester.pumpAndSettle();
+
+        // Cancel shows zero SnackBar error messages and re-enables button
+        expect(find.byType(SnackBar), findsNothing);
+        expect(container.read(authProvider).isGoogleLoading, isFalse);
+
+        // Role mismatch shows exact explanatory SnackBar
+        shouldConflict = true;
+        await tester.tap(googleBtn);
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 200));
+
+        expect(
+          find.text(
+            'This account is registered as a Provider. Select Provider to continue.',
+          ),
+          findsOneWidget,
+        );
+        expect(container.read(authProvider).isGoogleLoading, isFalse);
+      },
+    );
+
+    test('AuthNotifier preserves pending Google credential across AuthLinkAccountException and links on OTP', () async {
+      SharedPreferences.setMockInitialValues({
+        SessionStorage.keyOnboardingCompleted: true,
+      });
+      const fakeCred = 'mock_google_oauth_credential';
+      final repo = FakeAuthRepository(
+        onGoogleSignIn: (_) async => throw const AuthLinkAccountException(
+          email: 'existing@rentiq.in',
+          pendingCredential: fakeCred,
+        ),
+      );
+      final container =
+          ProviderContainer(overrides: buildTestOverrides(authRepo: repo));
+      addTearDown(container.dispose);
+      await container.read(authProvider.notifier).initializeSession();
+
+      await expectLater(
+        () => container
+            .read(authProvider.notifier)
+            .signInWithGoogle(role: UserRole.user),
+        throwsA(isA<AuthLinkAccountException>()),
+      );
+      expect(
+        container.read(authProvider).pendingGoogleEmail,
+        'existing@rentiq.in',
+      );
+      expect(container.read(authProvider).pendingGoogleCredential, fakeCred);
+
+      await container.read(authProvider.notifier).verifyOtp(
+            email: 'existing@rentiq.in',
+            otp: '12345',
+            role: UserRole.user,
+          );
+      expect(repo.linkedCredentials, [fakeCred]);
+      expect(container.read(authProvider).isAuthenticated, isTrue);
+      expect(container.read(authProvider).pendingGoogleCredential, isNull);
+    });
   });
 }

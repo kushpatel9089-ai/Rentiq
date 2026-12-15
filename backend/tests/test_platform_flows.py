@@ -478,3 +478,109 @@ def test_mailer_falls_back_from_resend_domain_error_to_smtp_and_clears_retry(mon
     get_settings.cache_clear()
 
 
+def test_google_session_sync_roles_and_blocking():
+    from app.core.security import verify_user_token
+
+    fake_token_user = {
+        "uid": "USR-GGL-NEW",
+        "email": "google.renter@rentiq.in",
+        "name": "Google Renter",
+        "picture": "https://example.com/renter.png",
+    }
+    try:
+        app.dependency_overrides[verify_user_token] = lambda: fake_token_user
+
+        # 1) New Google renter creates users/{uid} with expected fields
+        res_user = client.post(
+            "/api/v1/auth/session",
+            json={
+                "role": "user",
+                "provider": "google",
+                "photoUrl": "https://example.com/renter.png",
+            },
+        )
+        assert res_user.status_code == 200
+        user_doc = res_user.json()["user"]
+        assert user_doc["uid"] == "USR-GGL-NEW"
+        assert user_doc["role"] == "user"
+        assert user_doc["status"] == "active"
+        assert user_doc["provider"] == "google"
+        assert user_doc["photoUrl"] == "https://example.com/renter.png"
+
+        # 2) Same account attempting Provider sign-in returns exact conflict message
+        res_conflict = client.post(
+            "/api/v1/auth/session",
+            json={"role": "provider", "provider": "google"},
+        )
+        assert res_conflict.status_code == 409
+        assert (
+            res_conflict.json()["detail"]
+            == "This account is registered as a User. Select User to continue."
+        )
+
+        # 3) New Google provider starts with active status, not_uploaded KYC, and empty businessName for onboarding
+        app.dependency_overrides[verify_user_token] = lambda: {
+            "uid": "PRV-GGL-NEW",
+            "email": "google.provider@rentiq.in",
+            "name": "Google Provider",
+            "picture": "https://example.com/prov.png",
+        }
+        res_prov = client.post(
+            "/api/v1/auth/session",
+            json={"role": "provider", "provider": "google"},
+        )
+        assert res_prov.status_code == 200
+        prov_doc = res_prov.json()["provider"]
+        assert prov_doc["role"] == "provider"
+        assert prov_doc["status"] == "active"
+        assert prov_doc["kycStatus"] == "not_uploaded"
+        assert prov_doc["businessName"] == ""
+
+        # 4) Existing Provider attempting User sign-in returns exact conflict message
+        res_prov_conflict = client.post(
+            "/api/v1/auth/session",
+            json={"role": "user", "provider": "google"},
+        )
+        assert res_prov_conflict.status_code == 409
+        assert (
+            res_prov_conflict.json()["detail"]
+            == "This account is registered as a Provider. Select Provider to continue."
+        )
+
+        # 5) Suspended / banned accounts return 403 with reason
+        store.update_doc(
+            "users",
+            "USR-GGL-NEW",
+            {"status": "suspended", "suspendedReason": "Unpaid damage claim"},
+        )
+        app.dependency_overrides[verify_user_token] = lambda: fake_token_user
+        res_suspended = client.post(
+            "/api/v1/auth/session",
+            json={"role": "user", "provider": "google"},
+        )
+        assert res_suspended.status_code == 403
+        assert "suspended" in res_suspended.json()["detail"].lower()
+        assert "Unpaid damage claim" in res_suspended.json()["detail"]
+
+        store.update_doc(
+            "users",
+            "PRV-GGL-NEW",
+            {"status": "banned", "banReason": "Policy violation"},
+        )
+        app.dependency_overrides[verify_user_token] = lambda: {
+            "uid": "PRV-GGL-NEW",
+            "email": "google.provider@rentiq.in",
+            "name": "Google Provider",
+        }
+        res_banned = client.post(
+            "/api/v1/auth/session",
+            json={"role": "provider", "provider": "google"},
+        )
+        assert res_banned.status_code == 403
+        assert "banned" in res_banned.json()["detail"].lower()
+        assert "Policy violation" in res_banned.json()["detail"]
+    finally:
+        app.dependency_overrides.clear()
+
+
+

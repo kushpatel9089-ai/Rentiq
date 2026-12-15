@@ -34,9 +34,14 @@ import 'package:rentiq/features/notifications/providers/provider_notifications_p
 
 /// Test-only fake AuthRepository simulating Render OTP & Google Sign-In.
 class FakeAuthRepository implements AuthRepository {
+  FakeAuthRepository({this.onGoogleSignIn});
+
+  final Future<AppUser> Function(UserRole role)? onGoogleSignIn;
   String lastIssuedOtp = '12345';
   String? lastEmail;
   bool shouldRejectOtp = false;
+  int googleSignInCallCount = 0;
+  final List<Object> linkedCredentials = [];
 
   @override
   Future<void> sendOtp({required String email, required UserRole role}) async {
@@ -72,6 +77,10 @@ class FakeAuthRepository implements AuthRepository {
 
   @override
   Future<AppUser> signInWithGoogle(UserRole role) async {
+    googleSignInCallCount++;
+    if (onGoogleSignIn != null) {
+      return onGoogleSignIn!(role);
+    }
     return AppUser(
       id: role == UserRole.provider ? 'prv_google_1' : 'usr_google_1',
       name: role == UserRole.provider ? 'Google Provider' : 'Google Renter',
@@ -81,6 +90,11 @@ class FakeAuthRepository implements AuthRepository {
       verified: true,
       companyName: role == UserRole.provider ? 'Google Rentals' : null,
     );
+  }
+
+  @override
+  Future<void> linkPendingCredential(Object credential) async {
+    linkedCredentials.add(credential);
   }
 
   @override

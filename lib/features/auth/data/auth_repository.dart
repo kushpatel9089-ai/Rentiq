@@ -1,9 +1,12 @@
+import 'dart:async';
 import 'dart:developer' as developer;
 
 import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:connectivity_plus/connectivity_plus.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:firebase_core/firebase_core.dart';
 import 'package:flutter/foundation.dart' show kIsWeb;
+import 'package:flutter/services.dart';
 import 'package:google_sign_in/google_sign_in.dart';
 
 import '../../../core/config/app_backend_config.dart';
@@ -33,6 +36,8 @@ abstract class AuthRepository {
   });
 
   Future<AppUser> signInWithGoogle(UserRole role);
+
+  Future<void> linkPendingCredential(Object credential) async {}
 
   Future<AppUser?> fetchCurrentUserProfile({UserRole? preferredRole});
 
@@ -156,76 +161,343 @@ class FirebaseApiAuthRepository implements AuthRepository {
   }
 
   @override
+  Future<void> linkPendingCredential(Object credential) async {
+    if (Firebase.apps.isEmpty || credential is! AuthCredential) return;
+    final fbUser = FirebaseAuth.instance.currentUser;
+    if (fbUser == null) return;
+    try {
+      await fbUser.linkWithCredential(credential);
+    } on FirebaseAuthException catch (e) {
+      if (e.code == 'provider-already-linked' ||
+          e.code == 'credential-already-in-use') {
+        return;
+      }
+      developer.log(
+        'linkPendingCredential (${e.code}): ${e.message}',
+        name: 'rentiq.auth',
+      );
+    } catch (e) {
+      developer.log('linkPendingCredential skipped: $e', name: 'rentiq.auth');
+    }
+  }
+
+  Future<void> _signOutFirebaseAndGoogleSilently() async {
+    if (!kIsWeb) {
+      try {
+        await GoogleSignIn.instance.signOut();
+      } catch (_) {}
+    }
+    try {
+      await FirebaseAuth.instance.signOut();
+    } catch (_) {}
+  }
+
+  Future<void> _ensureOnlineForGoogleAuth() async {
+    try {
+      final results = await Connectivity()
+          .checkConnectivity()
+          .timeout(const Duration(milliseconds: 500));
+      if (results.isEmpty ||
+          results.every((r) => r == ConnectivityResult.none)) {
+        throw const AuthOtpException(
+          'No internet connection. Please check your network and try again.',
+        );
+      }
+    } on TimeoutException {
+      // Proceed if platform plugin stalled
+    } on MissingPluginException {
+      // Ignore in headless tests
+    }
+  }
+
+  AuthOtpException _mapGoogleSignInError(GoogleSignInException e) {
+    final codeLower = e.code.name.toLowerCase();
+    final descLower = (e.description ?? '').toLowerCase();
+    if (e.code == GoogleSignInExceptionCode.canceled ||
+        codeLower.contains('cancel')) {
+      return const AuthGoogleCancelledException();
+    }
+    if (descLower.contains('network') || descLower.contains('offline')) {
+      return const AuthOtpException(
+        'No internet connection. Please check your network and try again.',
+      );
+    }
+    if (e.code == GoogleSignInExceptionCode.clientConfigurationError ||
+        descLower.contains('apiexception: 10') ||
+        descLower.contains('developer_error') ||
+        descLower.contains('sign_in_failed') ||
+        descLower.contains('reauth')) {
+      return const AuthOtpException(
+        'Google Sign-In failed (ApiException 10 / SHA-1 mismatch). Verify SHA-1 & SHA-256 keys in Firebase Console.',
+      );
+    }
+    return const AuthOtpException(
+      'Google Sign-In could not complete. Please verify network access and try again.',
+    );
+  }
+
+  Future<AppUser> _fallbackProvisionGoogleUserInFirestore({
+    required User fbUser,
+    required UserRole role,
+  }) async {
+    final db = FirebaseFirestore.instance;
+    final userRef = db.collection('users').doc(fbUser.uid);
+    final provRef = db.collection('providers').doc(fbUser.uid);
+    final userSnap = await userRef.get();
+    final provSnap = await provRef.get();
+
+    final decision = evaluateAccountAccessDecision(
+      userDoc: userSnap.data(),
+      providerDoc: provSnap.data(),
+      selectedRole: role,
+    );
+    if (decision != null) {
+      await _signOutFirebaseAndGoogleSilently();
+      throw AuthOtpException(decision);
+    }
+
+    final now = DateTime.now().toUtc().toIso8601String();
+    final displayName = (fbUser.displayName ?? '').trim().isNotEmpty
+        ? fbUser.displayName!.trim()
+        : ((fbUser.email ?? '').split('@').first);
+    final photoUrl = (fbUser.photoURL ?? '').trim();
+    final isProvider = role == UserRole.provider;
+    final roleStr = _roleString(role);
+
+    var userMap = userSnap.data();
+    if (userMap == null || !userSnap.exists) {
+      userMap = <String, dynamic>{
+        'id': fbUser.uid,
+        'uid': fbUser.uid,
+        'name': displayName,
+        'email': fbUser.email ?? '',
+        'phone': fbUser.phoneNumber ?? '',
+        'city': '',
+        'role': roleStr,
+        'provider': 'google',
+        'kycStatus': isProvider ? 'not_uploaded' : 'not_submitted',
+        'depositHeld': 0,
+        'trustScore': 85,
+        'status': 'active',
+        'avatar': photoUrl,
+        'photoUrl': photoUrl,
+        'createdAt': now,
+        'updatedAt': now,
+      };
+      await userRef.set(userMap);
+    }
+
+    var provMap = provSnap.data();
+    if (isProvider && (provMap == null || !provSnap.exists)) {
+      provMap = <String, dynamic>{
+        'id': fbUser.uid,
+        'ownerUid': fbUser.uid,
+        'role': 'provider',
+        'provider': 'google',
+        'businessName': '',
+        'ownerName': userMap['name'] ?? displayName,
+        'email': userMap['email'] ?? fbUser.email ?? '',
+        'phone': userMap['phone'] ?? fbUser.phoneNumber ?? '',
+        'avatarUrl': photoUrl,
+        'photoUrl': photoUrl,
+        'kycStatus': 'not_uploaded',
+        'status': 'active',
+        'createdAt': now,
+        'updatedAt': now,
+      };
+      await provRef.set(provMap);
+    }
+
+    return AppUser.fromMap(
+      userMap,
+      fallbackUid: fbUser.uid,
+      fallbackRole: role,
+      providerData: provMap,
+    );
+  }
+
+  @override
   Future<AppUser> signInWithGoogle(UserRole role) async {
     if (Firebase.apps.isEmpty) {
       throw const AuthOtpException(
         'Firebase is not initialized yet. Configure Firebase for Android/iOS first.',
       );
     }
+    await _ensureOnlineForGoogleAuth();
+
+    String? attemptedEmail;
+    AuthCredential? attemptedCredential;
+
     try {
       if (kIsWeb) {
-        await FirebaseAuth.instance.signInWithPopup(GoogleAuthProvider());
+        final provider = GoogleAuthProvider()
+          ..setCustomParameters({'prompt': 'select_account'});
+        await FirebaseAuth.instance.signInWithPopup(provider);
       } else {
         if (!_googleInitialized) {
           await GoogleSignIn.instance.initialize(
-            serverClientId: AppBackendConfig.googleServerClientId.isEmpty
-                ? null
-                : AppBackendConfig.googleServerClientId,
+            serverClientId: AppBackendConfig.effectiveGoogleServerClientId,
           );
           _googleInitialized = true;
         }
 
+        // Force account chooser every time so users can pick any Google account.
+        try {
+          await GoogleSignIn.instance.signOut();
+        } catch (_) {}
+
         final googleAccount = await GoogleSignIn.instance.authenticate();
+        attemptedEmail = googleAccount.email;
         final idToken = googleAccount.authentication.idToken;
         if (idToken == null || idToken.isEmpty) {
           throw const AuthOtpException(
-            'Google Sign-In did not return an ID token.',
+            'Google Sign-In did not return an ID token. Check Firebase Web Client ID setup.',
           );
         }
 
         final cred = GoogleAuthProvider.credential(idToken: idToken);
+        attemptedCredential = cred;
         await FirebaseAuth.instance.signInWithCredential(cred);
       }
 
+      final fbUser = FirebaseAuth.instance.currentUser;
+      if (fbUser == null) {
+        throw const AuthOtpException(
+          'Google Sign-In could not restore a Firebase user.',
+        );
+      }
+
+      // Check Firestore role conflict / suspended / banned before calling backend.
+      try {
+        final db = FirebaseFirestore.instance;
+        final userSnap = await db.collection('users').doc(fbUser.uid).get();
+        final provSnap = await db.collection('providers').doc(fbUser.uid).get();
+        final decision = evaluateAccountAccessDecision(
+          userDoc: userSnap.data(),
+          providerDoc: provSnap.data(),
+          selectedRole: role,
+        );
+        if (decision != null) {
+          await _signOutFirebaseAndGoogleSilently();
+          throw AuthOtpException(decision);
+        }
+      } on AuthOtpException {
+        rethrow;
+      } catch (e) {
+        developer.log(
+          'Pre-sync Firestore access check skipped: $e',
+          name: 'rentiq.auth',
+        );
+      }
+
       final fcmToken = await _fcmService.getCurrentTokenSafe();
-      final resp = await _apiClient.post(
-        '/auth/session',
-        body: {
-          'role': _roleString(role),
-          'fcmToken': ?fcmToken,
-        },
-      );
-      final userData =
-          (resp['user'] as Map?)?.cast<String, dynamic>() ?? <String, dynamic>{};
-      final provData = (resp['provider'] as Map?)?.cast<String, dynamic>();
-      return AppUser.fromMap(
-        userData,
-        fallbackUid: FirebaseAuth.instance.currentUser?.uid,
-        fallbackRole: role,
-        providerData: provData,
-      );
+      try {
+        final resp = await _apiClient.post(
+          '/auth/session',
+          body: {
+            'role': _roleString(role),
+            'provider': 'google',
+            if ((fbUser.photoURL ?? '').isNotEmpty) 'photoUrl': fbUser.photoURL,
+            'fcmToken': ?fcmToken,
+          },
+        );
+        final userData =
+            (resp['user'] as Map?)?.cast<String, dynamic>() ?? <String, dynamic>{};
+        final provData = (resp['provider'] as Map?)?.cast<String, dynamic>();
+        final decision = evaluateAccountAccessDecision(
+          userDoc: userData,
+          providerDoc: provData,
+          selectedRole: role,
+        );
+        if (decision != null) {
+          await _signOutFirebaseAndGoogleSilently();
+          throw AuthOtpException(decision);
+        }
+        return AppUser.fromMap(
+          userData,
+          fallbackUid: fbUser.uid,
+          fallbackRole: role,
+          providerData: provData,
+        );
+      } on ApiException catch (e) {
+        developer.log(
+          'Google Sign-In session ApiException (${e.kind}, status=${e.statusCode}): ${e.technicalDetails ?? e.message}',
+          name: 'rentiq.auth',
+        );
+        if (e.statusCode == 403 ||
+            e.statusCode == 409 ||
+            e.kind == ApiErrorKind.authError ||
+            e.kind == ApiErrorKind.noInternet) {
+          await _signOutFirebaseAndGoogleSilently();
+          throw AuthOtpException(e.message);
+        }
+        // If Render free tier is asleep or temporarily down, provision directly in Firestore.
+        return await _fallbackProvisionGoogleUserInFirestore(
+          fbUser: fbUser,
+          role: role,
+        );
+      }
+    } on AuthOtpException {
+      rethrow;
     } on GoogleSignInException catch (e) {
       developer.log(
-        'GoogleSignInException: ${e.code} ${e.description}',
+        'GoogleSignInException (${e.code}): ${e.description}',
         name: 'rentiq.auth',
       );
-      if (e.code.name.toLowerCase().contains('cancel')) {
-        throw const AuthOtpException('Google Sign-In was cancelled.');
-      }
-      throw const AuthOtpException(
-        'Google Sign-In could not complete. Please verify network access and try again.',
-      );
-    } on ApiException catch (e) {
-      developer.log(
-        'Google Sign-In session ApiException (${e.kind}): ${e.technicalDetails ?? e.message}',
-        name: 'rentiq.auth',
-      );
-      throw AuthOtpException(e.message);
+      throw _mapGoogleSignInError(e);
     } on FirebaseAuthException catch (e) {
-      developer.log('Google FirebaseAuthException: ${e.code} ${e.message}', name: 'rentiq.auth');
+      developer.log(
+        'Google FirebaseAuthException: ${e.code} ${e.message}',
+        name: 'rentiq.auth',
+      );
+      if (e.code == 'account-exists-with-different-credential') {
+        throw AuthLinkAccountException(
+          email: (e.email ?? attemptedEmail ?? '').trim(),
+          pendingCredential: e.credential ?? attemptedCredential,
+        );
+      }
+      if (e.code == 'user-disabled') {
+        await _signOutFirebaseAndGoogleSilently();
+        throw const AuthOtpException(
+          'Your account has been disabled or suspended. Please contact support.',
+        );
+      }
+      if (e.code == 'network-request-failed') {
+        throw const AuthOtpException(
+          'No internet connection. Please check your network and try again.',
+        );
+      }
       throw AuthOtpException(e.message ?? 'Google authentication failed.');
+    } on PlatformException catch (e) {
+      developer.log(
+        'Google PlatformException (${e.code}): ${e.message}',
+        name: 'rentiq.auth',
+      );
+      final combined = '${e.code} ${e.message ?? ''}'.toLowerCase();
+      if (combined.contains('cancel')) {
+        throw const AuthGoogleCancelledException();
+      }
+      if (combined.contains('network')) {
+        throw const AuthOtpException(
+          'No internet connection. Please check your network and try again.',
+        );
+      }
+      if (combined.contains('10') ||
+          combined.contains('sign_in_failed') ||
+          combined.contains('developer_error')) {
+        throw const AuthOtpException(
+          'Google Sign-In failed (ApiException 10 / SHA-1 mismatch). Verify SHA-1 & SHA-256 keys in Firebase Console.',
+        );
+      }
+      throw AuthOtpException(
+        e.message ?? 'Google Sign-In failed. Please try again.',
+      );
     } catch (e, st) {
-      developer.log('Google Sign-In unexpected error: $e', name: 'rentiq.auth', stackTrace: st);
+      developer.log(
+        'Google Sign-In unexpected error: $e',
+        name: 'rentiq.auth',
+        stackTrace: st,
+      );
       throw const AuthOtpException(
         'Google Sign-In failed. Ensure network access and Firebase SHA keys are active.',
       );
@@ -242,6 +514,13 @@ class FirebaseApiAuthRepository implements AuthRepository {
     final userSnap = await db.collection('users').doc(fbUser.uid).get();
     final provSnap = await db.collection('providers').doc(fbUser.uid).get();
     final userData = userSnap.data() ?? <String, dynamic>{};
+    final blocked = evaluateAccountBlockMessage(
+      userDoc: userData,
+      providerDoc: provSnap.data(),
+    );
+    if (blocked != null) {
+      throw AuthSessionInvalidException(blocked);
+    }
     if (userData.isEmpty) {
       return AppUser(
         id: fbUser.uid,

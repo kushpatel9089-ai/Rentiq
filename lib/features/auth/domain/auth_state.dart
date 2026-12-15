@@ -39,6 +39,78 @@ class AuthOtpException implements Exception {
   String toString() => message;
 }
 
+/// Thrown when the user dismisses the Google account chooser without choosing an account.
+class AuthGoogleCancelledException extends AuthOtpException {
+  const AuthGoogleCancelledException() : super('');
+}
+
+/// Thrown when an email already belongs to another auth provider (e.g. OTP),
+/// carrying the pending Google credential so OTP verification can link it.
+class AuthLinkAccountException extends AuthOtpException {
+  const AuthLinkAccountException({
+    required this.email,
+    required this.pendingCredential,
+    String message =
+        'This email is already registered. Verify with OTP once to link your Google account.',
+  }) : super(message);
+
+  final String email;
+  final Object? pendingCredential;
+}
+
+/// Checks if a user or provider Firestore document is suspended or banned.
+/// Returns a clear user-facing error message (including reason if present), or `null` if active.
+String? evaluateAccountBlockMessage({
+  Map<String, dynamic>? userDoc,
+  Map<String, dynamic>? providerDoc,
+}) {
+  for (final doc in [userDoc, providerDoc]) {
+    if (doc == null || doc.isEmpty) continue;
+    final status = doc['status']?.toString().trim().toLowerCase() ?? 'active';
+    if (status == 'suspended' || status == 'banned') {
+      final reason = (doc['suspendedReason'] ??
+              doc['banReason'] ??
+              doc['blockReason'] ??
+              '')
+          .toString()
+          .trim();
+      if (reason.isNotEmpty) {
+        return 'Your account is $status: $reason';
+      }
+      return 'Your account has been $status. Please contact support.';
+    }
+  }
+  return null;
+}
+
+/// Validates account block status and User/Provider role consistency before granting access.
+/// Returns an error message when blocked or role-mismatched, or `null` when allowed.
+String? evaluateAccountAccessDecision({
+  required Map<String, dynamic>? userDoc,
+  required Map<String, dynamic>? providerDoc,
+  required UserRole selectedRole,
+}) {
+  final blocked = evaluateAccountBlockMessage(
+    userDoc: userDoc,
+    providerDoc: providerDoc,
+  );
+  if (blocked != null) return blocked;
+
+  if (userDoc != null && userDoc.isNotEmpty) {
+    final existingRole =
+        userDoc['role']?.toString().trim().toLowerCase() ?? '';
+    final selectedStr =
+        selectedRole == UserRole.provider ? 'provider' : 'user';
+    if ((existingRole == 'user' || existingRole == 'provider') &&
+        existingRole != selectedStr) {
+      return existingRole == 'provider'
+          ? 'This account is registered as a Provider. Select Provider to continue.'
+          : 'This account is registered as a User. Select User to continue.';
+    }
+  }
+  return null;
+}
+
 class AppUser {
   const AppUser({
     required this.id,
@@ -112,9 +184,14 @@ class AppUser {
     final bizName = providerData?['businessName']?.toString();
     final hasProv = (providerData != null && providerData.isNotEmpty) ||
         (bizName != null && bizName.trim().isNotEmpty);
+    final rawAvatar = data['avatar']?.toString().trim() ?? '';
+    final rawPhoto = data['photoUrl']?.toString().trim() ?? '';
+    final resolvedAvatar = rawAvatar.isNotEmpty
+        ? rawAvatar
+        : (rawPhoto.isNotEmpty ? rawPhoto : null);
 
     return AppUser(
-      id: data['id']?.toString() ?? fallbackUid ?? '',
+      id: data['id']?.toString() ?? data['uid']?.toString() ?? fallbackUid ?? '',
       name: data['name']?.toString() ?? '',
       email: data['email']?.toString() ?? '',
       phone: data['phone']?.toString() ?? '',
@@ -126,7 +203,7 @@ class AppUser {
       companyName: bizName,
       rentalCategory: providerData?['category']?.toString(),
       gstin: providerData?['gstin']?.toString(),
-      avatarPath: data['avatar']?.toString(),
+      avatarPath: resolvedAvatar,
     );
   }
 
@@ -173,8 +250,11 @@ class AuthState {
     this.selectedRole = UserRole.user,
     this.currentUser = const AppUser.empty(),
     this.isLoading = false,
+    this.isGoogleLoading = false,
     this.avatarBytes,
     this.sessionEndedMessage,
+    this.pendingGoogleEmail,
+    this.pendingGoogleCredential,
   });
 
   final bool isInitialized;
@@ -185,8 +265,11 @@ class AuthState {
   final UserRole selectedRole;
   final AppUser currentUser;
   final bool isLoading;
+  final bool isGoogleLoading;
   final List<int>? avatarBytes;
   final String? sessionEndedMessage;
+  final String? pendingGoogleEmail;
+  final Object? pendingGoogleCredential;
 
   AuthState copyWith({
     bool? isInitialized,
@@ -198,9 +281,13 @@ class AuthState {
     UserRole? selectedRole,
     AppUser? currentUser,
     bool? isLoading,
+    bool? isGoogleLoading,
     List<int>? avatarBytes,
     String? sessionEndedMessage,
     bool clearSessionEndedMessage = false,
+    String? pendingGoogleEmail,
+    Object? pendingGoogleCredential,
+    bool clearPendingGoogleLink = false,
   }) {
     return AuthState(
       isInitialized: isInitialized ?? this.isInitialized,
@@ -211,10 +298,17 @@ class AuthState {
       selectedRole: selectedRole ?? this.selectedRole,
       currentUser: currentUser ?? this.currentUser,
       isLoading: isLoading ?? this.isLoading,
+      isGoogleLoading: isGoogleLoading ?? this.isGoogleLoading,
       avatarBytes: avatarBytes ?? this.avatarBytes,
       sessionEndedMessage: clearSessionEndedMessage
           ? null
           : (sessionEndedMessage ?? this.sessionEndedMessage),
+      pendingGoogleEmail: clearPendingGoogleLink
+          ? null
+          : (pendingGoogleEmail ?? this.pendingGoogleEmail),
+      pendingGoogleCredential: clearPendingGoogleLink
+          ? null
+          : (pendingGoogleCredential ?? this.pendingGoogleCredential),
     );
   }
 }

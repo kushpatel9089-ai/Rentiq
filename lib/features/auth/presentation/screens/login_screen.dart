@@ -21,6 +21,7 @@ import '../../../../core/widgets/rent_brand_logo.dart';
 import '../../../../core/widgets/segmented_pill_toggle.dart';
 import '../../../../routes.dart';
 import '../../domain/auth_state.dart';
+import '../google_sign_in_helper.dart';
 import '../providers/auth_provider.dart';
 import 'otp_screen.dart';
 
@@ -42,13 +43,6 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
     _emailController.dispose();
     _emailFocus.dispose();
     super.dispose();
-  }
-
-  String _dashboardRouteForCurrentUser() {
-    final role = ref.read(authProvider).currentUser.role;
-    return role == UserRole.provider
-        ? AppRoutes.providerDashboard
-        : AppRoutes.home;
   }
 
   void _showErrorWithRetry(String message, VoidCallback onRetry) {
@@ -75,19 +69,11 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
     }
   }
 
-  Future<void> _submitGoogle() async {
-    try {
-      await ref.read(authProvider.notifier).signInWithGoogle();
-      if (!mounted) return;
-      context.go(_dashboardRouteForCurrentUser());
-    } on AuthOtpException catch (e) {
-      if (!mounted) return;
-      _showErrorWithRetry(e.message, _submitGoogle);
-    } catch (_) {
-      if (!mounted) return;
-      _showErrorWithRetry(AppStrings.authFailedFallback, _submitGoogle);
-    }
-  }
+  Future<void> _submitGoogle() => runGoogleSignInFlow(
+        context: context,
+        ref: ref,
+        role: ref.read(authProvider).selectedRole,
+      );
 
   void _openDebugDiagnostics() {
     if (!kDebugMode) return;
@@ -210,7 +196,9 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                                       height: 50,
                                       isLoading: auth.isLoading,
                                       onPressed:
-                                          auth.isLoading ? null : _sendOtp,
+                                          (auth.isLoading || auth.isGoogleLoading)
+                                              ? null
+                                              : _sendOtp,
                                     ),
                                     if (auth.isLoading && isWakingServer) ...[
                                       const SizedBox(height: 12),
@@ -256,13 +244,16 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                                     OutlinedPillButton(
                                       label: AppStrings.continueWithGoogle,
                                       borderRadius: AppSpacing.radiusMd,
+                                      isLoading: auth.isGoogleLoading,
                                       leading: SvgPicture.asset(
                                         AppAssets.googleGSvg,
                                         width: 20,
                                         height: 20,
                                       ),
                                       onPressed:
-                                          auth.isLoading ? null : _submitGoogle,
+                                          (auth.isLoading || auth.isGoogleLoading)
+                                              ? null
+                                              : _submitGoogle,
                                     ),
                                     const Spacer(),
                                     const SizedBox(height: 24),

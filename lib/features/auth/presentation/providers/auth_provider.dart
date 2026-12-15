@@ -373,7 +373,9 @@ class AuthNotifier extends Notifier<AuthState> {
         selectedRole: user.role,
         currentUser: user,
         isLoading: false,
+        isGoogleLoading: false,
         clearSessionEndedMessage: true,
+        clearPendingGoogleLink: true,
       ),
     );
   }
@@ -382,6 +384,7 @@ class AuthNotifier extends Notifier<AuthState> {
     required String email,
     UserRole? role,
   }) async {
+    if (state.isLoading || state.isGoogleLoading) return;
     final effectiveRole = role ?? state.selectedRole;
     state = state.copyWith(isLoading: true, selectedRole: effectiveRole);
     try {
@@ -400,15 +403,21 @@ class AuthNotifier extends Notifier<AuthState> {
     UserRole? role,
     PendingRegistrationData? registration,
   }) async {
+    if (state.isLoading || state.isGoogleLoading) return;
     final effectiveRole = registration?.role ?? role ?? state.selectedRole;
+    final pendingCred = state.pendingGoogleCredential;
     state = state.copyWith(isLoading: true, selectedRole: effectiveRole);
     try {
-      final user = await ref.read(authRepositoryProvider).verifyOtp(
+      final repo = ref.read(authRepositoryProvider);
+      final user = await repo.verifyOtp(
             email: email,
             otp: otp,
             role: effectiveRole,
             registration: registration,
           );
+      if (pendingCred != null) {
+        await repo.linkPendingCredential(pendingCred);
+      }
       await _saveAuthenticatedSession(user);
     } finally {
       if (state.isLoading) {
@@ -418,16 +427,34 @@ class AuthNotifier extends Notifier<AuthState> {
   }
 
   Future<void> signInWithGoogle({UserRole? role}) async {
+    if (state.isGoogleLoading || state.isLoading) return;
     final effectiveRole = role ?? state.selectedRole;
-    state = state.copyWith(isLoading: true, selectedRole: effectiveRole);
+    state = state.copyWith(
+      isGoogleLoading: true,
+      selectedRole: effectiveRole,
+      clearPendingGoogleLink: true,
+    );
     try {
       final user =
           await ref.read(authRepositoryProvider).signInWithGoogle(effectiveRole);
       await _saveAuthenticatedSession(user);
+    } on AuthLinkAccountException catch (e) {
+      state = state.copyWith(
+        pendingGoogleEmail: e.email,
+        pendingGoogleCredential: e.pendingCredential,
+      );
+      rethrow;
     } finally {
-      if (state.isLoading) {
-        state = state.copyWith(isLoading: false);
+      if (state.isGoogleLoading) {
+        state = state.copyWith(isGoogleLoading: false);
       }
+    }
+  }
+
+  void clearPendingGoogleLink() {
+    if (state.pendingGoogleCredential != null ||
+        state.pendingGoogleEmail != null) {
+      state = state.copyWith(clearPendingGoogleLink: true);
     }
   }
 

@@ -72,6 +72,10 @@
 	<string>Rentiq accesses your photo library to upload product images, profile avatars, and KYC verification documents.</string>
 	<key>NSPhotoLibraryAddUsageDescription</key>
 	<string>Rentiq saves downloaded rental invoice PDFs when requested.</string>
+	<key>GIDClientID</key>
+	<string>8627158144-670jc8ecfa67bkcgjotummnq33l1ujhe.apps.googleusercontent.com</string>
+	<key>GIDServerClientID</key>
+	<string>8627158144-v8l2dp0l3166rnoiesfeks2mvmfi0jkd.apps.googleusercontent.com</string>
 	<key>CFBundleURLTypes</key>
 	<array>
 		<dict>

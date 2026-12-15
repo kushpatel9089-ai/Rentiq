@@ -13,6 +13,7 @@ class OutlinedPillButton extends StatelessWidget {
     this.height = 50,
     this.borderRadius = AppSpacing.radiusPill,
     this.textColor = AppColors.textPrimary,
+    this.isLoading = false,
   });
 
   final String label;
@@ -21,6 +22,7 @@ class OutlinedPillButton extends StatelessWidget {
   final double height;
   final double borderRadius;
   final Color textColor;
+  final bool isLoading;
 
   @override
   Widget build(BuildContext context) {
@@ -34,30 +36,41 @@ class OutlinedPillButton extends StatelessWidget {
           side: const BorderSide(color: AppColors.border, width: 1.2),
         ),
         child: InkWell(
-          onTap: onPressed,
+          onTap: isLoading ? null : onPressed,
           borderRadius: BorderRadius.circular(borderRadius),
           child: Padding(
             padding: const EdgeInsets.symmetric(horizontal: 14),
-            child: Row(
-              mainAxisAlignment: MainAxisAlignment.center,
-              children: [
-                if (leading != null) ...[
-                  leading!,
-                  const SizedBox(width: 10),
-                ],
-                Flexible(
-                  child: Text(
-                    label,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: AppTypography.button(color: textColor).copyWith(
-                      fontSize: 14.5,
-                      fontWeight: FontWeight.w500,
+            child: isLoading
+                ? Center(
+                    child: SizedBox(
+                      width: 20,
+                      height: 20,
+                      child: CircularProgressIndicator(
+                        strokeWidth: 2,
+                        color: textColor,
+                      ),
                     ),
+                  )
+                : Row(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    children: [
+                      if (leading != null) ...[
+                        leading!,
+                        const SizedBox(width: 10),
+                      ],
+                      Flexible(
+                        child: Text(
+                          label,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: AppTypography.button(color: textColor).copyWith(
+                            fontSize: 14.5,
+                            fontWeight: FontWeight.w500,
+                          ),
+                        ),
+                      ),
+                    ],
                   ),
-                ),
-              ],
-            ),
           ),
         ),
       ),
