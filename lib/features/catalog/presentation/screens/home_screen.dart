@@ -87,20 +87,13 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                 children: [
                   Row(
                     children: [
-                      Container(
-                        width: 40,
-                        height: 40,
-                        padding: const EdgeInsets.all(4),
-                        decoration: BoxDecoration(
-                          color: AppColors.surfaceSubtle,
-                          borderRadius: BorderRadius.circular(12),
-                          border: Border.all(color: AppColors.border),
-                        ),
+                      ClipRRect(
+                        borderRadius: BorderRadius.circular(11),
                         child: const HighQualityImage(
                           source: AppAssets.rentiqLogo,
-                          width: 32,
-                          height: 32,
-                          fit: BoxFit.contain,
+                          width: 40,
+                          height: 40,
+                          fit: BoxFit.cover,
                         ),
                       ),
                       const SizedBox(width: 10),

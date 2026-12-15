@@ -31,28 +31,38 @@ class RentBrandLogo extends StatelessWidget {
       children: [
         if (darkBackground)
           Container(
-            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
             decoration: BoxDecoration(
-              color: AppColors.background,
-              borderRadius: BorderRadius.circular(AppSpacing.radiusLg),
+              borderRadius: BorderRadius.circular(AppSpacing.radiusLg + 2),
+              border: Border.all(
+                color: AppColors.textOnDark.withValues(alpha: 0.16),
+                width: 1,
+              ),
             ),
-            child: Image.asset(
-              AppAssets.rentiqLogo,
-              height: logoDimension * 0.84,
-              fit: BoxFit.contain,
-              filterQuality: FilterQuality.high,
-              semanticLabel: AppStrings.appTitle,
+            child: ClipRRect(
+              borderRadius: BorderRadius.circular(AppSpacing.radiusLg + 1),
+              child: Image.asset(
+                AppAssets.rentiqLogo,
+                width: logoDimension * 0.88,
+                height: logoDimension * 0.88,
+                fit: BoxFit.cover,
+                filterQuality: FilterQuality.high,
+                semanticLabel: AppStrings.appTitle,
+              ),
             ),
           )
         else
-          Image.asset(
-            AppAssets.rentiqLogo,
-            height: logoDimension,
-            fit: BoxFit.contain,
-            filterQuality: FilterQuality.high,
-            semanticLabel: AppStrings.appTitle,
+          ClipRRect(
+            borderRadius: BorderRadius.circular(AppSpacing.radiusLg),
+            child: Image.asset(
+              AppAssets.rentiqLogo,
+              width: logoDimension,
+              height: logoDimension,
+              fit: BoxFit.cover,
+              filterQuality: FilterQuality.high,
+              semanticLabel: AppStrings.appTitle,
+            ),
           ),
-        const SizedBox(height: 6),
+        const SizedBox(height: 8),
         Text(
           tagline,
           style: AppTypography.bodySmall(color: taglineColor).copyWith(
