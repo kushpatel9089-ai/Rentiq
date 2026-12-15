@@ -384,6 +384,7 @@ class RentalBooking {
   RentalBooking copyWith({
     BookingStatus? status,
     bool? hasReviewed,
+    DeliveryAddress? address,
   }) {
     return RentalBooking(
       id: id,
@@ -401,7 +402,7 @@ class RentalBooking {
       securityDeposit: securityDeposit,
       totalPaid: totalPaid,
       status: status ?? this.status,
-      address: address,
+      address: address ?? this.address,
       paymentMethod: paymentMethod,
       deliveryPartnerName: deliveryPartnerName,
       deliveryPartnerRating: deliveryPartnerRating,

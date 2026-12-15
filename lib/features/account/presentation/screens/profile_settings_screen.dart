@@ -282,11 +282,6 @@ class ProfileSettingsScreen extends ConsumerWidget {
                               label: 'About Rentiq',
                               onTap: () => context.push(AppRoutes.about),
                             ),
-                            SettingsMenuItem(
-                              icon: Icons.settings_outlined,
-                              label: 'Settings',
-                              onTap: () => context.push(AppRoutes.settings),
-                            ),
                           ],
                         ),
                         const SizedBox(height: 14),

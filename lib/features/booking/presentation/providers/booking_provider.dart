@@ -1,5 +1,8 @@
 import 'dart:async';
+import 'dart:developer' as developer;
 
+import 'package:firebase_auth/firebase_auth.dart';
+import 'package:firebase_core/firebase_core.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../../core/services/api_client.dart';
@@ -21,17 +24,57 @@ final paymentRepositoryProvider = Provider<PaymentRepository>((ref) {
 class AddressesNotifier extends Notifier<List<DeliveryAddress>> {
   StreamSubscription<List<DeliveryAddress>>? _sub;
 
+  String _resolveUid({required bool forWrite}) {
+    final authUid = ref.read(authProvider).currentUser.id.trim();
+    if (Firebase.apps.isNotEmpty) {
+      final fbUid = FirebaseAuth.instance.currentUser?.uid.trim() ?? '';
+      if (forWrite && fbUid.isEmpty) {
+        throw const AddressOperationException(
+          'Please sign in again to manage delivery addresses.',
+          code: 'unauthenticated',
+        );
+      }
+      return fbUid.isNotEmpty ? fbUid : authUid;
+    }
+    return authUid;
+  }
+
+  List<DeliveryAddress> _mergeSaved(
+    List<DeliveryAddress> current,
+    DeliveryAddress saved,
+  ) {
+    final base = saved.isDefault
+        ? [for (final a in current) a.copyWith(isDefault: a.id == saved.id)]
+        : [...current];
+    final idx = base.indexWhere((a) => a.id == saved.id);
+    if (idx >= 0) {
+      base[idx] = saved;
+      return base;
+    }
+    return [...base, saved];
+  }
+
   @override
   List<DeliveryAddress> build() {
-    final uid = ref.watch(authProvider.select((s) => s.currentUser.id));
+    final authUid = ref.watch(authProvider.select((s) => s.currentUser.id)).trim();
+    final uid = Firebase.apps.isNotEmpty
+        ? (FirebaseAuth.instance.currentUser?.uid.trim() ?? authUid)
+        : authUid;
     unawaited(_sub?.cancel());
     if (uid.isNotEmpty) {
       _sub = ref
           .read(bookingRepositoryProvider)
           .watchSavedAddresses(uid)
-          .listen((list) {
-        state = list;
-      });
+          .listen(
+            (list) => state = list,
+            onError: (Object err, StackTrace st) {
+              developer.log(
+                'watchSavedAddresses error for $uid: $err',
+                name: 'rentiq.address',
+                stackTrace: st,
+              );
+            },
+          );
     }
     ref.onDispose(() {
       unawaited(_sub?.cancel());
@@ -42,31 +85,40 @@ class AddressesNotifier extends Notifier<List<DeliveryAddress>> {
   DeliveryAddress? get defaultAddress =>
       state.where((a) => a.isDefault).firstOrNull ?? state.firstOrNull;
 
-  Future<void> addAddress(DeliveryAddress address) async {
-    final uid = ref.read(authProvider).currentUser.id;
-    if (uid.isEmpty) {
-      state = [...state, address];
-      return;
-    }
-    await ref.read(bookingRepositoryProvider).saveAddress(uid, address);
+  Future<DeliveryAddress> addAddress(DeliveryAddress address) async {
+    final uid = _resolveUid(forWrite: true);
+    final candidate = state.isEmpty ? address.copyWith(isDefault: true) : address;
+    final saved =
+        await ref.read(bookingRepositoryProvider).saveAddress(uid, candidate);
+    final normalized = state.isEmpty ? saved.copyWith(isDefault: true) : saved;
+    state = _mergeSaved(state, normalized);
+    return normalized;
   }
 
-  Future<void> updateAddress(DeliveryAddress updated) async {
-    final uid = ref.read(authProvider).currentUser.id;
-    if (uid.isEmpty) return;
-    await ref.read(bookingRepositoryProvider).saveAddress(uid, updated);
+  Future<DeliveryAddress> updateAddress(DeliveryAddress updated) async {
+    final uid = _resolveUid(forWrite: true);
+    final saved =
+        await ref.read(bookingRepositoryProvider).saveAddress(uid, updated);
+    state = _mergeSaved(state, saved);
+    return saved;
   }
 
   Future<void> deleteAddress(String id) async {
-    final uid = ref.read(authProvider).currentUser.id;
-    if (uid.isEmpty) return;
+    final uid = _resolveUid(forWrite: true);
     await ref.read(bookingRepositoryProvider).deleteAddress(uid, id);
+    final remaining = state.where((a) => a.id != id).toList();
+    if (remaining.isNotEmpty && !remaining.any((a) => a.isDefault)) {
+      remaining[0] = remaining[0].copyWith(isDefault: true);
+    }
+    state = remaining;
   }
 
   Future<void> setDefault(String id) async {
-    final uid = ref.read(authProvider).currentUser.id;
-    if (uid.isEmpty) return;
+    final uid = _resolveUid(forWrite: true);
     await ref.read(bookingRepositoryProvider).setDefaultAddress(uid, id);
+    state = [
+      for (final a in state) a.copyWith(isDefault: a.id == id),
+    ];
   }
 }
 
@@ -189,6 +241,24 @@ class BookingDraftNotifier extends Notifier<BookingDraft> {
 
   @override
   BookingDraft build() {
+    ref.listen<List<DeliveryAddress>>(addressesProvider, (_, addresses) {
+      if (addresses.isEmpty) {
+        if (!state.address.isEmpty) {
+          state = state.copyWith(address: const DeliveryAddress.empty());
+        }
+        return;
+      }
+      final fallback =
+          addresses.where((a) => a.isDefault).firstOrNull ?? addresses.first;
+      if (state.address.isEmpty) {
+        state = state.copyWith(address: fallback);
+        return;
+      }
+      final match =
+          addresses.where((a) => a.id == state.address.id).firstOrNull;
+      state = state.copyWith(address: match ?? fallback);
+    });
+
     final defaultAddr = ref.read(addressesProvider.notifier).defaultAddress ??
         const DeliveryAddress.empty();
     final start = todayDate.add(const Duration(days: 1));

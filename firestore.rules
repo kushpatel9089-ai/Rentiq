@@ -122,7 +122,12 @@ service cloud.firestore {
 
       match /addresses/{addressId} {
         allow read: if isAdmin() || isOwner(uid);
-        allow create, update: if isOwner(uid) && isValidAddress(request.resource.data);
+        allow create: if isOwner(uid) && isValidAddress(request.resource.data);
+        allow update: if isOwner(uid) && (
+          isValidAddress(request.resource.data) ||
+          (request.resource.data.diff(resource.data).affectedKeys().hasOnly(['isDefault', 'updatedAt']) &&
+            request.resource.data.isDefault is bool)
+        );
         allow delete: if isOwner(uid) || isAdmin();
       }
 

@@ -19,10 +19,9 @@ Future<void> main() async {
   // Resolve persisted Firebase Auth + cached role/profile and local settings
   // before first frame so the native splash holds cleanly and opens ready.
   final container = ProviderContainer();
-  await Future.wait([
-    container.read(notificationPreferencesProvider.notifier).loadLocalCache(),
-    container.read(appLanguageProvider.notifier).loadLocalCache(),
-  ]);
+  await container
+      .read(notificationPreferencesProvider.notifier)
+      .loadLocalCache();
   final initialAuth =
       await container.read(authProvider.notifier).initializeSession();
   appRouter.go(resolvePostAuthRoute(initialAuth));

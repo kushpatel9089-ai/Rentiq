@@ -9,6 +9,7 @@ import '../../../../core/widgets/app_header_bar.dart';
 import '../../../../core/widgets/primary_pill_button.dart';
 import '../../../../core/widgets/status_badge.dart';
 import '../../../../routes.dart';
+import '../../../booking/domain/booking.dart';
 import '../../../booking/presentation/providers/booking_provider.dart';
 import '../../../booking/presentation/widgets/address_form_sheet.dart';
 
@@ -109,31 +110,37 @@ class ManageAddressesScreen extends ConsumerWidget {
                                         ),
                                       ),
                                       IconButton(
+                                        tooltip: 'Edit address',
+                                        constraints: const BoxConstraints(
+                                          minWidth: 40,
+                                          minHeight: 40,
+                                        ),
+                                        padding: EdgeInsets.zero,
                                         visualDensity: VisualDensity.compact,
-                                        onPressed: () {
-                                          showAddressFormSheet(
+                                        onPressed: () async {
+                                          final updated =
+                                              await showAddressFormSheet(
                                             context,
                                             existing: addr,
-                                            onSave: (updated) {
-                                              ref
-                                                  .read(addressesProvider
-                                                      .notifier)
-                                                  .updateAddress(updated);
-                                              if (updated.isDefault ||
+                                            onSave: (edited) => ref
+                                                .read(addressesProvider.notifier)
+                                                .updateAddress(edited),
+                                          );
+                                          if (updated != null &&
+                                              (updated.isDefault ||
                                                   ref
                                                           .read(
                                                             bookingDraftProvider,
                                                           )
                                                           .address
                                                           .id ==
-                                                      updated.id) {
-                                                ref
-                                                    .read(bookingDraftProvider
-                                                        .notifier)
-                                                    .setAddress(updated);
-                                              }
-                                            },
-                                          );
+                                                      updated.id)) {
+                                            ref
+                                                .read(
+                                                  bookingDraftProvider.notifier,
+                                                )
+                                                .setAddress(updated);
+                                          }
                                         },
                                         icon: const Icon(
                                           Icons.edit_outlined,
@@ -142,32 +149,53 @@ class ManageAddressesScreen extends ConsumerWidget {
                                         ),
                                       ),
                                       IconButton(
+                                        tooltip: 'Delete address',
+                                        constraints: const BoxConstraints(
+                                          minWidth: 40,
+                                          minHeight: 40,
+                                        ),
+                                        padding: EdgeInsets.zero,
                                         visualDensity: VisualDensity.compact,
                                         onPressed: () =>
                                             showDeleteAddressDialog(
                                           context,
                                           address: addr,
-                                          onConfirm: () {
-                                            ref
-                                                .read(
-                                                    addressesProvider.notifier)
-                                                .deleteAddress(addr.id);
-                                            final nextDef = ref
-                                                .read(
-                                                    addressesProvider.notifier)
-                                                .defaultAddress;
-                                            if (nextDef != null &&
+                                          onConfirm: () async {
+                                            try {
+                                              await ref
+                                                  .read(
+                                                    addressesProvider.notifier,
+                                                  )
+                                                  .deleteAddress(addr.id);
+                                              final nextDef = ref
+                                                  .read(
+                                                    addressesProvider.notifier,
+                                                  )
+                                                  .defaultAddress;
+                                              if (ref
+                                                      .read(
+                                                        bookingDraftProvider,
+                                                      )
+                                                      .address
+                                                      .id ==
+                                                  addr.id) {
                                                 ref
-                                                        .read(
-                                                          bookingDraftProvider,
-                                                        )
-                                                        .address
-                                                        .id ==
-                                                    addr.id) {
-                                              ref
-                                                  .read(bookingDraftProvider
-                                                      .notifier)
-                                                  .setAddress(nextDef);
+                                                    .read(
+                                                      bookingDraftProvider
+                                                          .notifier,
+                                                    )
+                                                    .setAddress(
+                                                      nextDef ??
+                                                          const DeliveryAddress.empty(),
+                                                    );
+                                              }
+                                            } catch (e) {
+                                              if (context.mounted) {
+                                                showAddressErrorSnackBar(
+                                                  context,
+                                                  e,
+                                                );
+                                              }
                                             }
                                           },
                                         ),
@@ -195,15 +223,26 @@ class ManageAddressesScreen extends ConsumerWidget {
                                   if (!addr.isDefault) ...[
                                     const SizedBox(height: 8),
                                     GestureDetector(
-                                      onTap: () {
-                                        ref
-                                            .read(addressesProvider.notifier)
-                                            .setDefault(addr.id);
-                                        ref
-                                            .read(bookingDraftProvider.notifier)
-                                            .setAddress(
-                                              addr.copyWith(isDefault: true),
+                                      onTap: () async {
+                                        try {
+                                          await ref
+                                              .read(addressesProvider.notifier)
+                                              .setDefault(addr.id);
+                                          ref
+                                              .read(
+                                                bookingDraftProvider.notifier,
+                                              )
+                                              .setAddress(
+                                                addr.copyWith(isDefault: true),
+                                              );
+                                        } catch (e) {
+                                          if (context.mounted) {
+                                            showAddressErrorSnackBar(
+                                              context,
+                                              e,
                                             );
+                                          }
+                                        }
                                       },
                                       child: Text(
                                         'Set as Default Address',
@@ -228,20 +267,19 @@ class ManageAddressesScreen extends ConsumerWidget {
                   ),
                   child: PrimaryPillButton(
                     label: '+ Add New Address',
-                    onPressed: () {
-                      showAddressFormSheet(
+                    onPressed: () async {
+                      final saved = await showAddressFormSheet(
                         context,
-                        onSave: (addr) {
-                          ref
-                              .read(addressesProvider.notifier)
-                              .addAddress(addr);
-                          if (addr.isDefault) {
-                            ref
-                                .read(bookingDraftProvider.notifier)
-                                .setAddress(addr);
-                          }
-                        },
+                        forceDefault: addresses.isEmpty,
+                        onSave: (addr) => ref
+                            .read(addressesProvider.notifier)
+                            .addAddress(addr),
                       );
+                      if (saved != null && saved.isDefault) {
+                        ref
+                            .read(bookingDraftProvider.notifier)
+                            .setAddress(saved);
+                      }
                     },
                   ),
                 ),

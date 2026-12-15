@@ -12,7 +12,6 @@ import '../features/account/presentation/screens/notification_settings_screen.da
 import '../features/account/presentation/screens/notifications_screen.dart';
 import '../features/account/presentation/screens/payment_methods_screen.dart';
 import '../features/account/presentation/screens/profile_settings_screen.dart';
-import '../features/account/presentation/screens/settings_screen.dart';
 import '../features/auth/domain/auth_state.dart';
 import '../features/auth/presentation/providers/auth_provider.dart';
 import '../features/auth/presentation/screens/login_screen.dart';
@@ -83,7 +82,6 @@ abstract final class AppRoutes {
   static const String manageAddresses = '/manage-addresses';
   static const String paymentMethods = '/payment-methods';
   static const String notificationSettings = '/notification-settings';
-  static const String settings = '/settings';
   static const String profileBookings = '/profile/bookings';
   static const String profileWishlist = '/profile/wishlist';
   static const String legal = '/legal/:docType';
@@ -514,10 +512,6 @@ final GoRouter appRouter = GoRouter(
     GoRoute(
       path: AppRoutes.notificationSettings,
       builder: (context, state) => const NotificationSettingsScreen(),
-    ),
-    GoRoute(
-      path: AppRoutes.settings,
-      builder: (context, state) => const SettingsScreen(),
     ),
     GoRoute(
       path: AppRoutes.legal,

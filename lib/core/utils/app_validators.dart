@@ -29,4 +29,28 @@ abstract final class AppValidators {
     }
     return null;
   }
+
+  static String? minLengthField(
+    String? value, {
+    required int min,
+    required String emptyMessage,
+    required String shortMessage,
+  }) {
+    final trimmed = (value ?? '').trim();
+    if (trimmed.isEmpty) {
+      return emptyMessage;
+    }
+    if (trimmed.length < min) {
+      return shortMessage;
+    }
+    return null;
+  }
+
+  static String? pincode(String? value) {
+    final trimmed = (value ?? '').trim();
+    if (!RegExp(r'^\d{6}$').hasMatch(trimmed)) {
+      return 'Enter a valid 6-digit pincode';
+    }
+    return null;
+  }
 }

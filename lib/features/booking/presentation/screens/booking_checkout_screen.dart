@@ -11,6 +11,7 @@ import '../../../../core/widgets/high_quality_image.dart';
 import '../../../../core/widgets/primary_pill_button.dart';
 import '../../../../routes.dart';
 import '../../../catalog/presentation/providers/catalog_provider.dart';
+import '../../domain/booking.dart';
 import '../providers/booking_provider.dart';
 import '../widgets/address_form_sheet.dart';
 
@@ -22,14 +23,22 @@ class BookingCheckoutScreen extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final draft = ref.watch(bookingDraftProvider);
     final addresses = ref.watch(addressesProvider);
-    final hasAddress = addresses.isNotEmpty;
+    final selectedOrDefaultAddress = draft.address.isEmpty
+        ? (addresses.where((a) => a.isDefault).firstOrNull ??
+            addresses.firstOrNull ??
+            const DeliveryAddress.empty())
+        : draft.address;
+    final hasAddress = addresses.isNotEmpty && !selectedOrDefaultAddress.isEmpty;
     final products = ref.watch(productsProvider).value;
     final fallbackProduct = (products != null && products.isNotEmpty)
         ? products.first
         : null;
-    final effectiveDraft = draft.product != null || fallbackProduct == null
-        ? draft
-        : draft.copyWith(product: fallbackProduct);
+    final effectiveDraft = (draft.product != null || fallbackProduct == null)
+        ? draft.copyWith(address: selectedOrDefaultAddress)
+        : draft.copyWith(
+            product: fallbackProduct,
+            address: selectedOrDefaultAddress,
+          );
     final product = effectiveDraft.product;
 
     if (product == null) {
@@ -223,7 +232,7 @@ class BookingCheckoutScreen extends ConsumerWidget {
                                       children: [
                                         Text(
                                           hasAddress
-                                              ? effectiveDraft.address.label
+                                              ? selectedOrDefaultAddress.label
                                               : 'No address saved',
                                           style: AppTypography.cardTitle()
                                               .copyWith(fontSize: 14),
@@ -231,8 +240,8 @@ class BookingCheckoutScreen extends ConsumerWidget {
                                         const SizedBox(height: 2),
                                         Text(
                                           hasAddress
-                                              ? effectiveDraft
-                                                  .address.addressLine
+                                              ? selectedOrDefaultAddress
+                                                  .addressLine
                                               : 'Tap Change to add a delivery address.',
                                           style: AppTypography.bodySmall(
                                             color: AppColors.textSecondary,
@@ -387,10 +396,19 @@ class BookingCheckoutScreen extends ConsumerWidget {
                         _showAddressPicker(context, ref);
                         return;
                       }
-                      if (draft.product == null) {
-                        ref
-                            .read(bookingDraftProvider.notifier)
-                            .initForProduct(product);
+                      if (draft.product == null ||
+                          (draft.address.isEmpty &&
+                              !selectedOrDefaultAddress.isEmpty)) {
+                        if (draft.product == null) {
+                          ref
+                              .read(bookingDraftProvider.notifier)
+                              .initForProduct(product);
+                        }
+                        if (!selectedOrDefaultAddress.isEmpty) {
+                          ref
+                              .read(bookingDraftProvider.notifier)
+                              .setAddress(selectedOrDefaultAddress);
+                        }
                       }
                       context.push(AppRoutes.payment);
                     },

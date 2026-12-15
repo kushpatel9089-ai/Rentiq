@@ -12,7 +12,6 @@ import 'package:rentiq/features/account/presentation/screens/help_support_screen
 import 'package:rentiq/features/account/presentation/screens/manage_addresses_screen.dart';
 import 'package:rentiq/features/account/presentation/screens/notifications_screen.dart';
 import 'package:rentiq/features/account/presentation/screens/profile_settings_screen.dart';
-import 'package:rentiq/features/account/presentation/screens/settings_screen.dart';
 import 'package:rentiq/features/auth/domain/auth_state.dart';
 import 'package:rentiq/features/auth/presentation/screens/login_screen.dart';
 import 'package:rentiq/features/auth/presentation/screens/onboarding_screen.dart';
@@ -253,7 +252,6 @@ void main() {
         (name: 'MyRentalsScreen', widget: const MyRentalsScreen()),
         (name: 'NotificationsScreen', widget: const NotificationsScreen()),
         (name: 'ProfileSettingsScreen', widget: const ProfileSettingsScreen()),
-        (name: 'SettingsScreen', widget: const SettingsScreen()),
         (name: 'WishlistScreen', widget: const WishlistScreen()),
         (name: 'ManageAddressesScreen', widget: const ManageAddressesScreen()),
         (name: 'HelpSupportScreen', widget: const HelpSupportScreen()),

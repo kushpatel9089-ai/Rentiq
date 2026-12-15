@@ -36,9 +36,16 @@ class ProductDetailsScreen extends ConsumerStatefulWidget {
 }
 
 class _ProductDetailsScreenState extends ConsumerState<ProductDetailsScreen> {
+  final PageController _galleryController = PageController();
   RentalPlanType _selectedPlan = RentalPlanType.days;
   int _galleryIndex = 0;
   bool _startingChat = false;
+
+  @override
+  void dispose() {
+    _galleryController.dispose();
+    super.dispose();
+  }
 
   Future<void> _openChat(Product product) async {
     if (_startingChat || product.providerId.isEmpty) return;
@@ -98,9 +105,13 @@ class _ProductDetailsScreenState extends ConsumerState<ProductDetailsScreen> {
             ),
           );
         }
-        final gallery = product.images.isNotEmpty
-            ? product.images
-            : (product.imageAsset.isNotEmpty ? [product.imageAsset] : <String>[]);
+        final gallery = (product.images.isNotEmpty
+                ? product.images
+                : (product.imageAsset.isNotEmpty
+                    ? [product.imageAsset]
+                    : <String>[]))
+            .where((s) => s.trim().isNotEmpty)
+            .toList();
         final liveReviews = reviewsAsync.value ?? product.reviews;
         final isWishlisted = wishlist.contains(product.id);
         final planIndex = _selectedPlan.index;
@@ -178,65 +189,151 @@ class _ProductDetailsScreenState extends ConsumerState<ProductDetailsScreen> {
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
-                            Container(
-                              width: double.infinity,
-                              height: 304,
-                              padding: const EdgeInsets.all(20),
-                              decoration: BoxDecoration(
-                                color: AppColors.mintSoft,
-                                borderRadius: BorderRadius.circular(22),
-                              ),
-                              alignment: Alignment.center,
-                              child: gallery.isEmpty
-                                  ? const Icon(
-                                      Icons.inventory_2_outlined,
-                                      size: 56,
-                                      color: AppColors.deepMint,
-                                    )
-                                  : Column(
-                                      children: [
-                                        Expanded(
-                                          child: PageView.builder(
-                                            itemCount: gallery.length,
-                                            onPageChanged: (i) => setState(
-                                              () => _galleryIndex = i,
-                                            ),
-                                            itemBuilder: (_, idx) =>
-                                                HighQualityImage(
-                                              source: gallery[idx],
-                                              fit: BoxFit.contain,
-                                            ),
-                                          ),
-                                        ),
-                                        if (gallery.length > 1) ...[
-                                          const SizedBox(height: 8),
-                                          Row(
-                                            mainAxisAlignment:
-                                                MainAxisAlignment.center,
-                                            children: List.generate(
-                                              gallery.length,
-                                              (i) => Container(
-                                                margin:
-                                                    const EdgeInsets.symmetric(
-                                                  horizontal: 3,
-                                                ),
-                                                width: i == _galleryIndex
-                                                    ? 14
-                                                    : 6,
-                                                height: 6,
-                                                decoration: BoxDecoration(
-                                                  color: i == _galleryIndex
-                                                      ? AppColors.primaryDark
-                                                      : AppColors.borderSubtle,
-                                                  borderRadius:
-                                                      BorderRadius.circular(3),
-                                                ),
+                            LayoutBuilder(
+                              builder: (context, constraints) {
+                                final galleryHeight =
+                                    (constraints.maxWidth * 0.78)
+                                        .clamp(220.0, 310.0);
+                                final activeDot = gallery.isEmpty
+                                    ? 0
+                                    : _galleryIndex.clamp(
+                                        0,
+                                        gallery.length - 1,
+                                      );
+
+                                return ClipRRect(
+                                  borderRadius: BorderRadius.circular(22),
+                                  child: ColoredBox(
+                                    color: AppColors.mintSoft,
+                                    child: SizedBox(
+                                      width: constraints.maxWidth,
+                                      height: galleryHeight,
+                                      child: gallery.isEmpty
+                                          ? const Center(
+                                              child: Icon(
+                                                Icons.inventory_2_outlined,
+                                                size: 56,
+                                                color: AppColors.deepMint,
                                               ),
+                                            )
+                                          : Stack(
+                                              fit: StackFit.expand,
+                                              children: [
+                                                PageView.builder(
+                                                  controller: _galleryController,
+                                                  itemCount: gallery.length,
+                                                  onPageChanged: (i) =>
+                                                      setState(
+                                                    () => _galleryIndex = i,
+                                                  ),
+                                                  itemBuilder: (_, idx) =>
+                                                      HighQualityImage(
+                                                    source: gallery[idx],
+                                                    width: constraints.maxWidth,
+                                                    height: galleryHeight,
+                                                    fit: BoxFit.cover,
+                                                    backgroundColor:
+                                                        AppColors.mintSoft,
+                                                    errorIconColor:
+                                                        AppColors.deepMint,
+                                                    fallbackIcon:
+                                                        Icons.inventory_2_outlined,
+                                                  ),
+                                                ),
+                                                if (gallery.length > 1)
+                                                  Positioned(
+                                                    left: 0,
+                                                    right: 0,
+                                                    bottom: 12,
+                                                    child: Center(
+                                                      child: Container(
+                                                        padding:
+                                                            const EdgeInsets.symmetric(
+                                                          horizontal: 10,
+                                                          vertical: 6,
+                                                        ),
+                                                        decoration: BoxDecoration(
+                                                          color: AppColors
+                                                              .primaryDark
+                                                              .withValues(
+                                                                alpha: 0.48,
+                                                              ),
+                                                          borderRadius:
+                                                              BorderRadius.circular(
+                                                            AppSpacing.radiusPill,
+                                                          ),
+                                                        ),
+                                                        child: Row(
+                                                          mainAxisSize:
+                                                              MainAxisSize.min,
+                                                          children:
+                                                              List.generate(
+                                                            gallery.length,
+                                                            (i) {
+                                                              final selected =
+                                                                  i ==
+                                                                      activeDot;
+                                                              return GestureDetector(
+                                                                onTap: () =>
+                                                                    _galleryController
+                                                                        .animateToPage(
+                                                                  i,
+                                                                  duration:
+                                                                      const Duration(
+                                                                    milliseconds:
+                                                                        260,
+                                                                  ),
+                                                                  curve: Curves
+                                                                      .easeOutCubic,
+                                                                ),
+                                                                behavior:
+                                                                    HitTestBehavior
+                                                                        .opaque,
+                                                                child:
+                                                                    AnimatedContainer(
+                                                                  duration:
+                                                                      const Duration(
+                                                                    milliseconds:
+                                                                        180,
+                                                                  ),
+                                                                  margin:
+                                                                      const EdgeInsets.symmetric(
+                                                                    horizontal:
+                                                                        3,
+                                                                  ),
+                                                                  width: selected
+                                                                      ? 14
+                                                                      : 6,
+                                                                  height: 6,
+                                                                  decoration:
+                                                                      BoxDecoration(
+                                                                    color: selected
+                                                                        ? AppColors
+                                                                            .mintTint
+                                                                        : AppColors
+                                                                            .textOnDark
+                                                                            .withValues(
+                                                                              alpha: 0.55,
+                                                                            ),
+                                                                    borderRadius:
+                                                                        BorderRadius.circular(
+                                                                      3,
+                                                                    ),
+                                                                  ),
+                                                                ),
+                                                              );
+                                                            },
+                                                          ),
+                                                        ),
+                                                      ),
+                                                    ),
+                                                  ),
+                                              ],
                                             ),
-                                          ),
-                                        ],
-                                      ],
                                     ),
+                                  ),
+                                );
+                              },
                             ),
                             const SizedBox(height: 18),
                             Row(

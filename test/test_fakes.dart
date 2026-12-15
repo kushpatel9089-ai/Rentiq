@@ -98,28 +98,6 @@ class FakeAuthRepository implements AuthRepository {
   @override
   Future<void> syncLastActiveRole(UserRole role) async {}
 
-  String? lastChangedPassword;
-  bool didDeleteAccount = false;
-
-  @override
-  bool hasPasswordProvider() => false;
-
-  @override
-  Future<void> changePassword({
-    String? currentPassword,
-    required String newPassword,
-  }) async {
-    lastChangedPassword = newPassword;
-  }
-
-  @override
-  Future<void> deleteAccount({
-    String? currentPassword,
-    String? otpCode,
-  }) async {
-    didDeleteAccount = true;
-  }
-
   @override
   Future<void> logout() async {}
 }
@@ -303,23 +281,35 @@ class FakeCatalogRepository implements CatalogRepository {
 }
 
 class FakeBookingRepository implements BookingRepository {
-  FakeBookingRepository({this.empty = false});
+  FakeBookingRepository({this.empty = false, this.throwOnSave});
   final bool empty;
+  Object? throwOnSave;
+  final _addrCtrl = StreamController<List<DeliveryAddress>>.broadcast();
+  int _nextId = 2;
+  DeliveryAddress? lastBookedAddress;
 
-  final List<DeliveryAddress> _addresses = [
-    const DeliveryAddress(
-      id: 'addr_1',
-      name: 'Test Renter',
-      phone: '9876543210',
-      houseFlat: '402 Skyline',
-      street: '100ft Road',
-      area: 'Satellite',
-      city: 'Ahmedabad',
-      stateName: 'Gujarat',
-      pincode: '380015',
-      isDefault: true,
-    ),
-  ];
+  late final List<DeliveryAddress> _addresses = empty
+      ? []
+      : [
+          const DeliveryAddress(
+            id: 'addr_1',
+            name: 'Test Renter',
+            phone: '9876543210',
+            houseFlat: '402 Skyline',
+            street: '100ft Road',
+            area: 'Satellite',
+            city: 'Ahmedabad',
+            stateName: 'Gujarat',
+            pincode: '380015',
+            isDefault: true,
+          ),
+        ];
+
+  void _emitAddresses() {
+    if (!_addrCtrl.isClosed) {
+      _addrCtrl.add(List.unmodifiable(_addresses));
+    }
+  }
 
   @override
   Stream<List<RentalBooking>> watchUserBookings(String uid) {
@@ -358,25 +348,65 @@ class FakeBookingRepository implements BookingRepository {
   }
 
   @override
-  Stream<List<DeliveryAddress>> watchSavedAddresses(String uid) =>
-      Stream.value(empty ? const [] : List.unmodifiable(_addresses));
+  Stream<List<DeliveryAddress>> watchSavedAddresses(String uid) async* {
+    yield List.unmodifiable(_addresses);
+    yield* _addrCtrl.stream;
+  }
 
   @override
   Future<DeliveryAddress> saveAddress(
     String uid,
     DeliveryAddress address,
   ) async {
-    _addresses.add(address);
-    return address;
+    if (throwOnSave != null) {
+      throw throwOnSave!;
+    }
+    final assignedId =
+        address.id.trim().isEmpty ? 'addr_${_nextId++}' : address.id.trim();
+    final isFirst = _addresses.isEmpty;
+    final effective = address.copyWith(
+      id: assignedId,
+      isDefault: isFirst ? true : address.isDefault,
+    );
+    if (effective.isDefault) {
+      for (var i = 0; i < _addresses.length; i++) {
+        _addresses[i] = _addresses[i].copyWith(isDefault: false);
+      }
+    }
+    final existingIdx = _addresses.indexWhere((a) => a.id == effective.id);
+    if (existingIdx >= 0) {
+      _addresses[existingIdx] = effective;
+    } else {
+      _addresses.add(effective);
+    }
+    _emitAddresses();
+    return effective;
   }
 
   @override
   Future<void> deleteAddress(String uid, String addressId) async {
+    if (throwOnSave != null) {
+      throw throwOnSave!;
+    }
     _addresses.removeWhere((a) => a.id == addressId);
+    if (_addresses.isNotEmpty && !_addresses.any((a) => a.isDefault)) {
+      _addresses[0] = _addresses[0].copyWith(isDefault: true);
+    }
+    _emitAddresses();
   }
 
   @override
-  Future<void> setDefaultAddress(String uid, String addressId) async {}
+  Future<void> setDefaultAddress(String uid, String addressId) async {
+    if (throwOnSave != null) {
+      throw throwOnSave!;
+    }
+    for (var i = 0; i < _addresses.length; i++) {
+      _addresses[i] = _addresses[i].copyWith(
+        isDefault: _addresses[i].id == addressId,
+      );
+    }
+    _emitAddresses();
+  }
 
   @override
   Future<RentalBooking> createBooking({
@@ -389,7 +419,37 @@ class FakeBookingRepository implements BookingRepository {
     required PaymentMethodType paymentMethod,
     String? promoCode,
   }) async {
-    return (await watchUserBookings('usr_test_1').first).first;
+    lastBookedAddress = address;
+    final prod = FakeCatalogRepository.buildSampleProducts().first;
+    final days = endDate.difference(startDate).inDays.clamp(1, 365);
+    return RentalBooking(
+      id: 'RLX-8499',
+      orderCode: '#RLX-8499',
+      providerId: 'prv_test_1',
+      invoiceId: 'RLX-8499',
+      product: prod,
+      planType: planType,
+      durationUnits: days,
+      quantity: quantity,
+      startDate: startDate,
+      endDate: endDate,
+      subtotal: prod.dailyPrice * days * quantity,
+      securityDeposit: prod.securityDeposit * quantity,
+      totalPaid: (prod.dailyPrice * days + prod.securityDeposit) * quantity,
+      status: BookingStatus.confirmed,
+      address: address,
+      paymentMethod: paymentMethod,
+      deliveryPartnerName: 'Assigned Partner',
+      deliveryPartnerRating: 4.9,
+      trackingSteps: const [
+        TrackingStep(
+          title: 'Order Confirmed',
+          timeLabel: 'Just now',
+          isCompleted: true,
+          isCurrent: true,
+        ),
+      ],
+    );
   }
 
   @override
@@ -513,9 +573,6 @@ class FakeAccountRepository implements AccountRepository {
     String uid,
     NotificationPreferences prefs,
   ) async {}
-
-  @override
-  Future<void> saveLanguagePreference(String uid, String languageName) async {}
 
   @override
   Future<void> submitKyc({
@@ -781,6 +838,7 @@ class FakeProviderNotificationRepository
 
 List<Override> buildTestOverrides({
   FakeAuthRepository? authRepo,
+  FakeBookingRepository? bookingRepo,
   bool emptyDatabase = false,
 }) {
   return [
@@ -792,7 +850,7 @@ List<Override> buildTestOverrides({
       FakeCatalogRepository(empty: emptyDatabase),
     ),
     bookingRepositoryProvider.overrideWithValue(
-      FakeBookingRepository(empty: emptyDatabase),
+      bookingRepo ?? FakeBookingRepository(empty: emptyDatabase),
     ),
     paymentRepositoryProvider.overrideWithValue(FakePaymentRepository()),
     accountRepositoryProvider.overrideWithValue(

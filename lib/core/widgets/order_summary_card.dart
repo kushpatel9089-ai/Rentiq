@@ -35,15 +35,22 @@ class OrderSummaryCard extends StatelessWidget {
         children: [
           Row(
             children: [
-              Container(
-                width: 60,
-                height: 60,
-                padding: const EdgeInsets.all(6),
-                decoration: BoxDecoration(
+              ClipRRect(
+                borderRadius: BorderRadius.circular(12),
+                child: ColoredBox(
                   color: AppColors.surfaceTile,
-                  borderRadius: BorderRadius.circular(12),
+                  child: SizedBox(
+                    width: 64,
+                    height: 64,
+                    child: HighQualityImage(
+                      source: imageAsset,
+                      width: 64,
+                      height: 64,
+                      fit: BoxFit.cover,
+                      fallbackIcon: Icons.inventory_2_outlined,
+                    ),
+                  ),
                 ),
-                child: HighQualityImage(source: imageAsset, fit: BoxFit.contain),
               ),
               const SizedBox(width: 12),
               Expanded(child: details),

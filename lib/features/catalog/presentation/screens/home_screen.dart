@@ -200,7 +200,15 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                         },
                       );
                     },
-                    loading: () => const SkeletonBox(height: 184, borderRadius: 18),
+                    loading: () => LayoutBuilder(
+                      builder: (context, constraints) {
+                        final h = (constraints.maxWidth * 0.54).clamp(180.0, 224.0);
+                        return SkeletonBox(
+                          height: h,
+                          borderRadius: AppSpacing.radiusLg,
+                        );
+                      },
+                    ),
                     error: (_, _) => const SizedBox.shrink(),
                   ),
                   const SizedBox(height: 20),
@@ -492,7 +500,8 @@ class _FeaturedProductCarouselState extends State<_FeaturedProductCarousel> {
   @override
   void didUpdateWidget(covariant _FeaturedProductCarousel oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (oldWidget.autoAdvanceDuration != widget.autoAdvanceDuration) {
+    if (oldWidget.autoAdvanceDuration != widget.autoAdvanceDuration ||
+        oldWidget.slides.length != widget.slides.length) {
       _startAutoPlay();
     }
   }
@@ -517,6 +526,18 @@ class _FeaturedProductCarouselState extends State<_FeaturedProductCarousel> {
     _autoPlayTimer = null;
   }
 
+  void _jumpToDot(int targetDot) {
+    if (!mounted || !_pageController.hasClients || widget.slides.isEmpty) return;
+    final len = widget.slides.length;
+    final currentMod = _virtualIndex % len;
+    final delta = targetDot - currentMod;
+    _pageController.animateToPage(
+      _virtualIndex + delta,
+      duration: const Duration(milliseconds: 300),
+      curve: Curves.easeOutCubic,
+    );
+  }
+
   @override
   void dispose() {
     _stopAutoPlay();
@@ -528,194 +549,278 @@ class _FeaturedProductCarouselState extends State<_FeaturedProductCarousel> {
   Widget build(BuildContext context) {
     final slides = widget.slides;
     final activeDot = _virtualIndex % slides.length;
+    final radius = BorderRadius.circular(AppSpacing.radiusLg);
 
-    return Container(
-      height: 184,
-      width: double.infinity,
-      decoration: BoxDecoration(
-        gradient: const LinearGradient(
-          begin: Alignment.centerLeft,
-          end: Alignment.centerRight,
-          colors: [
-            AppColors.primaryDark,
-            AppColors.bannerGradientEnd,
-          ],
-        ),
-        borderRadius: BorderRadius.circular(AppSpacing.radiusLg),
-      ),
-      clipBehavior: Clip.antiAlias,
-      child: Stack(
-        children: [
-          Listener(
-            onPointerDown: (_) {
-              _isDragging = true;
-              _stopAutoPlay();
-            },
-            onPointerUp: (_) {
-              if (_isDragging) {
-                _isDragging = false;
-                _startAutoPlay();
-              }
-            },
-            onPointerCancel: (_) {
-              if (_isDragging) {
-                _isDragging = false;
-                _startAutoPlay();
-              }
-            },
-            child: NotificationListener<ScrollNotification>(
-              onNotification: (notification) {
-                if (notification is ScrollStartNotification &&
-                    notification.dragDetails != null) {
-                  _isDragging = true;
-                  _stopAutoPlay();
-                } else if (notification is ScrollEndNotification &&
-                    _isDragging) {
-                  _isDragging = false;
-                  _startAutoPlay();
-                }
-                return false;
-              },
-              child: PageView.builder(
-                controller: _pageController,
-                onPageChanged: (idx) {
-                  if (mounted) {
-                    setState(() => _virtualIndex = idx);
-                  }
-                },
-                itemBuilder: (context, index) {
-                  final slide = slides[index % slides.length];
-                  return LayoutBuilder(
-                    builder: (context, constraints) {
-                      final imgWidth =
-                          (constraints.maxWidth * 0.38).clamp(96.0, 148.0);
-                      return Stack(
-                        children: [
-                          if (slide.imageUrl.isNotEmpty)
-                            Positioned(
-                              right: 12,
-                              top: 18,
-                              bottom: 24,
-                              child: SizedBox(
-                                width: imgWidth,
-                                child: HighQualityImage(
-                                  source: slide.imageUrl,
-                                  width: imgWidth,
-                                  fit: BoxFit.contain,
-                                  alignment: Alignment.centerRight,
-                                ),
-                              ),
-                            ),
-                          Padding(
-                            padding: EdgeInsets.fromLTRB(
-                              16,
-                              18,
-                              imgWidth + 18,
-                              32,
-                            ),
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                              children: [
-                                Text(
-                                  slide.pricePerDayLabel.isNotEmpty
-                                      ? '${slide.title}\n${slide.pricePerDayLabel}'
-                                      : '${slide.title}\n${slide.subtitle}',
-                                  maxLines: 2,
-                                  overflow: TextOverflow.ellipsis,
-                                  style: AppTypography.headlineMedium(
-                                    color: AppColors.textOnDark,
-                                  ).copyWith(
-                                    fontSize: constraints.maxWidth < 310
-                                        ? 15.5
-                                        : 17.5,
-                                    height: 1.24,
-                                  ),
-                                ),
-                                InkWell(
-                                  onTap: () => widget.onTapBanner(slide),
-                                  borderRadius: BorderRadius.circular(
-                                    AppSpacing.radiusPill,
-                                  ),
-                                  child: Container(
-                                    padding: const EdgeInsets.symmetric(
-                                      horizontal: 12,
-                                      vertical: 8,
+    return LayoutBuilder(
+      builder: (context, outerConstraints) {
+        final bannerWidth = outerConstraints.maxWidth;
+        final bannerHeight = (bannerWidth * 0.54).clamp(180.0, 224.0);
+        final textRightInset = (bannerWidth * 0.30).clamp(72.0, 140.0);
+
+        return ClipRRect(
+          borderRadius: radius,
+          child: Container(
+            height: bannerHeight,
+            width: double.infinity,
+            decoration: BoxDecoration(
+              gradient: const LinearGradient(
+                begin: Alignment.centerLeft,
+                end: Alignment.centerRight,
+                colors: [
+                  AppColors.primaryDark,
+                  AppColors.bannerGradientEnd,
+                ],
+              ),
+              borderRadius: radius,
+            ),
+            child: Stack(
+              children: [
+                Listener(
+                  onPointerDown: (_) {
+                    _isDragging = true;
+                    _stopAutoPlay();
+                  },
+                  onPointerUp: (_) {
+                    if (_isDragging) {
+                      _isDragging = false;
+                      _startAutoPlay();
+                    }
+                  },
+                  onPointerCancel: (_) {
+                    if (_isDragging) {
+                      _isDragging = false;
+                      _startAutoPlay();
+                    }
+                  },
+                  child: NotificationListener<ScrollNotification>(
+                    onNotification: (notification) {
+                      if (notification is ScrollStartNotification &&
+                          notification.dragDetails != null) {
+                        _isDragging = true;
+                        _stopAutoPlay();
+                      } else if (notification is ScrollEndNotification &&
+                          _isDragging) {
+                        _isDragging = false;
+                        _startAutoPlay();
+                      }
+                      return false;
+                    },
+                    child: PageView.builder(
+                      controller: _pageController,
+                      onPageChanged: (idx) {
+                        if (mounted) {
+                          setState(() => _virtualIndex = idx);
+                        }
+                      },
+                      itemBuilder: (context, index) {
+                        final slide = slides[index % slides.length];
+                        final hasImage = slide.imageUrl.trim().isNotEmpty;
+
+                        return GestureDetector(
+                          onTap: () => widget.onTapBanner(slide),
+                          behavior: HitTestBehavior.opaque,
+                          child: Stack(
+                            fit: StackFit.expand,
+                            children: [
+                              if (hasImage)
+                                Positioned.fill(
+                                  child: ClipRRect(
+                                    borderRadius: radius,
+                                    child: HighQualityImage(
+                                      source: slide.imageUrl,
+                                      width: bannerWidth,
+                                      height: bannerHeight,
+                                      fit: BoxFit.cover,
+                                      backgroundColor: AppColors.bannerGradientEnd,
+                                      progressColor: AppColors.mintTint,
+                                      errorIconColor: AppColors.mintTint,
+                                      fallbackIcon: Icons.devices_other_rounded,
                                     ),
-                                    decoration: BoxDecoration(
-                                      color: AppColors.textOnDark
-                                          .withValues(alpha: 0.1),
-                                      borderRadius: BorderRadius.circular(
-                                        AppSpacing.radiusPill,
-                                      ),
-                                      border: Border.all(
+                                  ),
+                                )
+                              else
+                                Positioned(
+                                  right: 20,
+                                  top: 0,
+                                  bottom: 24,
+                                  child: Center(
+                                    child: Container(
+                                      width: 72,
+                                      height: 72,
+                                      decoration: BoxDecoration(
                                         color: AppColors.textOnDark
-                                            .withValues(alpha: 0.45),
-                                        width: 1,
+                                            .withValues(alpha: 0.08),
+                                        borderRadius: BorderRadius.circular(18),
+                                      ),
+                                      child: const Icon(
+                                        Icons.devices_other_rounded,
+                                        size: 34,
+                                        color: AppColors.mintTint,
                                       ),
                                     ),
-                                    child: Row(
-                                      mainAxisSize: MainAxisSize.min,
-                                      children: [
-                                        Flexible(
-                                          child: Text(
-                                            'Rent Now',
-                                            maxLines: 1,
-                                            overflow: TextOverflow.ellipsis,
-                                            style: AppTypography.caption(
-                                              color: AppColors.textOnDark,
-                                            ).copyWith(
-                                              fontSize: 12,
-                                              fontWeight: FontWeight.w500,
-                                            ),
-                                          ),
-                                        ),
-                                        const SizedBox(width: 5),
-                                        const Icon(
-                                          Icons.arrow_forward_rounded,
-                                          size: 13,
-                                          color: AppColors.textOnDark,
-                                        ),
+                                  ),
+                                ),
+                              // Dark gradient scrim keeps white headline and CTA readable over full-bleed photos.
+                              Positioned.fill(
+                                child: DecoratedBox(
+                                  decoration: BoxDecoration(
+                                    gradient: LinearGradient(
+                                      begin: Alignment.centerLeft,
+                                      end: Alignment.centerRight,
+                                      stops: const [0.0, 0.52, 1.0],
+                                      colors: [
+                                        AppColors.primaryDark
+                                            .withValues(alpha: 0.94),
+                                        AppColors.bannerGradientEnd
+                                            .withValues(alpha: 0.72),
+                                        AppColors.bannerGradientEnd
+                                            .withValues(alpha: hasImage ? 0.16 : 0.0),
                                       ],
                                     ),
                                   ),
                                 ),
-                              ],
+                              ),
+                              Positioned(
+                                left: 0,
+                                right: 0,
+                                bottom: 0,
+                                height: 42,
+                                child: DecoratedBox(
+                                  decoration: BoxDecoration(
+                                    gradient: LinearGradient(
+                                      begin: Alignment.bottomCenter,
+                                      end: Alignment.topCenter,
+                                      colors: [
+                                        AppColors.primaryDark
+                                            .withValues(alpha: 0.72),
+                                        AppColors.transparent,
+                                      ],
+                                    ),
+                                  ),
+                                ),
+                              ),
+                              Padding(
+                                padding: EdgeInsets.fromLTRB(
+                                  16,
+                                  18,
+                                  textRightInset,
+                                  34,
+                                ),
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  mainAxisAlignment:
+                                      MainAxisAlignment.spaceBetween,
+                                  children: [
+                                    Text(
+                                      slide.pricePerDayLabel.isNotEmpty
+                                          ? '${slide.title}\n${slide.pricePerDayLabel}'
+                                          : '${slide.title}\n${slide.subtitle}',
+                                      maxLines: 2,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: AppTypography.headlineMedium(
+                                        color: AppColors.textOnDark,
+                                      ).copyWith(
+                                        fontSize: bannerWidth < 330
+                                            ? 15.5
+                                            : 17.5,
+                                        height: 1.24,
+                                      ),
+                                    ),
+                                    InkWell(
+                                      onTap: () => widget.onTapBanner(slide),
+                                      borderRadius: BorderRadius.circular(
+                                        AppSpacing.radiusPill,
+                                      ),
+                                      child: Container(
+                                        padding: const EdgeInsets.symmetric(
+                                          horizontal: 12,
+                                          vertical: 8,
+                                        ),
+                                        decoration: BoxDecoration(
+                                          color: AppColors.primaryDark
+                                              .withValues(alpha: 0.55),
+                                          borderRadius: BorderRadius.circular(
+                                            AppSpacing.radiusPill,
+                                          ),
+                                          border: Border.all(
+                                            color: AppColors.textOnDark
+                                                .withValues(alpha: 0.5),
+                                            width: 1,
+                                          ),
+                                        ),
+                                        child: Row(
+                                          mainAxisSize: MainAxisSize.min,
+                                          children: [
+                                            Flexible(
+                                              child: Text(
+                                                'Rent Now',
+                                                maxLines: 1,
+                                                overflow: TextOverflow.ellipsis,
+                                                style: AppTypography.caption(
+                                                  color: AppColors.textOnDark,
+                                                ).copyWith(
+                                                  fontSize: 12,
+                                                  fontWeight: FontWeight.w500,
+                                                ),
+                                              ),
+                                            ),
+                                            const SizedBox(width: 5),
+                                            const Icon(
+                                              Icons.arrow_forward_rounded,
+                                              size: 13,
+                                              color: AppColors.textOnDark,
+                                            ),
+                                          ],
+                                        ),
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                            ],
+                          ),
+                        );
+                      },
+                    ),
+                  ),
+                ),
+                Positioned(
+                  left: 0,
+                  right: 0,
+                  bottom: 10,
+                  child: Row(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    children: List.generate(slides.length, (i) {
+                      final isSelected = i == activeDot;
+                      return GestureDetector(
+                        onTap: () => _jumpToDot(i),
+                        behavior: HitTestBehavior.opaque,
+                        child: Padding(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 3,
+                            vertical: 4,
+                          ),
+                          child: AnimatedContainer(
+                            duration: const Duration(milliseconds: 200),
+                            width: isSelected ? 16 : 6,
+                            height: 6,
+                            decoration: BoxDecoration(
+                              color: isSelected
+                                  ? AppColors.mintTint
+                                  : AppColors.textOnDark.withValues(alpha: 0.35),
+                              borderRadius: BorderRadius.circular(3),
                             ),
                           ),
-                        ],
+                        ),
                       );
-                    },
-                  );
-                },
-              ),
-            ),
-          ),
-          Positioned(
-            left: 0,
-            right: 0,
-            bottom: 10,
-            child: Row(
-              mainAxisAlignment: MainAxisAlignment.center,
-              children: List.generate(slides.length, (i) {
-                final isSelected = i == activeDot;
-                return AnimatedContainer(
-                  duration: const Duration(milliseconds: 200),
-                  margin: const EdgeInsets.symmetric(horizontal: 3),
-                  width: isSelected ? 16 : 6,
-                  height: 6,
-                  decoration: BoxDecoration(
-                    color: isSelected
-                        ? AppColors.mintTint
-                        : AppColors.textOnDark.withValues(alpha: 0.35),
-                    borderRadius: BorderRadius.circular(3),
+                    }),
                   ),
-                );
-              }),
+                ),
+              ],
             ),
           ),
-        ],
-      ),
+        );
+      },
     );
   }
 }

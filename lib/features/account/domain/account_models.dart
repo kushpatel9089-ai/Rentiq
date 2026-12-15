@@ -99,25 +99,6 @@ class NotificationPreferences {
   }
 }
 
-/// Supported UI language options stored locally and in Firestore `users/{uid}.preferredLanguage`.
-enum AppLanguageOption {
-  english('English'),
-  hindi('Hindi'),
-  gujarati('Gujarati');
-
-  const AppLanguageOption(this.label);
-  final String label;
-
-  static AppLanguageOption fromName(String? raw) {
-    final normalized = (raw ?? '').trim().toLowerCase();
-    return switch (normalized) {
-      'hindi' => AppLanguageOption.hindi,
-      'gujarati' => AppLanguageOption.gujarati,
-      _ => AppLanguageOption.english,
-    };
-  }
-}
-
 /// KYC state retaining ONLY the last 4 digits of Aadhaar locally or from Firestore.
 /// Production KYC verification should be routed through a licensed KYC provider.
 class KycState {

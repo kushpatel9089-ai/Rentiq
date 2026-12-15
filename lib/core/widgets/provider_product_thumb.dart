@@ -28,22 +28,22 @@ class ProviderProductThumb extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final trimmedPath = assetPath.trim();
     final hasBytes = imageBytes != null && imageBytes!.isNotEmpty;
+    final hasImage = hasBytes || trimmedPath.isNotEmpty;
     final dpr = MediaQuery.maybeDevicePixelRatioOf(context) ?? 2.0;
     final cacheDim = (size * dpr).round();
 
     return Container(
       width: size,
       height: size,
-      padding: hasBytes ? EdgeInsets.zero : EdgeInsets.all(padding),
+      padding: hasImage ? EdgeInsets.zero : EdgeInsets.all(padding),
       decoration: BoxDecoration(
         color: backgroundColor,
         borderRadius: BorderRadius.circular(radius),
       ),
       child: ClipRRect(
-        borderRadius: BorderRadius.circular(
-          hasBytes ? radius : (radius - 2).clamp(2, radius),
-        ),
+        borderRadius: BorderRadius.circular(radius),
         child: hasBytes
             ? Image.memory(
                 imageBytes!,
@@ -54,23 +54,27 @@ class ProviderProductThumb extends StatelessWidget {
                 cacheWidth: cacheDim,
                 cacheHeight: cacheDim,
                 errorBuilder: (_, _, _) => HighQualityImage(
-                  source: assetPath,
+                  source: trimmedPath,
                   width: size,
                   height: size,
-                  fit: BoxFit.contain,
+                  fit: BoxFit.cover,
+                  backgroundColor: backgroundColor,
+                  fallbackIcon: Icons.inventory_2_outlined,
                 ),
               )
-            : assetPath.trim().isEmpty
+            : trimmedPath.isEmpty
                 ? Icon(
                     Icons.inventory_2_outlined,
                     size: size * 0.42,
                     color: AppColors.textMuted,
                   )
                 : HighQualityImage(
-                    source: assetPath,
+                    source: trimmedPath,
                     width: size,
                     height: size,
-                    fit: BoxFit.contain,
+                    fit: BoxFit.cover,
+                    backgroundColor: backgroundColor,
+                    fallbackIcon: Icons.inventory_2_outlined,
                   ),
       ),
     );

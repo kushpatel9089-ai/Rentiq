@@ -27,8 +27,16 @@ class HomeCategoryTile extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final bgColor = isSelected ? AppColors.primaryDark : category.homeTileColor;
+    final hasImage =
+        !category.isMoreTile &&
+        category.imageAsset != null &&
+        category.imageAsset!.trim().isNotEmpty;
+    final bgColor = hasImage
+        ? category.homeTileColor
+        : (isSelected ? AppColors.primaryDark : category.homeTileColor);
     final fgColor = isSelected ? AppColors.textOnDark : AppColors.primaryDark;
+    const double tileHeight = 66;
+    const double outerRadius = 16;
 
     return InkWell(
       onTap: onTap,
@@ -41,32 +49,43 @@ class HomeCategoryTile extends StatelessWidget {
             AnimatedContainer(
               duration: const Duration(milliseconds: 160),
               width: width,
-              height: 66,
-              padding: const EdgeInsets.all(10),
+              height: tileHeight,
+              padding: hasImage ? EdgeInsets.zero : const EdgeInsets.all(10),
               decoration: BoxDecoration(
                 color: bgColor,
-                borderRadius: BorderRadius.circular(16),
+                borderRadius: BorderRadius.circular(outerRadius),
                 border: Border.all(
                   color: isSelected
                       ? AppColors.primaryDark
                       : (category.isMoreTile
                           ? AppColors.border
                           : AppColors.transparent),
-                  width: isSelected ? 1.5 : 1,
+                  width: isSelected ? 2 : 1,
                 ),
               ),
+              clipBehavior: Clip.antiAlias,
               alignment: Alignment.center,
               child: category.isMoreTile
                   ? _FourCirclesIcon(
                       size: 28,
                       primaryColor: fgColor,
                     )
-                  : (category.imageAsset != null
-                      ? HighQualityImage(
-                          source: category.imageAsset!,
-                          width: 44,
-                          height: 44,
-                          fit: BoxFit.contain,
+                  : (hasImage
+                      ? ClipRRect(
+                          borderRadius: BorderRadius.circular(outerRadius - 2),
+                          child: SizedBox(
+                            width: width,
+                            height: tileHeight,
+                            child: HighQualityImage(
+                              source: category.imageAsset!,
+                              width: width,
+                              height: tileHeight,
+                              fit: BoxFit.cover,
+                              backgroundColor: category.homeTileColor,
+                              fallbackIcon: category.icon,
+                              errorIconColor: AppColors.primaryDark,
+                            ),
+                          ),
                         )
                       : Icon(
                           category.icon,
@@ -225,11 +244,21 @@ class CategoryGridCard extends StatelessWidget {
           child: Column(
             children: [
               Expanded(
-                child: category.imageAsset != null
-                    ? SizedBox.expand(
-                        child: HighQualityImage(
-                          source: category.imageAsset!,
-                          fit: BoxFit.contain,
+                child: category.imageAsset != null &&
+                        category.imageAsset!.trim().isNotEmpty
+                    ? ClipRRect(
+                        borderRadius: BorderRadius.circular(14),
+                        child: AspectRatio(
+                          aspectRatio: 1.25,
+                          child: SizedBox.expand(
+                            child: HighQualityImage(
+                              source: category.imageAsset!,
+                              fit: BoxFit.cover,
+                              backgroundColor: category.gridTileColor,
+                              fallbackIcon: category.icon,
+                              errorIconColor: AppColors.primaryDark,
+                            ),
+                          ),
                         ),
                       )
                     : Center(
@@ -290,17 +319,24 @@ class PopularRentalCard extends StatelessWidget {
             padding: const EdgeInsets.all(10),
             child: Row(
               children: [
-                Container(
-                  width: 76,
-                  height: 76,
-                  padding: const EdgeInsets.all(6),
-                  decoration: BoxDecoration(
+                ClipRRect(
+                  borderRadius: BorderRadius.circular(12),
+                  child: ColoredBox(
                     color: AppColors.surfaceTile,
-                    borderRadius: BorderRadius.circular(12),
-                  ),
-                  child: HighQualityImage(
-                    source: product.imageAsset,
-                    fit: BoxFit.contain,
+                    child: SizedBox(
+                      width: 80,
+                      height: 80,
+                      child: AspectRatio(
+                        aspectRatio: 1,
+                        child: HighQualityImage(
+                          source: product.imageAsset,
+                          width: 80,
+                          height: 80,
+                          fit: BoxFit.cover,
+                          fallbackIcon: Icons.inventory_2_outlined,
+                        ),
+                      ),
+                    ),
                   ),
                 ),
                 const SizedBox(width: 11),
@@ -451,7 +487,10 @@ class DealProductCard extends StatelessWidget {
                       children: [
                         HighQualityImage(
                           source: product.imageAsset,
+                          width: double.infinity,
+                          height: double.infinity,
                           fit: BoxFit.cover,
+                          fallbackIcon: Icons.inventory_2_outlined,
                         ),
                         Positioned(
                           top: 8,
@@ -614,7 +653,10 @@ class ProductGridCard extends StatelessWidget {
                       children: [
                         HighQualityImage(
                           source: product.imageAsset,
+                          width: double.infinity,
+                          height: double.infinity,
                           fit: BoxFit.cover,
+                          fallbackIcon: Icons.inventory_2_outlined,
                         ),
                         Positioned(
                           top: 4,

@@ -228,12 +228,6 @@ class ProviderProfileScreen extends ConsumerWidget {
                         ),
                         const Divider(height: 1, color: AppColors.border),
                         _MenuRow(
-                          icon: Icons.settings_outlined,
-                          label: 'Settings',
-                          onTap: () => context.push(AppRoutes.settings),
-                        ),
-                        const Divider(height: 1, color: AppColors.border),
-                        _MenuRow(
                           icon: Icons.star_outline_rounded,
                           label: 'Renter Reviews',
                           onTap: () => context.push(AppRoutes.providerReviews),

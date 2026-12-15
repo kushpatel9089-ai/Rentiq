@@ -200,68 +200,6 @@ final notificationPreferencesProvider = NotifierProvider<
   NotificationPreferencesNotifier.new,
 );
 
-/// Persisted UI language preference stored locally in SharedPreferences and Firestore.
-class AppLanguageNotifier extends Notifier<AppLanguageOption> {
-  static const String _kLanguageKey = 'settings_preferred_language';
-  StreamSubscription<DocumentSnapshot<Map<String, dynamic>>>? _sub;
-
-  @override
-  AppLanguageOption build() {
-    final uid = ref.watch(authProvider.select((s) => s.currentUser.id));
-    unawaited(_sub?.cancel());
-    unawaited(loadLocalCache());
-    if (uid.isNotEmpty && Firebase.apps.isNotEmpty) {
-      _sub = FirebaseFirestore.instance
-          .collection('users')
-          .doc(uid)
-          .snapshots()
-          .listen((snap) {
-        final raw = snap.data()?['preferredLanguage']?.toString();
-        if (raw != null && raw.trim().isNotEmpty) {
-          final parsed = AppLanguageOption.fromName(raw);
-          state = parsed;
-          unawaited(_persistLocal(parsed));
-        }
-      });
-    }
-    ref.onDispose(() {
-      unawaited(_sub?.cancel());
-    });
-    return AppLanguageOption.english;
-  }
-
-  Future<void> loadLocalCache() async {
-    try {
-      final prefs = await SharedPreferences.getInstance();
-      final saved = prefs.getString(_kLanguageKey);
-      if (saved != null && saved.isNotEmpty) {
-        state = AppLanguageOption.fromName(saved);
-      }
-    } catch (_) {}
-  }
-
-  Future<void> _persistLocal(AppLanguageOption lang) async {
-    try {
-      final prefs = await SharedPreferences.getInstance();
-      await prefs.setString(_kLanguageKey, lang.label);
-    } catch (_) {}
-  }
-
-  Future<void> setLanguage(AppLanguageOption lang) async {
-    state = lang;
-    await _persistLocal(lang);
-    final uid = ref.read(authProvider).currentUser.id;
-    await ref
-        .read(accountRepositoryProvider)
-        .saveLanguagePreference(uid, lang.label);
-  }
-}
-
-final appLanguageProvider =
-    NotifierProvider<AppLanguageNotifier, AppLanguageOption>(
-  AppLanguageNotifier.new,
-);
-
 class KycNotifier extends Notifier<KycState> {
   StreamSubscription<DocumentSnapshot<Map<String, dynamic>>>? _sub;
 

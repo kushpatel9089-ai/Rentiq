@@ -7,13 +7,16 @@ import 'package:rentiq/core/theme/app_theme.dart';
 import 'package:rentiq/core/widgets/app_bottom_nav.dart';
 import 'package:rentiq/core/widgets/product_cards.dart';
 import 'package:rentiq/core/widgets/settings_menu_group.dart';
-import 'package:rentiq/features/account/domain/account_models.dart';
 import 'package:rentiq/features/account/presentation/providers/account_provider.dart';
 import 'package:rentiq/features/account/presentation/screens/manage_addresses_screen.dart';
+import 'package:rentiq/features/account/presentation/screens/notification_settings_screen.dart';
 import 'package:rentiq/features/account/presentation/screens/profile_settings_screen.dart';
-import 'package:rentiq/features/account/presentation/screens/settings_screen.dart';
 import 'package:rentiq/features/auth/data/session_storage.dart';
+import 'package:rentiq/features/auth/domain/auth_state.dart';
 import 'package:rentiq/features/auth/presentation/providers/auth_provider.dart';
+import 'package:rentiq/features/booking/data/booking_repository.dart';
+import 'package:rentiq/features/booking/presentation/providers/booking_provider.dart';
+import 'package:rentiq/features/booking/presentation/screens/booking_checkout_screen.dart';
 import 'package:rentiq/features/booking/presentation/screens/my_rentals_screen.dart';
 import 'package:rentiq/features/booking/presentation/screens/rental_duration_screen.dart';
 import 'package:rentiq/features/catalog/presentation/providers/catalog_provider.dart';
@@ -192,7 +195,7 @@ void main() {
     );
 
     testWidgets(
-      'Bug 4 & Part 2: Customer Profile > Wishlist / My Bookings / Settings > Back returns to Profile with Settings persistence',
+      'Bug 4: Customer Profile > Wishlist / My Bookings / Notification Settings > Back returns to Profile with Settings removed',
       (tester) async {
         tester.view.physicalSize = const Size(780, 1688);
         tester.view.devicePixelRatio = 2.0;
@@ -254,41 +257,33 @@ void main() {
         await tester.pumpAndSettle();
         expect(find.byType(ProfileSettingsScreen), findsOneWidget);
 
-        // Profile > Settings > Persist language & notification toggle -> Back -> Profile
-        await tester.ensureVisible(find.text('Settings'));
-        await tester.tap(find.text('Settings'));
+        // Settings row removed from Profile
+        expect(find.text('Settings'), findsNothing);
+
+        // Profile > Notification Settings > Persist toggle -> Back -> Profile
+        await tester.ensureVisible(find.text('Notification Settings'));
+        await tester.tap(find.text('Notification Settings'));
         await tester.pumpAndSettle();
-        expect(find.byType(SettingsScreen), findsOneWidget);
+        expect(find.byType(NotificationSettingsScreen), findsOneWidget);
 
         await tester.tap(find.text('Flash Sales & Top Deals'));
         await tester.pumpAndSettle();
 
-        await tester.tap(find.text('Language'));
-        await tester.pumpAndSettle();
-        await tester.tap(find.text('Hindi'));
-        await tester.pumpAndSettle();
-
         final prefs = await SharedPreferences.getInstance();
         expect(prefs.getBool('settings_notif_promotional_alerts'), isTrue);
-        expect(prefs.getString('settings_preferred_language'), 'Hindi');
 
-        // Verify fresh container restores persisted settings on app start
+        // Verify fresh container restores persisted notification settings on app start
         final freshContainer = ProviderContainer(overrides: buildTestOverrides());
         addTearDown(freshContainer.dispose);
         await freshContainer
             .read(notificationPreferencesProvider.notifier)
             .loadLocalCache();
-        await freshContainer.read(appLanguageProvider.notifier).loadLocalCache();
         expect(
           freshContainer.read(notificationPreferencesProvider).promotionalAlerts,
           isTrue,
         );
-        expect(
-          freshContainer.read(appLanguageProvider),
-          AppLanguageOption.hindi,
-        );
 
-        // Back from Settings returns to Profile
+        // Back from Notification Settings returns to Profile
         await tester.tap(find.byIcon(Icons.arrow_back_rounded).first);
         await tester.pumpAndSettle();
         expect(find.byType(ProfileSettingsScreen), findsOneWidget);
@@ -313,79 +308,7 @@ void main() {
     );
 
     testWidgets(
-      'Part 2: Settings Delete Account requires identity verification and clears session to Login',
-      (tester) async {
-        tester.view.physicalSize = const Size(780, 1688);
-        tester.view.devicePixelRatio = 2.0;
-        addTearDown(tester.view.resetPhysicalSize);
-        addTearDown(tester.view.resetDevicePixelRatio);
-
-        SharedPreferences.setMockInitialValues({
-          SessionStorage.keyOnboardingCompleted: true,
-          SessionStorage.keyIsLoggedIn: true,
-          SessionStorage.keyAuthToken: 'tok_del_usr',
-          SessionStorage.keyUserId: 'usr_test_1',
-          SessionStorage.keyUserName: 'Delete Tester',
-          SessionStorage.keyUserEmail: 'del@rentiq.in',
-          SessionStorage.keyUserPhone: '9876543210',
-          SessionStorage.keyUserRole: 'user',
-          SessionStorage.keyLastActiveRole: 'user',
-        });
-
-        final container = ProviderContainer(overrides: buildTestOverrides());
-        addTearDown(container.dispose);
-        final initial =
-            await container.read(authProvider.notifier).initializeSession();
-        appRouter.go(resolvePostAuthRoute(initial));
-
-        await tester.pumpWidget(
-          UncontrolledProviderScope(
-            container: container,
-            child: const RentiqProviderApp(),
-          ),
-        );
-        await tester.pumpAndSettle();
-
-        await tester.tap(find.text('Profile').last);
-        await tester.pumpAndSettle();
-        await tester.ensureVisible(find.text('Settings'));
-        await tester.tap(find.text('Settings'));
-        await tester.pumpAndSettle();
-
-        await tester.drag(find.byType(ListView).last, const Offset(0, -320));
-        await tester.pumpAndSettle();
-        await tester.ensureVisible(find.text('Delete Account'));
-        await tester.pumpAndSettle();
-        await tester.tap(find.text('Delete Account'));
-        await tester.pumpAndSettle();
-
-        expect(find.text('Delete Account'), findsWidgets);
-        await tester.tap(find.text('Continue'));
-        await tester.pumpAndSettle();
-
-        await tester.tap(find.text('Send 5-Digit OTP'));
-        await tester.pumpAndSettle();
-
-        await tester.enterText(
-          find.widgetWithText(TextFormField, '5-digit OTP'),
-          '12345',
-        );
-        await tester.pump();
-        await tester.tap(find.text('Delete Permanently'));
-        await tester.pumpAndSettle();
-
-        expect(
-          (container.read(authRepositoryProvider) as FakeAuthRepository)
-              .didDeleteAccount,
-          isTrue,
-        );
-        expect(find.text('Send OTP'), findsOneWidget);
-        expect(appRouter.canPop(), isFalse);
-      },
-    );
-
-    testWidgets(
-      'Bug 5: Provider Profile > My Listings / Earnings / Settings > Back returns to Provider Profile',
+      'Bug 5: Provider Profile > My Listings / Earnings / Notification Settings > Back returns to Provider Profile',
       (tester) async {
         tester.view.physicalSize = const Size(780, 1688);
         tester.view.devicePixelRatio = 2.0;
@@ -443,45 +366,391 @@ void main() {
         await tester.pumpAndSettle();
         expect(find.byType(ProviderProfileScreen), findsOneWidget);
 
-        // Settings -> Change Password validation clears live -> Back -> Provider Profile
-        await tester.ensureVisible(find.text('Settings'));
-        await tester.tap(find.text('Settings'));
-        await tester.pumpAndSettle();
-        expect(find.byType(SettingsScreen), findsOneWidget);
+        // Settings row removed from Provider Profile
+        expect(find.text('Settings'), findsNothing);
 
-        await tester.tap(find.text('Change Password'));
+        // Notification Settings -> Back -> Provider Profile
+        await tester.ensureVisible(find.text('Notification Settings'));
+        await tester.tap(find.text('Notification Settings'));
         await tester.pumpAndSettle();
-        await tester.tap(find.text('Save Password'));
-        await tester.pump();
-        expect(
-          find.text('Password must be at least 8 characters'),
-          findsOneWidget,
-        );
-        await tester.enterText(
-          find.widgetWithText(TextFormField, 'New Password (min 8 chars)'),
-          'Rentiq123',
-        );
-        await tester.pump();
-        expect(
-          find.text('Password must be at least 8 characters'),
-          findsNothing,
-        );
-        await tester.enterText(
-          find.widgetWithText(TextFormField, 'Confirm New Password'),
-          'Rentiq123',
-        );
-        await tester.pump();
-        await tester.tap(find.text('Save Password'));
-        await tester.pumpAndSettle();
-        expect(
-          (container.read(authRepositoryProvider) as FakeAuthRepository)
-              .lastChangedPassword,
-          'Rentiq123',
-        );
+        expect(find.byType(NotificationSettingsScreen), findsOneWidget);
 
         await tester.tap(find.byIcon(Icons.arrow_back_rounded).first);
         await tester.pumpAndSettle();
         expect(find.byType(ProviderProfileScreen), findsOneWidget);
+      },
+    );
+
+    testWidgets(
+      'Checkout Delivery Addresses: empty -> Add New -> Edit -> Set Default -> Delete -> Book uses selected address (360px + keyboard safe)',
+      (tester) async {
+        tester.view.physicalSize = const Size(720, 1440);
+        tester.view.devicePixelRatio = 2.0; // 360x720 logical dp
+        addTearDown(tester.view.resetPhysicalSize);
+        addTearDown(tester.view.resetDevicePixelRatio);
+
+        SharedPreferences.setMockInitialValues({
+          SessionStorage.keyOnboardingCompleted: true,
+        });
+
+        final fakeBookingRepo = FakeBookingRepository(empty: true);
+        final container = ProviderContainer(
+          overrides: buildTestOverrides(bookingRepo: fakeBookingRepo),
+        );
+        addTearDown(container.dispose);
+
+        await container.read(authProvider.notifier).sendOtp(
+              email: 'renter@rentiq.in',
+              role: UserRole.user,
+            );
+        await container.read(authProvider.notifier).verifyOtp(
+              email: 'renter@rentiq.in',
+              otp: '12345',
+              role: UserRole.user,
+            );
+
+        await tester.pumpWidget(
+          UncontrolledProviderScope(
+            container: container,
+            child: MaterialApp(
+              theme: AppTheme.light,
+              home: const BookingCheckoutScreen(),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        expect(find.text('No address saved'), findsOneWidget);
+
+        // Open Delivery Addresses bottom sheet
+        await tester.tap(find.text('Change'));
+        await tester.pumpAndSettle();
+        expect(
+          find.text('No saved addresses yet. Tap Add New above.'),
+          findsOneWidget,
+        );
+
+        // Tap Add New
+        await tester.tap(find.text('Add New'));
+        await tester.pumpAndSettle();
+        expect(find.text('Add Address'), findsOneWidget);
+
+        // Simulate open keyboard viewInsets on 360px phone and test validation errors clearing live
+        tester.view.viewInsets = const FakeViewPadding(bottom: 560);
+        addTearDown(tester.view.resetViewInsets);
+        await tester.pumpAndSettle();
+
+        await tester.enterText(
+          find.widgetWithText(TextFormField, 'Full Name'),
+          'A',
+        );
+        await tester.enterText(
+          find.widgetWithText(TextFormField, 'Phone Number'),
+          '12345',
+        );
+        await tester.enterText(
+          find.widgetWithText(TextFormField, '6-digit Pincode'),
+          '123',
+        );
+        await tester.pump();
+        expect(find.text('Name must be at least 2 characters'), findsOneWidget);
+        expect(find.text('Enter 10-digit phone number'), findsOneWidget);
+        expect(find.text('Enter a valid 6-digit pincode'), findsOneWidget);
+
+        await tester.enterText(
+          find.widgetWithText(TextFormField, 'Full Name'),
+          'Aarav Patel',
+        );
+        await tester.enterText(
+          find.widgetWithText(TextFormField, 'Phone Number'),
+          '9876543210',
+        );
+        await tester.enterText(
+          find.widgetWithText(TextFormField, 'House / Flat / Building'),
+          '501 Sky Heights',
+        );
+        await tester.enterText(
+          find.widgetWithText(TextFormField, 'Street / Road'),
+          'SG Highway',
+        );
+        await tester.enterText(
+          find.widgetWithText(TextFormField, 'Area / Locality'),
+          'Bodakdev',
+        );
+        await tester.enterText(
+          find.widgetWithText(TextFormField, 'City'),
+          'Ahmedabad',
+        );
+        await tester.enterText(
+          find.widgetWithText(TextFormField, 'State'),
+          'Gujarat',
+        );
+        await tester.enterText(
+          find.widgetWithText(TextFormField, '6-digit Pincode'),
+          '380054',
+        );
+        await tester.pump();
+
+        expect(find.text('Name must be at least 2 characters'), findsNothing);
+        expect(find.text('Enter 10-digit phone number'), findsNothing);
+        expect(find.text('Enter a valid 6-digit pincode'), findsNothing);
+
+        tester.view.resetViewInsets();
+        await tester.ensureVisible(find.text('Save Address'));
+        await tester.tap(find.text('Save Address'));
+        await tester.pumpAndSettle();
+
+        // Empty message gone & first address auto-defaulted + immediately visible in sheet
+        expect(
+          find.text('No saved addresses yet. Tap Add New above.'),
+          findsNothing,
+        );
+        expect(find.textContaining('501 Sky Heights'), findsWidgets);
+        expect(find.text('Default'), findsOneWidget);
+        expect(container.read(addressesProvider).length, 1);
+
+        // Add second address (Work)
+        await tester.tap(find.text('Add New'));
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('Work'));
+        await tester.enterText(
+          find.widgetWithText(TextFormField, 'Full Name'),
+          'Aarav Work',
+        );
+        await tester.enterText(
+          find.widgetWithText(TextFormField, 'Phone Number'),
+          '9876501234',
+        );
+        await tester.enterText(
+          find.widgetWithText(TextFormField, 'House / Flat / Building'),
+          'Tower B, 9th Floor',
+        );
+        await tester.enterText(
+          find.widgetWithText(TextFormField, 'Street / Road'),
+          'CG Road',
+        );
+        await tester.enterText(
+          find.widgetWithText(TextFormField, 'Area / Locality'),
+          'Navrangpura',
+        );
+        await tester.enterText(
+          find.widgetWithText(TextFormField, 'City'),
+          'Ahmedabad',
+        );
+        await tester.enterText(
+          find.widgetWithText(TextFormField, 'State'),
+          'Gujarat',
+        );
+        await tester.enterText(
+          find.widgetWithText(TextFormField, '6-digit Pincode'),
+          '380009',
+        );
+        await tester.ensureVisible(find.text('Save Address'));
+        await tester.tap(find.text('Save Address'));
+        await tester.pumpAndSettle();
+
+        expect(container.read(addressesProvider).length, 2);
+
+        // Set Work as default -> only one Default badge remains
+        await tester.tap(find.text('Set as default'));
+        await tester.pumpAndSettle();
+        expect(find.text('Default'), findsOneWidget);
+        expect(
+          container.read(addressesProvider).where((a) => a.isDefault).length,
+          1,
+        );
+
+        // Edit Work address
+        await tester.tap(find.byTooltip('Edit address').last);
+        await tester.pumpAndSettle();
+        await tester.enterText(
+          find.widgetWithText(TextFormField, 'House / Flat / Building'),
+          'Tower B Suite 902',
+        );
+        await tester.ensureVisible(find.text('Save Address'));
+        await tester.tap(find.text('Save Address'));
+        await tester.pumpAndSettle();
+        expect(find.textContaining('Tower B Suite 902'), findsWidgets);
+
+        // Delete first address with confirm dialog
+        await tester.tap(find.byTooltip('Delete address').first);
+        await tester.pumpAndSettle();
+        expect(find.text('Delete Address'), findsOneWidget);
+        await tester.tap(find.text('Delete'));
+        await tester.pumpAndSettle();
+        expect(container.read(addressesProvider).length, 1);
+
+        // Tap remaining address to select it and return to Checkout
+        await tester.tap(find.textContaining('Tower B Suite 902').last);
+        await tester.pumpAndSettle();
+        expect(find.text('Delivery Addresses'), findsNothing);
+        expect(find.textContaining('Tower B Suite 902'), findsWidgets);
+
+        // Verify booking uses the selected delivery address
+        final prod = FakeCatalogRepository.buildSampleProducts().first;
+        container.read(bookingDraftProvider.notifier).initForProduct(prod);
+        final draft = container.read(bookingDraftProvider);
+        expect(draft.address.houseFlat, 'Tower B Suite 902');
+        await container.read(bookingsProvider.notifier).completeCheckout(draft);
+        expect(fakeBookingRepo.lastBookedAddress?.houseFlat, 'Tower B Suite 902');
+      },
+    );
+
+    testWidgets(
+      'Address save failure (no internet / permission denied) stays in form and shows clear error',
+      (tester) async {
+        tester.view.physicalSize = const Size(720, 1440);
+        tester.view.devicePixelRatio = 2.0;
+        addTearDown(tester.view.resetPhysicalSize);
+        addTearDown(tester.view.resetDevicePixelRatio);
+
+        final failingRepo = FakeBookingRepository(
+          empty: true,
+          throwOnSave: const AddressOperationException(
+            'No internet connection. Please check your network and try again.',
+            code: 'unavailable',
+          ),
+        );
+        final container = ProviderContainer(
+          overrides: buildTestOverrides(bookingRepo: failingRepo),
+        );
+        addTearDown(container.dispose);
+
+        await tester.pumpWidget(
+          UncontrolledProviderScope(
+            container: container,
+            child: MaterialApp(
+              theme: AppTheme.light,
+              home: const BookingCheckoutScreen(),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        await tester.tap(find.text('Change'));
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('Add New'));
+        await tester.pumpAndSettle();
+
+        await tester.enterText(
+          find.widgetWithText(TextFormField, 'Full Name'),
+          'Riya Shah',
+        );
+        await tester.enterText(
+          find.widgetWithText(TextFormField, 'Phone Number'),
+          '9876543210',
+        );
+        await tester.enterText(
+          find.widgetWithText(TextFormField, 'House / Flat / Building'),
+          '12A Sunrise',
+        );
+        await tester.enterText(
+          find.widgetWithText(TextFormField, 'Street / Road'),
+          'Sindhu Bhavan Road',
+        );
+        await tester.enterText(
+          find.widgetWithText(TextFormField, 'Area / Locality'),
+          'Thaltej',
+        );
+        await tester.enterText(
+          find.widgetWithText(TextFormField, 'City'),
+          'Ahmedabad',
+        );
+        await tester.enterText(
+          find.widgetWithText(TextFormField, 'State'),
+          'Gujarat',
+        );
+        await tester.enterText(
+          find.widgetWithText(TextFormField, '6-digit Pincode'),
+          '380059',
+        );
+        await tester.ensureVisible(find.text('Save Address'));
+        await tester.tap(find.text('Save Address'));
+        await tester.pumpAndSettle();
+
+        // Modal stays open and displays error cleanly without closing or losing input
+        expect(find.text('Add Address'), findsOneWidget);
+        expect(
+          find.text(
+            'No internet connection. Please check your network and try again.',
+          ),
+          findsWidgets,
+        );
+        expect(container.read(addressesProvider), isEmpty);
+      },
+    );
+
+    testWidgets(
+      'ManageAddressesScreen and BookingCheckoutScreen share reactive address state',
+      (tester) async {
+        tester.view.physicalSize = const Size(720, 1440);
+        tester.view.devicePixelRatio = 2.0;
+        addTearDown(tester.view.resetPhysicalSize);
+        addTearDown(tester.view.resetDevicePixelRatio);
+
+        final fakeBookingRepo = FakeBookingRepository(empty: true);
+        final container = ProviderContainer(
+          overrides: buildTestOverrides(bookingRepo: fakeBookingRepo),
+        );
+        addTearDown(container.dispose);
+
+        await tester.pumpWidget(
+          UncontrolledProviderScope(
+            container: container,
+            child: MaterialApp(
+              theme: AppTheme.light,
+              home: const ManageAddressesScreen(),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        expect(find.text('No addresses saved yet.'), findsOneWidget);
+        await tester.tap(find.text('+ Add New Address'));
+        await tester.pumpAndSettle();
+
+        await tester.enterText(
+          find.widgetWithText(TextFormField, 'Full Name'),
+          'Kush Patel',
+        );
+        await tester.enterText(
+          find.widgetWithText(TextFormField, 'Phone Number'),
+          '9898989898',
+        );
+        await tester.enterText(
+          find.widgetWithText(TextFormField, 'House / Flat / Building'),
+          'A-404 Palm Greens',
+        );
+        await tester.enterText(
+          find.widgetWithText(TextFormField, 'Street / Road'),
+          'Drive-In Road',
+        );
+        await tester.enterText(
+          find.widgetWithText(TextFormField, 'Area / Locality'),
+          'Memnagar',
+        );
+        await tester.enterText(
+          find.widgetWithText(TextFormField, 'City'),
+          'Ahmedabad',
+        );
+        await tester.enterText(
+          find.widgetWithText(TextFormField, 'State'),
+          'Gujarat',
+        );
+        await tester.enterText(
+          find.widgetWithText(TextFormField, '6-digit Pincode'),
+          '380052',
+        );
+        await tester.ensureVisible(find.text('Save Address'));
+        await tester.tap(find.text('Save Address'));
+        await tester.pumpAndSettle();
+
+        expect(find.text('No addresses saved yet.'), findsNothing);
+        expect(find.textContaining('A-404 Palm Greens'), findsOneWidget);
+        expect(
+          container.read(bookingDraftProvider).address.houseFlat,
+          'A-404 Palm Greens',
+        );
       },
     );
   });

@@ -18,7 +18,6 @@ abstract class AccountRepository {
   Future<void> deletePaymentMethod(String uid, String methodId);
   Future<void> setPrimaryPaymentMethod(String uid, String methodId);
   Future<void> saveNotificationPreferences(String uid, NotificationPreferences prefs);
-  Future<void> saveLanguagePreference(String uid, String languageName);
   Future<void> submitKyc({
     required String uid,
     required String last4Digits,
@@ -164,15 +163,6 @@ class FirestoreApiAccountRepository implements AccountRepository {
     if (uid.isEmpty || Firebase.apps.isEmpty) return;
     await _db.collection('users').doc(uid).set(
       {'notificationPrefs': prefs.toMap()},
-      SetOptions(merge: true),
-    );
-  }
-
-  @override
-  Future<void> saveLanguagePreference(String uid, String languageName) async {
-    if (uid.isEmpty || Firebase.apps.isEmpty) return;
-    await _db.collection('users').doc(uid).set(
-      {'preferredLanguage': languageName},
       SetOptions(merge: true),
     );
   }
