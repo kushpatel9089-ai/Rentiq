@@ -123,6 +123,7 @@ class _BusinessDetailsScreenState
                 padding: AppSpacing.screenPadding.copyWith(top: 12, bottom: 20),
                 child: Form(
                   key: _formKey,
+                  autovalidateMode: AutovalidateMode.onUserInteraction,
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [

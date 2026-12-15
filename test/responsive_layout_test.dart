@@ -12,6 +12,7 @@ import 'package:rentiq/features/account/presentation/screens/help_support_screen
 import 'package:rentiq/features/account/presentation/screens/manage_addresses_screen.dart';
 import 'package:rentiq/features/account/presentation/screens/notifications_screen.dart';
 import 'package:rentiq/features/account/presentation/screens/profile_settings_screen.dart';
+import 'package:rentiq/features/account/presentation/screens/settings_screen.dart';
 import 'package:rentiq/features/auth/domain/auth_state.dart';
 import 'package:rentiq/features/auth/presentation/screens/login_screen.dart';
 import 'package:rentiq/features/auth/presentation/screens/onboarding_screen.dart';
@@ -28,14 +29,21 @@ import 'package:rentiq/features/catalog/presentation/screens/categories_screen.d
 import 'package:rentiq/features/catalog/presentation/screens/home_screen.dart';
 import 'package:rentiq/features/catalog/presentation/screens/product_details_screen.dart';
 import 'package:rentiq/features/catalog/presentation/screens/search_filter_screen.dart';
+import 'package:rentiq/features/catalog/presentation/screens/wishlist_screen.dart';
 import 'package:rentiq/features/chat/presentation/screens/chat_detail_screen.dart';
 import 'package:rentiq/features/chat/presentation/screens/chat_list_screen.dart';
 import 'package:rentiq/features/dashboard/presentation/provider_dashboard_screen.dart';
 import 'package:rentiq/features/earnings/presentation/analytics_insights_screen.dart';
+import 'package:rentiq/features/earnings/presentation/earnings_wallet_screen.dart';
 import 'package:rentiq/features/earnings/presentation/withdraw_funds_screen.dart';
 import 'package:rentiq/features/listings/presentation/add_product_screen.dart';
 import 'package:rentiq/features/listings/presentation/availability_calendar_screen.dart';
+import 'package:rentiq/features/listings/presentation/my_listings_screen.dart';
+import 'package:rentiq/features/messages/presentation/renter_messages_screen.dart';
 import 'package:rentiq/features/notifications/presentation/provider_notifications_screen.dart';
+import 'package:rentiq/features/orders/presentation/order_management_screen.dart';
+import 'package:rentiq/features/orders/presentation/rental_requests_screen.dart';
+import 'package:rentiq/features/profile/presentation/provider_profile_screen.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'test_fakes.dart';
@@ -245,6 +253,8 @@ void main() {
         (name: 'MyRentalsScreen', widget: const MyRentalsScreen()),
         (name: 'NotificationsScreen', widget: const NotificationsScreen()),
         (name: 'ProfileSettingsScreen', widget: const ProfileSettingsScreen()),
+        (name: 'SettingsScreen', widget: const SettingsScreen()),
+        (name: 'WishlistScreen', widget: const WishlistScreen()),
         (name: 'ManageAddressesScreen', widget: const ManageAddressesScreen()),
         (name: 'HelpSupportScreen', widget: const HelpSupportScreen()),
         (name: 'ChatListScreen', widget: const ChatListScreen()),
@@ -253,6 +263,12 @@ void main() {
           widget: const ChatDetailScreen(conversationId: 'chat_1'),
         ),
         (name: 'ProviderDashboardScreen', widget: const ProviderDashboardScreen()),
+        (name: 'MyListingsScreen', widget: const MyListingsScreen()),
+        (name: 'RentalRequestsScreen', widget: const RentalRequestsScreen()),
+        (name: 'OrderManagementScreen', widget: const OrderManagementScreen()),
+        (name: 'EarningsWalletScreen', widget: const EarningsWalletScreen()),
+        (name: 'RenterMessagesScreen', widget: const RenterMessagesScreen()),
+        (name: 'ProviderProfileScreen', widget: const ProviderProfileScreen()),
         (name: 'AddProductScreen', widget: const AddProductScreen()),
         (name: 'WithdrawFundsScreen', widget: const WithdrawFundsScreen()),
         (
@@ -265,6 +281,7 @@ void main() {
 
       final viewports = <({Size size, double scale, String label})>[
         (size: const Size(320, 568), scale: 1.3, label: 'SmallPhone_320x568_1.3x'),
+        (size: const Size(360, 720), scale: 1.0, label: 'NarrowPhone_360x720'),
         (size: const Size(390, 844), scale: 1.0, label: 'NormalPhone_390x844'),
         (size: const Size(800, 1280), scale: 1.0, label: 'Tablet_800x1280'),
       ];

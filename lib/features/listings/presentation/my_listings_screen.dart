@@ -19,7 +19,12 @@ import '../providers/listings_provider.dart';
 
 /// 02 My Listings: Searchable inventory with status pills & availability switches.
 class MyListingsScreen extends ConsumerStatefulWidget {
-  const MyListingsScreen({super.key});
+  const MyListingsScreen({
+    super.key,
+    this.openedFromProfile = false,
+  });
+
+  final bool openedFromProfile;
 
   @override
   ConsumerState<MyListingsScreen> createState() => _MyListingsScreenState();
@@ -58,7 +63,9 @@ class _MyListingsScreenState extends ConsumerState<MyListingsScreen> {
       return true;
     }).toList();
 
-    return Scaffold(
+    return RootTabPopScope(
+      isRootTab: !widget.openedFromProfile,
+      child: Scaffold(
       backgroundColor: AppColors.background,
       body: SafeArea(
         bottom: false,
@@ -66,7 +73,13 @@ class _MyListingsScreenState extends ConsumerState<MyListingsScreen> {
           children: [
             ProviderHeaderBar(
               title: 'My Listings',
-              onBack: () => context.go(AppRoutes.providerDashboard),
+              onBack: () {
+                if (widget.openedFromProfile) {
+                  popOrGo(context, AppRoutes.providerProfile);
+                } else {
+                  navigateProviderTab(context, AppRoutes.providerDashboard);
+                }
+              },
               trailing: ProviderPrimaryButton(
                 label: '+ Add',
                 fullWidth: false,
@@ -161,8 +174,9 @@ class _MyListingsScreenState extends ConsumerState<MyListingsScreen> {
       ),
       bottomNavigationBar: ProviderBottomNav(
         variant: ProviderNavVariant.dashboardTabs,
-        activeIndex: 1,
-        onSelectRoute: (route) => context.go(route),
+        activeIndex: widget.openedFromProfile ? 3 : 1,
+        onSelectRoute: (route) => navigateProviderTab(context, route),
+      ),
       ),
     );
   }

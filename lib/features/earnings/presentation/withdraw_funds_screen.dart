@@ -343,6 +343,7 @@ class _WithdrawFundsScreenState extends ConsumerState<WithdrawFundsScreen> {
                   const SizedBox(height: 16),
                   Form(
                     key: _formKey,
+                    autovalidateMode: AutovalidateMode.onUserInteraction,
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [

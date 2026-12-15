@@ -230,6 +230,7 @@ class _KycVerificationScreenState extends ConsumerState<KycVerificationScreen> {
                     ),
                     child: Form(
                       key: _formKey,
+                      autovalidateMode: AutovalidateMode.onUserInteraction,
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [

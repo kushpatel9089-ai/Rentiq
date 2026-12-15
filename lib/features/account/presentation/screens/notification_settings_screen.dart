@@ -1,16 +1,15 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 import '../../../../core/constants/app_spacing.dart';
 import '../../../../core/theme/app_colors.dart';
-import '../../../../core/theme/app_typography.dart';
 import '../../../../core/utils/responsive.dart';
 import '../../../../core/widgets/app_header_bar.dart';
-import '../../../../core/widgets/provider_switch.dart';
+import '../../../../core/widgets/settings_tiles.dart';
 import '../../../../routes.dart';
+import '../../../auth/presentation/providers/auth_provider.dart';
 import '../providers/account_provider.dart';
 
-/// Shared Notification Settings screen synced with Riverpod preferences.
+/// Shared Notification Settings screen synced with Riverpod + SharedPreferences.
 class NotificationSettingsScreen extends ConsumerWidget {
   const NotificationSettingsScreen({super.key});
 
@@ -18,6 +17,7 @@ class NotificationSettingsScreen extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final prefs = ref.watch(notificationPreferencesProvider);
     final notifier = ref.read(notificationPreferencesProvider.notifier);
+    final role = ref.watch(authProvider.select((s) => s.currentUser.role));
 
     return Scaffold(
       backgroundColor: AppColors.background,
@@ -31,13 +31,7 @@ class NotificationSettingsScreen extends ConsumerWidget {
               children: [
                 AppHeaderBar(
                   title: 'Notification Settings',
-                  onBack: () {
-                    if (context.canPop()) {
-                      context.pop();
-                    } else {
-                      context.go(AppRoutes.profile);
-                    }
-                  },
+                  onBack: () => popOrGoRoleProfile(context, role),
                 ),
                 Expanded(
                   child: ListView(
@@ -48,47 +42,37 @@ class NotificationSettingsScreen extends ConsumerWidget {
                       20,
                     ),
                     children: [
-                      Container(
-                        decoration: BoxDecoration(
-                          color: AppColors.background,
-                          borderRadius: BorderRadius.circular(16),
-                          border: Border.all(color: AppColors.border),
-                        ),
-                        child: Column(
-                          children: [
-                            _SettingToggleRow(
-                              title: 'Return & Pickup Reminders',
-                              subtitle:
-                                  'Alerts 24 hours before rental return slots.',
-                              value: prefs.returnReminders,
-                              onChanged: notifier.toggleReturnReminders,
-                            ),
-                            const Divider(height: 1, color: AppColors.border),
-                            _SettingToggleRow(
-                              title: 'Order & Delivery Updates',
-                              subtitle:
-                                  'Live dispatch, QC, and partner arrival alerts.',
-                              value: prefs.deliveryUpdates,
-                              onChanged: notifier.toggleDeliveryUpdates,
-                            ),
-                            const Divider(height: 1, color: AppColors.border),
-                            _SettingToggleRow(
-                              title: 'Flash Sales & Top Deals',
-                              subtitle:
-                                  'Price-drop alerts on wishlisted items.',
-                              value: prefs.promotionalAlerts,
-                              onChanged: notifier.togglePromotionalAlerts,
-                            ),
-                            const Divider(height: 1, color: AppColors.border),
-                            _SettingToggleRow(
-                              title: 'SMS Status Alerts',
-                              subtitle:
-                                  'Critical booking OTPs and deposit release SMS.',
-                              value: prefs.smsUpdates,
-                              onChanged: notifier.toggleSmsUpdates,
-                            ),
-                          ],
-                        ),
+                      SettingsSectionCard(
+                        children: [
+                          SettingsSwitchTile(
+                            title: 'Return & Pickup Reminders',
+                            subtitle:
+                                'Alerts 24 hours before rental return slots.',
+                            value: prefs.returnReminders,
+                            onChanged: notifier.toggleReturnReminders,
+                          ),
+                          SettingsSwitchTile(
+                            title: 'Order & Delivery Updates',
+                            subtitle:
+                                'Live dispatch, QC, and partner arrival alerts.',
+                            value: prefs.deliveryUpdates,
+                            onChanged: notifier.toggleDeliveryUpdates,
+                          ),
+                          SettingsSwitchTile(
+                            title: 'Flash Sales & Top Deals',
+                            subtitle:
+                                'Price-drop alerts on wishlisted items.',
+                            value: prefs.promotionalAlerts,
+                            onChanged: notifier.togglePromotionalAlerts,
+                          ),
+                          SettingsSwitchTile(
+                            title: 'SMS Status Alerts',
+                            subtitle:
+                                'Critical booking OTPs and deposit release SMS.',
+                            value: prefs.smsUpdates,
+                            onChanged: notifier.toggleSmsUpdates,
+                          ),
+                        ],
                       ),
                     ],
                   ),
@@ -96,51 +80,6 @@ class NotificationSettingsScreen extends ConsumerWidget {
               ],
             ),
           ),
-        ),
-      ),
-    );
-  }
-}
-
-class _SettingToggleRow extends StatelessWidget {
-  const _SettingToggleRow({
-    required this.title,
-    required this.subtitle,
-    required this.value,
-    required this.onChanged,
-  });
-
-  final String title;
-  final String subtitle;
-  final bool value;
-  final ValueChanged<bool> onChanged;
-
-  @override
-  Widget build(BuildContext context) {
-    return InkWell(
-      onTap: () => onChanged(!value),
-      child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
-        child: Row(
-          children: [
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(title, style: AppTypography.cardTitle()),
-                  const SizedBox(height: 3),
-                  Text(
-                    subtitle,
-                    style: AppTypography.bodySmall(
-                      color: AppColors.textSecondary,
-                    ),
-                  ),
-                ],
-              ),
-            ),
-            const SizedBox(width: 12),
-            ProviderSwitch(value: value, onChanged: onChanged),
-          ],
         ),
       ),
     );

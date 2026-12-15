@@ -10,20 +10,22 @@ def parse_iso_date(raw: str) -> date:
 
 
 def enumerate_dates_iso(start_iso: str, end_iso: str) -> List[str]:
-    """Return inclusive ISO date strings from start_iso through end_iso."""
+    """Return occupied ISO rental dates for [start_iso, end_iso) (min 1 day)."""
     start_d = parse_iso_date(start_iso)
     end_d = parse_iso_date(end_iso)
-    if end_d < start_d:
-        raise ValueError("End date cannot be before start date.")
-    days = (end_d - start_d).days + 1
+    days = (end_d - start_d).days
+    if days < 1:
+        raise ValueError(
+            "Minimum rental is 1 day. End date must be at least 1 day after start date."
+        )
     return [(start_d + timedelta(days=i)).isoformat() for i in range(days)]
 
 
 def dates_overlap(a_start: str, a_end: str, b_start: str, b_end: str) -> bool:
-    """Return True if inclusive [a_start, a_end] overlaps [b_start, b_end]."""
+    """Return True if half-open rental intervals [a_start, a_end) and [b_start, b_end) overlap."""
     as_d, ae_d = parse_iso_date(a_start), parse_iso_date(a_end)
     bs_d, be_d = parse_iso_date(b_start), parse_iso_date(b_end)
-    return as_d <= be_d and bs_d <= ae_d
+    return as_d < be_d and bs_d < ae_d
 
 
 def build_search_keywords(
@@ -58,12 +60,13 @@ def calculate_booking_quote(
     """Authoritative server-side rental quote and escrow split computation."""
     start_d = parse_iso_date(start_date_iso)
     end_d = parse_iso_date(end_date_iso)
-    if end_d < start_d:
-        raise ValueError("End date cannot be before start date.")
+    days = (end_d - start_d).days
+    if days < 1:
+        raise ValueError(
+            "Minimum rental is 1 day. End date must be at least 1 day after start date."
+        )
     if quantity < 1 or quantity > 10:
         raise ValueError("Quantity must be between 1 and 10.")
-
-    days = (end_d - start_d).days + 1
     daily_price = int(product.get("pricePerDay", 0))
     weekly_price = int(product.get("pricePerWeek") or (daily_price * 6))
     monthly_price = int(product.get("pricePerMonth") or (daily_price * 22))

@@ -320,23 +320,32 @@ class PopularRentalCard extends StatelessWidget {
                                   .copyWith(fontSize: 13.5),
                             ),
                           ),
-                          if (onToggleWishlist != null)
-                            GestureDetector(
+                      if (onToggleWishlist != null)
+                        Semantics(
+                          button: true,
+                          label: isWishlisted
+                              ? 'Remove from wishlist'
+                              : 'Add to wishlist',
+                          child: SizedBox(
+                            width: 40,
+                            height: 40,
+                            child: GestureDetector(
                               onTap: onToggleWishlist,
                               behavior: HitTestBehavior.opaque,
-                              child: Padding(
-                                padding: const EdgeInsets.only(left: 4),
+                              child: Center(
                                 child: Icon(
                                   isWishlisted
                                       ? Icons.favorite_rounded
                                       : Icons.favorite_border_rounded,
-                                  size: 17,
+                                  size: 18,
                                   color: isWishlisted
                                       ? AppColors.wishlistRed
                                       : AppColors.textPrimary,
                                 ),
                               ),
                             ),
+                          ),
+                        ),
                         ],
                       ),
                       const SizedBox(height: 4),
@@ -433,73 +442,53 @@ class DealProductCard extends StatelessWidget {
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Expanded(
-                child: Container(
-                  width: double.infinity,
-                  decoration: BoxDecoration(
+                child: ClipRRect(
+                  borderRadius: BorderRadius.circular(12),
+                  child: ColoredBox(
                     color: AppColors.surfaceTile,
-                    borderRadius: BorderRadius.circular(12),
-                  ),
-                  child: Stack(
-                    children: [
-                      Positioned.fill(
-                        child: Padding(
-                          padding: const EdgeInsets.all(12),
-                          child: HighQualityImage(
-                            source: product.imageAsset,
-                            fit: BoxFit.contain,
-                          ),
+                    child: Stack(
+                      fit: StackFit.expand,
+                      children: [
+                        HighQualityImage(
+                          source: product.imageAsset,
+                          fit: BoxFit.cover,
                         ),
-                      ),
-                      Positioned(
-                        top: 6,
-                        left: 6,
-                        child: Container(
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 7,
-                            vertical: 3,
-                          ),
-                          decoration: BoxDecoration(
-                            color: badgeBg,
-                            borderRadius: BorderRadius.circular(
-                              AppSpacing.radiusPill,
+                        Positioned(
+                          top: 8,
+                          left: 8,
+                          child: Container(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 7,
+                              vertical: 3,
                             ),
-                          ),
-                          child: Text(
-                            badgeText,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: AppTypography.caption(color: badgeFg)
-                                .copyWith(
-                              fontSize: 10,
-                              fontWeight: FontWeight.w700,
+                            decoration: BoxDecoration(
+                              color: badgeBg,
+                              borderRadius: BorderRadius.circular(
+                                AppSpacing.radiusPill,
+                              ),
                             ),
-                          ),
-                        ),
-                      ),
-                      Positioned(
-                        top: 4,
-                        right: 4,
-                        child: GestureDetector(
-                          onTap: onToggleWishlist,
-                          behavior: HitTestBehavior.opaque,
-                          child: SizedBox(
-                            width: 32,
-                            height: 32,
-                            child: Center(
-                              child: Icon(
-                                isWishlisted
-                                    ? Icons.favorite_rounded
-                                    : Icons.favorite_border_rounded,
-                                size: 17,
-                                color: isWishlisted
-                                    ? AppColors.wishlistRed
-                                    : AppColors.primaryDark,
+                            child: Text(
+                              badgeText,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: AppTypography.caption(color: badgeFg)
+                                  .copyWith(
+                                fontSize: 10,
+                                fontWeight: FontWeight.w700,
                               ),
                             ),
                           ),
                         ),
-                      ),
-                    ],
+                        Positioned(
+                          top: 4,
+                          right: 4,
+                          child: _CardHeartButton(
+                            isWishlisted: isWishlisted,
+                            onTap: onToggleWishlist,
+                          ),
+                        ),
+                      ],
+                    ),
                   ),
                 ),
               ),
@@ -616,56 +605,28 @@ class ProductGridCard extends StatelessWidget {
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Expanded(
-                child: Container(
-                  width: double.infinity,
-                  decoration: BoxDecoration(
+                child: ClipRRect(
+                  borderRadius: BorderRadius.circular(12),
+                  child: ColoredBox(
                     color: AppColors.surfaceTile,
-                    borderRadius: BorderRadius.circular(12),
-                  ),
-                  child: Stack(
-                    children: [
-                      Positioned.fill(
-                        child: Padding(
-                          padding: const EdgeInsets.all(10),
-                          child: HighQualityImage(
-                            source: product.imageAsset,
-                            fit: BoxFit.contain,
+                    child: Stack(
+                      fit: StackFit.expand,
+                      children: [
+                        HighQualityImage(
+                          source: product.imageAsset,
+                          fit: BoxFit.cover,
+                        ),
+                        Positioned(
+                          top: 4,
+                          right: 4,
+                          child: _CardHeartButton(
+                            isWishlisted: isWishlisted,
+                            onTap: onToggleWishlist,
+                            borderColor: heartAccentBorderColor,
                           ),
                         ),
-                      ),
-                      Positioned(
-                        top: 6,
-                        right: 6,
-                        child: GestureDetector(
-                          onTap: onToggleWishlist,
-                          behavior: HitTestBehavior.opaque,
-                          child: Container(
-                            width: 28,
-                            height: 28,
-                            decoration: heartAccentBorderColor != null
-                                ? BoxDecoration(
-                                    color: AppColors.background,
-                                    shape: BoxShape.circle,
-                                    border: Border.all(
-                                      color: heartAccentBorderColor!,
-                                      width: 1.2,
-                                    ),
-                                  )
-                                : null,
-                            alignment: Alignment.center,
-                            child: Icon(
-                              isWishlisted
-                                  ? Icons.favorite_rounded
-                                  : Icons.favorite_border_rounded,
-                              size: 16,
-                              color: isWishlisted
-                                  ? AppColors.wishlistRed
-                                  : AppColors.primaryDark,
-                            ),
-                          ),
-                        ),
-                      ),
-                    ],
+                      ],
+                    ),
                   ),
                 ),
               ),
@@ -815,6 +776,58 @@ class _FourCirclesIcon extends StatelessWidget {
       decoration: BoxDecoration(
         shape: BoxShape.circle,
         border: Border.all(color: strokeColor, width: 1.7),
+      ),
+    );
+  }
+}
+
+/// Top-right wishlist heart button with >=40x40 isolated hit target and circular badge.
+class _CardHeartButton extends StatelessWidget {
+  const _CardHeartButton({
+    required this.isWishlisted,
+    required this.onTap,
+    this.borderColor,
+  });
+
+  final bool isWishlisted;
+  final VoidCallback onTap;
+  final Color? borderColor;
+
+  @override
+  Widget build(BuildContext context) {
+    return Semantics(
+      button: true,
+      label: isWishlisted ? 'Remove from wishlist' : 'Add to wishlist',
+      child: GestureDetector(
+        onTap: onTap,
+        behavior: HitTestBehavior.opaque,
+        child: SizedBox(
+          width: 40,
+          height: 40,
+          child: Center(
+            child: Container(
+              width: 30,
+              height: 30,
+              decoration: BoxDecoration(
+                color: AppColors.background.withValues(alpha: 0.94),
+                shape: BoxShape.circle,
+                border: Border.all(
+                  color: borderColor ?? AppColors.border,
+                  width: 1.2,
+                ),
+              ),
+              alignment: Alignment.center,
+              child: Icon(
+                isWishlisted
+                    ? Icons.favorite_rounded
+                    : Icons.favorite_border_rounded,
+                size: 16,
+                color:
+                    isWishlisted ? AppColors.wishlistRed : AppColors.primaryDark,
+              ),
+            ),
+          ),
+        ),
       ),
     );
   }

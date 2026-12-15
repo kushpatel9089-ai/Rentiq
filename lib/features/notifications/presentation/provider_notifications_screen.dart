@@ -8,6 +8,7 @@ import '../../../core/theme/app_text_styles.dart';
 import '../../../core/widgets/high_quality_image.dart';
 import '../../../core/widgets/provider_header_bar.dart';
 import '../../../core/widgets/state_views.dart';
+import '../../../routes/app_router.dart';
 import '../domain/provider_notification.dart';
 import '../providers/provider_notifications_provider.dart';
 
@@ -26,13 +27,7 @@ class ProviderNotificationsScreen extends ConsumerWidget {
           children: [
             ProviderHeaderBar(
               title: 'Notifications',
-              onBack: () {
-                if (context.canPop()) {
-                  context.pop();
-                } else {
-                  context.go('/dashboard');
-                }
-              },
+              onBack: () => popOrGo(context, AppRoutes.providerDashboard),
               trailing: TextButton(
                 onPressed: () => ref
                     .read(providerNotificationsProvider.notifier)

@@ -40,7 +40,9 @@ class ProviderProfileScreen extends ConsumerWidget {
             ? auth.currentUser.companyName!
             : profile.businessName;
 
-    return Scaffold(
+    return RootTabPopScope(
+      isRootTab: true,
+      child: Scaffold(
       backgroundColor: AppColors.background,
       body: SafeArea(
         bottom: false,
@@ -48,11 +50,12 @@ class ProviderProfileScreen extends ConsumerWidget {
           children: [
             ProviderHeaderBar(
               title: 'Provider Profile',
-              onBack: () => context.go(AppRoutes.providerDashboard),
+              onBack: () =>
+                  navigateProviderTab(context, AppRoutes.providerDashboard),
             ),
             Expanded(
               child: ListView(
-                padding: AppSpacing.screenPadding.copyWith(top: 12, bottom: 20),
+                padding: AppSpacing.screenPadding.copyWith(top: 10, bottom: 16),
                 children: [
                   Row(
                     crossAxisAlignment: CrossAxisAlignment.center,
@@ -127,9 +130,9 @@ class ProviderProfileScreen extends ConsumerWidget {
                       ),
                     ],
                   ),
-                  const SizedBox(height: 16),
+                  const SizedBox(height: 12),
                   Container(
-                    padding: const EdgeInsets.symmetric(vertical: 14),
+                    padding: const EdgeInsets.symmetric(vertical: 12),
                     decoration: BoxDecoration(
                       color: AppColors.surface,
                       borderRadius:
@@ -186,7 +189,7 @@ class ProviderProfileScreen extends ConsumerWidget {
                       ),
                     ),
                   ),
-                  const SizedBox(height: 16),
+                  const SizedBox(height: 12),
                   Container(
                     decoration: BoxDecoration(
                       color: AppColors.surface,
@@ -213,13 +216,21 @@ class ProviderProfileScreen extends ConsumerWidget {
                         _MenuRow(
                           icon: Icons.inventory_2_outlined,
                           label: 'My Listings',
-                          onTap: () => context.go(AppRoutes.providerListings),
+                          onTap: () =>
+                              context.push(AppRoutes.providerProfileListings),
                         ),
                         const Divider(height: 1, color: AppColors.border),
                         _MenuRow(
                           icon: Icons.account_balance_wallet_outlined,
                           label: 'Earnings & Wallet',
-                          onTap: () => context.go(AppRoutes.providerEarnings),
+                          onTap: () =>
+                              context.push(AppRoutes.providerProfileEarnings),
+                        ),
+                        const Divider(height: 1, color: AppColors.border),
+                        _MenuRow(
+                          icon: Icons.settings_outlined,
+                          label: 'Settings',
+                          onTap: () => context.push(AppRoutes.settings),
                         ),
                         const Divider(height: 1, color: AppColors.border),
                         _MenuRow(
@@ -359,7 +370,8 @@ class ProviderProfileScreen extends ConsumerWidget {
       bottomNavigationBar: ProviderBottomNav(
         variant: ProviderNavVariant.walletTabs,
         activeIndex: 3,
-        onSelectRoute: (route) => context.go(route),
+        onSelectRoute: (route) => navigateProviderTab(context, route),
+      ),
       ),
     );
   }

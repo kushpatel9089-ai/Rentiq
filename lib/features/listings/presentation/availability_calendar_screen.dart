@@ -208,8 +208,8 @@ class _AvailabilityCalendarScreenState
                           visualDensity: VisualDensity.compact,
                           padding: EdgeInsets.zero,
                           constraints: const BoxConstraints(
-                            minWidth: 32,
-                            minHeight: 32,
+                            minWidth: 40,
+                            minHeight: 40,
                           ),
                           onPressed: () => setState(() {
                             _pendingDay = null;
@@ -226,8 +226,8 @@ class _AvailabilityCalendarScreenState
                           visualDensity: VisualDensity.compact,
                           padding: EdgeInsets.zero,
                           constraints: const BoxConstraints(
-                            minWidth: 32,
-                            minHeight: 32,
+                            minWidth: 40,
+                            minHeight: 40,
                           ),
                           onPressed: () => setState(() {
                             _pendingDay = null;

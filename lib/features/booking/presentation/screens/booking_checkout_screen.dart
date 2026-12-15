@@ -364,6 +364,18 @@ class BookingCheckoutScreen extends ConsumerWidget {
                     label: 'Proceed to Payment',
                     showTrailingArrow: true,
                     onPressed: () {
+                      if (!effectiveDraft.hasDates ||
+                          effectiveDraft.totalDays < 1) {
+                        ScaffoldMessenger.of(context).showSnackBar(
+                          const SnackBar(
+                            content: Text(
+                              'Please select valid rental dates (minimum 1 day).',
+                            ),
+                          ),
+                        );
+                        context.push('/rental-duration/${product.id}');
+                        return;
+                      }
                       if (!hasAddress) {
                         ScaffoldMessenger.of(context).showSnackBar(
                           const SnackBar(

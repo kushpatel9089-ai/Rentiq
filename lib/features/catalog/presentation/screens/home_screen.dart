@@ -385,16 +385,8 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
       bottomNavigationBar: AppBottomNav(
         currentIndex: 0,
         onTap: (index) {
-          switch (index) {
-            case 0:
-              break;
-            case 1:
-              context.go(AppRoutes.bookings);
-            case 2:
-              context.go(AppRoutes.wishlist);
-            case 3:
-              context.go(AppRoutes.profile);
-          }
+          if (index == 0) return;
+          navigateCustomerTab(context, index);
         },
       ),
       ),

@@ -58,14 +58,15 @@ class ProviderDashboardScreen extends ConsumerWidget {
                     : 'Rentiq Provider',
                 kycBadge: profile.kycBadge,
                 unreadCount: unreadNotifications,
-                onProfileTap: () => context.go(AppRoutes.providerProfile),
+                onProfileTap: () =>
+                    navigateProviderTab(context, AppRoutes.providerProfile),
                 onBellTap: () => context.push(AppRoutes.providerNotifications),
               ),
               const SizedBox(height: 16),
               _TotalEarningsHeroCard(
                 amount: earnings.totalEarnings,
                 onWithdrawTap: () => context.push(AppRoutes.providerWithdraw),
-                onAnalyticsTap: () => context.go(AppRoutes.providerAnalytics),
+                onAnalyticsTap: () => context.push(AppRoutes.providerAnalytics),
               ),
               const SizedBox(height: 12),
               _MetricsGrid(
@@ -73,9 +74,11 @@ class ProviderDashboardScreen extends ConsumerWidget {
                 pendingRequests: ordersState.pendingRequestCount,
                 totalListings: listingsCount,
                 rating: profile.rating,
-                onActiveTap: () => context.go(AppRoutes.providerOrders),
-                onPendingTap: () => context.go(AppRoutes.providerRequests),
-                onListingsTap: () => context.go(AppRoutes.providerListings),
+                onActiveTap: () =>
+                    navigateProviderTab(context, AppRoutes.providerOrders),
+                onPendingTap: () => context.push(AppRoutes.providerRequests),
+                onListingsTap: () =>
+                    navigateProviderTab(context, AppRoutes.providerListings),
                 onRatingTap: () => context.push(AppRoutes.providerReviews),
               ),
               const SizedBox(height: 18),
@@ -94,7 +97,7 @@ class ProviderDashboardScreen extends ConsumerWidget {
                     button: true,
                     label: 'View All Requests',
                     child: InkWell(
-                      onTap: () => context.go(AppRoutes.providerRequests),
+                      onTap: () => context.push(AppRoutes.providerRequests),
                       borderRadius: BorderRadius.circular(AppSpacing.radiusPill),
                       child: Padding(
                         padding: const EdgeInsets.symmetric(
@@ -160,7 +163,7 @@ class ProviderDashboardScreen extends ConsumerWidget {
                       );
                     }
                   },
-                  onTap: () => context.go(AppRoutes.providerRequests),
+                  onTap: () => context.push(AppRoutes.providerRequests),
                 )
               else
                 Container(
@@ -194,7 +197,7 @@ class ProviderDashboardScreen extends ConsumerWidget {
       bottomNavigationBar: ProviderBottomNav(
         variant: ProviderNavVariant.dashboardTabs,
         activeIndex: 0,
-        onSelectRoute: (route) => context.go(route),
+        onSelectRoute: (route) => navigateProviderTab(context, route),
       ),
       ),
     );

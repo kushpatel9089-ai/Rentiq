@@ -1,7 +1,6 @@
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:go_router/go_router.dart';
 import 'package:intl/intl.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:pdf/pdf.dart';
@@ -435,7 +434,7 @@ class _InvoiceScreenState extends ConsumerState<InvoiceScreen> {
                 children: [
                   AppHeaderBar(
                     title: 'Invoice',
-                    onBack: () => context.go(AppRoutes.rentalHistory),
+                    onBack: () => popOrGo(context, AppRoutes.rentalHistory),
                   ),
                   const Expanded(
                     child: Center(child: Text('No booking record found.')),
@@ -483,13 +482,7 @@ class _InvoiceScreenState extends ConsumerState<InvoiceScreen> {
                   children: [
                     AppHeaderBar(
                       title: 'Invoice',
-                      onBack: () {
-                        if (context.canPop()) {
-                          context.pop();
-                        } else {
-                          context.go(AppRoutes.rentalHistory);
-                        }
-                      },
+                      onBack: () => popOrGo(context, AppRoutes.rentalHistory),
                     ),
                     Expanded(
                       child: SingleChildScrollView(
@@ -695,13 +688,7 @@ class _InvoiceScreenState extends ConsumerState<InvoiceScreen> {
             children: [
               AppHeaderBar(
                 title: 'Invoice',
-                onBack: () {
-                  if (context.canPop()) {
-                    context.pop();
-                  } else {
-                    context.go(AppRoutes.rentalHistory);
-                  }
-                },
+                onBack: () => popOrGo(context, AppRoutes.rentalHistory),
               ),
               Expanded(
                 child: Center(

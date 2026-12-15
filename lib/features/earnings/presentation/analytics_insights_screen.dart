@@ -1,6 +1,5 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:go_router/go_router.dart';
 import '../../../core/constants/app_spacing.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../core/theme/app_text_styles.dart';
@@ -42,9 +41,7 @@ class _AnalyticsInsightsScreenState
           children: [
             ProviderHeaderBar(
               title: 'Analytics & Insights',
-              onBack: () => context.canPop()
-                  ? context.pop()
-                  : context.go(AppRoutes.providerEarnings),
+              onBack: () => popOrGo(context, AppRoutes.providerEarnings),
             ),
             Expanded(
               child: ListView(
@@ -128,7 +125,7 @@ class _AnalyticsInsightsScreenState
       bottomNavigationBar: ProviderBottomNav(
         variant: ProviderNavVariant.walletTabs,
         activeIndex: 1,
-        onSelectRoute: (route) => context.go(route),
+        onSelectRoute: (route) => navigateProviderTab(context, route),
       ),
     );
   }

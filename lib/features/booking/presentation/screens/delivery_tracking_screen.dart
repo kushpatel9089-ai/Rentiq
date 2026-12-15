@@ -39,7 +39,7 @@ class DeliveryTrackingScreen extends ConsumerWidget {
                 children: [
                   AppHeaderBar(
                     title: 'Delivery Tracking',
-                    onBack: () => context.go(AppRoutes.bookings),
+                    onBack: () => popOrGo(context, AppRoutes.bookings),
                   ),
                   const Expanded(
                     child: EmptyStateView(
@@ -72,13 +72,7 @@ class DeliveryTrackingScreen extends ConsumerWidget {
                   children: [
                     AppHeaderBar(
                       title: 'Delivery Tracking',
-                      onBack: () {
-                        if (context.canPop()) {
-                          context.pop();
-                        } else {
-                          context.go(AppRoutes.bookings);
-                        }
-                      },
+                      onBack: () => popOrGo(context, AppRoutes.bookings),
                       trailing: CircleIconButton(
                         icon: Icons.notifications_none_rounded,
                         onTap: () => context.push(AppRoutes.notifications),

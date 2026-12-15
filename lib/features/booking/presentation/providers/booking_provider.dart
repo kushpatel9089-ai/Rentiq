@@ -96,21 +96,21 @@ class BookingDraft {
   final PaymentMethodType paymentMethod;
   final String upiId;
 
-  bool get hasDates => startDate != null;
+  bool get hasDates =>
+      startDate != null && endDate != null && totalDays >= 1;
 
-  DateTime? get effectiveEndDate => endDate ?? startDate;
+  DateTime? get effectiveEndDate => endDate;
 
   int get totalDays {
-    if (startDate == null) return 0;
+    if (startDate == null || endDate == null) return 0;
     final start = DateTime(startDate!.year, startDate!.month, startDate!.day);
-    final rawEnd = effectiveEndDate!;
-    final end = DateTime(rawEnd.year, rawEnd.month, rawEnd.day);
+    final end = DateTime(endDate!.year, endDate!.month, endDate!.day);
     final diff = end.difference(start).inDays;
-    return (diff < 0 ? 0 : diff) + 1;
+    return diff >= 1 ? diff : 0;
   }
 
   String get durationLabel {
-    if (!hasDates) return 'Select dates';
+    if (!hasDates) return 'Select dates (min 1 day)';
     final count = totalDays;
     return '$count ${count == 1 ? 'Day' : 'Days'}';
   }
@@ -175,7 +175,10 @@ class BookingDraftNotifier extends Notifier<BookingDraft> {
   bool rangeHasUnavailableDates(DateTime start, DateTime end) {
     var cursor = _dayOnly(start);
     final last = _dayOnly(end);
-    while (!cursor.isAfter(last)) {
+    if (!last.isAfter(cursor)) {
+      return isPastDate(cursor) || isDateUnavailable(cursor);
+    }
+    while (cursor.isBefore(last)) {
       if (isPastDate(cursor) || isDateUnavailable(cursor)) {
         return true;
       }
@@ -191,7 +194,7 @@ class BookingDraftNotifier extends Notifier<BookingDraft> {
     final start = todayDate.add(const Duration(days: 1));
     return BookingDraft(
       startDate: start,
-      endDate: start.add(const Duration(days: 2)),
+      endDate: start.add(const Duration(days: 3)),
       address: defaultAddr,
     );
   }
@@ -199,9 +202,9 @@ class BookingDraftNotifier extends Notifier<BookingDraft> {
   void initForProduct(Product product, {RentalPlanType? plan}) {
     final effectivePlan = plan ?? RentalPlanType.days;
     final spanDays = switch (effectivePlan) {
-      RentalPlanType.days => 2,
-      RentalPlanType.week => 6,
-      RentalPlanType.month => 29,
+      RentalPlanType.days => 3,
+      RentalPlanType.week => 7,
+      RentalPlanType.month => 30,
     };
 
     var start = todayDate.add(const Duration(days: 1));
@@ -235,21 +238,38 @@ class BookingDraftNotifier extends Notifier<BookingDraft> {
     );
   }
 
-  void setPlan(RentalPlanType plan) {
+  String? setPlan(RentalPlanType plan) {
     final start = state.startDate ?? todayDate.add(const Duration(days: 1));
-    final end = switch (plan) {
-      RentalPlanType.days => start.add(const Duration(days: 2)),
-      RentalPlanType.week => start.add(const Duration(days: 6)),
-      RentalPlanType.month => start.add(const Duration(days: 29)),
+    final span = switch (plan) {
+      RentalPlanType.days => 3,
+      RentalPlanType.week => 7,
+      RentalPlanType.month => 30,
     };
+    final end = start.add(Duration(days: span));
+    if (rangeHasUnavailableDates(start, end)) {
+      state = state.copyWith(
+        planType: plan,
+        startDate: start,
+        clearEndDate: true,
+      );
+      return 'Selected plan span includes unavailable dates. Please choose another date.';
+    }
     state = state.copyWith(planType: plan, startDate: start, endDate: end);
+    return null;
   }
 
   void clearDates() {
     state = state.copyWith(clearStartDate: true, clearEndDate: true);
   }
 
-  String? selectDate(DateTime tapped) {
+  void clearEndDate() {
+    state = state.copyWith(clearEndDate: true);
+  }
+
+  String? selectDate(
+    DateTime tapped, {
+    bool editingStart = false,
+  }) {
     final d = _dayOnly(tapped);
     if (isPastDate(d)) {
       return 'Past dates cannot be selected.';
@@ -263,7 +283,7 @@ class BookingDraftNotifier extends Notifier<BookingDraft> {
         state = state.copyWith(clearStartDate: true, clearEndDate: true);
         return null;
       }
-      final span = state.planType == RentalPlanType.week ? 6 : 29;
+      final span = state.planType == RentalPlanType.week ? 7 : 30;
       final candidateEnd = d.add(Duration(days: span));
       if (rangeHasUnavailableDates(d, candidateEnd)) {
         return 'Selected plan span includes unavailable dates.';
@@ -275,55 +295,105 @@ class BookingDraftNotifier extends Notifier<BookingDraft> {
     final currentStart = state.startDate;
     final currentEnd = state.endDate;
 
-    if (currentStart == null) {
+    // Explicitly moving/re-picking Start Date: auto-adjust End Date if Start moves >= End.
+    if (editingStart || currentStart == null) {
+      if (currentStart != null && _sameDay(d, currentStart)) {
+        state = state.copyWith(clearStartDate: true, clearEndDate: true);
+        return null;
+      }
+      if (currentEnd != null) {
+        final adjustedEnd = !currentEnd.isAfter(d)
+            ? d.add(const Duration(days: 1))
+            : currentEnd;
+        if (!rangeHasUnavailableDates(d, adjustedEnd)) {
+          state = state.copyWith(startDate: d, endDate: adjustedEnd);
+          return null;
+        }
+      }
       state = state.copyWith(startDate: d, clearEndDate: true);
       return null;
     }
 
-    if (currentEnd == null || _sameDay(currentStart, currentEnd)) {
-      if (_sameDay(d, currentStart)) {
-        state = state.copyWith(clearStartDate: true, clearEndDate: true);
-        return null;
+    // Picking End Date when Start Date is chosen and End Date is unset.
+    if (currentEnd == null) {
+      if (d.isBefore(currentStart)) {
+        return 'End date cannot be before start date.';
       }
-      final newStart = d.isBefore(currentStart) ? d : currentStart;
-      final newEnd = d.isBefore(currentStart) ? currentStart : d;
-      if (rangeHasUnavailableDates(newStart, newEnd)) {
+      if (_sameDay(d, currentStart)) {
+        return 'Minimum rental is 1 day. End date must be at least 1 day after start date.';
+      }
+      if (rangeHasUnavailableDates(currentStart, d)) {
         return 'Selected range includes unavailable dates.';
       }
-      state = state.copyWith(startDate: newStart, endDate: newEnd);
+      state = state.copyWith(startDate: currentStart, endDate: d);
       return null;
     }
 
+    // Both Start and End are already set: toggle endpoints or adjust range cleanly.
     if (_sameDay(d, currentEnd)) {
       state = state.copyWith(startDate: currentStart, clearEndDate: true);
       return null;
     }
     if (_sameDay(d, currentStart)) {
-      state = state.copyWith(startDate: currentEnd, clearEndDate: true);
+      state = state.copyWith(clearStartDate: true, clearEndDate: true);
       return null;
     }
-
-    state = state.copyWith(startDate: d, clearEndDate: true);
+    if (d.isBefore(currentStart)) {
+      if (rangeHasUnavailableDates(d, currentEnd)) {
+        state = state.copyWith(startDate: d, clearEndDate: true);
+        return null;
+      }
+      state = state.copyWith(startDate: d, endDate: currentEnd);
+      return null;
+    }
+    // Selecting a date strictly after Start adjusts End Date directly.
+    if (rangeHasUnavailableDates(currentStart, d)) {
+      return 'Selected range includes unavailable dates.';
+    }
+    state = state.copyWith(startDate: currentStart, endDate: d);
     return null;
   }
 
-  String? setTypedDates({required DateTime start, DateTime? end}) {
+  String? setTypedDates({
+    required DateTime start,
+    DateTime? end,
+    bool autoAdjustEndOnStartMove = false,
+  }) {
     final normStart = _dayOnly(start);
-    final normEnd = end == null ? null : _dayOnly(end);
+    DateTime? normEnd = end == null ? null : _dayOnly(end);
 
     if (isPastDate(normStart)) {
       return 'Start date cannot be in the past.';
     }
-    if (normEnd != null && normEnd.isBefore(normStart)) {
-      return 'End date cannot be before start date.';
+    if (normEnd == null) {
+      if (autoAdjustEndOnStartMove) {
+        final adjustedEnd = normStart.add(const Duration(days: 1));
+        if (rangeHasUnavailableDates(normStart, adjustedEnd)) {
+          state = state.copyWith(startDate: normStart, clearEndDate: true);
+          return 'Minimum 1-day end date after start is unavailable. Pick another end date.';
+        }
+        state = state.copyWith(startDate: normStart, endDate: adjustedEnd);
+        return null;
+      }
+      state = state.copyWith(startDate: normStart, clearEndDate: true);
+      return 'Minimum rental is 1 day. Please select an end date.';
     }
-    final checkEnd = normEnd ?? normStart;
-    if (rangeHasUnavailableDates(normStart, checkEnd)) {
+    if (autoAdjustEndOnStartMove && !normEnd.isAfter(normStart)) {
+      normEnd = normStart.add(const Duration(days: 1));
+    } else {
+      if (normEnd.isBefore(normStart)) {
+        return 'End date cannot be before start date.';
+      }
+      if (!normEnd.isAfter(normStart)) {
+        return 'Minimum rental is 1 day. End date must be at least 1 day after start date.';
+      }
+    }
+    if (rangeHasUnavailableDates(normStart, normEnd)) {
       return 'Date range contains unavailable or booked dates.';
     }
     state = state.copyWith(
       startDate: normStart,
-      endDate: normEnd ?? normStart,
+      endDate: normEnd,
     );
     return null;
   }
@@ -382,8 +452,13 @@ class BookingsNotifier extends AsyncNotifier<List<RentalBooking>> {
     if (product == null) {
       throw StateError('No product selected for checkout.');
     }
-    final start = draft.startDate ?? DateTime.now();
-    final end = draft.effectiveEndDate ?? start;
+    final start = draft.startDate;
+    final end = draft.endDate;
+    if (start == null || end == null || draft.totalDays < 1) {
+      throw StateError(
+        'Minimum rental is 1 day. Please select valid start and end dates.',
+      );
+    }
 
     final created = await ref.read(bookingRepositoryProvider).createBooking(
           productId: product.id,

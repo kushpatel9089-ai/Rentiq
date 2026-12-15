@@ -24,7 +24,12 @@ enum _RentalsFilter { active, completed, cancelled }
 
 /// Screen 13: My Rentals matching `sheet_13_16_account.jpg` Col 1.
 class MyRentalsScreen extends ConsumerStatefulWidget {
-  const MyRentalsScreen({super.key});
+  const MyRentalsScreen({
+    super.key,
+    this.openedFromProfile = false,
+  });
+
+  final bool openedFromProfile;
 
   @override
   ConsumerState<MyRentalsScreen> createState() => _MyRentalsScreenState();
@@ -37,7 +42,9 @@ class _MyRentalsScreenState extends ConsumerState<MyRentalsScreen> {
   Widget build(BuildContext context) {
     final bookingsAsync = ref.watch(bookingsProvider);
 
-    return Scaffold(
+    return RootTabPopScope(
+      isRootTab: !widget.openedFromProfile,
+      child: Scaffold(
       backgroundColor: AppColors.background,
       body: SafeArea(
         child: Center(
@@ -50,7 +57,13 @@ class _MyRentalsScreenState extends ConsumerState<MyRentalsScreen> {
               children: [
                 AppHeaderBar(
                   title: 'My Rentals',
-                  onBack: () => context.go(AppRoutes.home),
+                  onBack: () {
+                    if (widget.openedFromProfile) {
+                      popOrGo(context, AppRoutes.profile);
+                    } else {
+                      navigateCustomerTab(context, 0);
+                    }
+                  },
                 ),
                 Padding(
                   padding: const EdgeInsets.fromLTRB(
@@ -154,19 +167,9 @@ class _MyRentalsScreenState extends ConsumerState<MyRentalsScreen> {
         ),
       ),
       bottomNavigationBar: AppBottomNav(
-        currentIndex: 1,
-        onTap: (index) {
-          switch (index) {
-            case 0:
-              context.go(AppRoutes.home);
-            case 1:
-              context.go(AppRoutes.bookings);
-            case 2:
-              context.go(AppRoutes.wishlist);
-            case 3:
-              context.go(AppRoutes.profile);
-          }
-        },
+        currentIndex: widget.openedFromProfile ? 3 : 1,
+        onTap: (index) => navigateCustomerTab(context, index),
+      ),
       ),
     );
   }

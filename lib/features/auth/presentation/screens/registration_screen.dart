@@ -175,6 +175,7 @@ class _RegistrationScreenState extends ConsumerState<RegistrationScreen> {
                       padding: const EdgeInsets.fromLTRB(22, 22, 22, 20),
                       child: Form(
                         key: _formKey,
+                        autovalidateMode: AutovalidateMode.onUserInteraction,
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.stretch,
                           children: [

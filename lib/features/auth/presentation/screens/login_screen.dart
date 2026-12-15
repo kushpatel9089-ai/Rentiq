@@ -169,6 +169,8 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                             child: IntrinsicHeight(
                               child: Form(
                                 key: _formKey,
+                                autovalidateMode:
+                                    AutovalidateMode.onUserInteraction,
                                 child: Column(
                                   crossAxisAlignment:
                                       CrossAxisAlignment.stretch,

@@ -1,5 +1,4 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 import '../../../../core/constants/app_spacing.dart';
 import '../../../../core/theme/app_colors.dart';
@@ -193,13 +192,7 @@ class _ChatDetailScreenState extends ConsumerState<ChatDetailScreen> {
                         width: 48,
                         height: 48,
                         child: IconButton(
-                          onPressed: () {
-                            if (context.canPop()) {
-                              context.pop();
-                            } else {
-                              context.go(AppRoutes.chats);
-                            }
-                          },
+                          onPressed: () => popOrGo(context, AppRoutes.chats),
                           icon: const Icon(
                             Icons.arrow_back_ios_new_rounded,
                             size: 18,

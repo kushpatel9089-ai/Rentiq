@@ -1,5 +1,4 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 import '../../../../core/constants/app_spacing.dart';
 import '../../../../core/services/runtime_config_provider.dart';
@@ -8,6 +7,7 @@ import '../../../../core/theme/app_typography.dart';
 import '../../../../core/utils/responsive.dart';
 import '../../../../core/widgets/app_header_bar.dart';
 import '../../../../routes.dart';
+import '../../../auth/presentation/providers/auth_provider.dart';
 
 enum LegalDocType { terms, privacy, rentalTerms }
 
@@ -24,6 +24,7 @@ class LegalDocumentScreen extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final runtimeCfg =
         ref.watch(runtimeAppConfigProvider).value ?? const RuntimeAppConfig();
+    final role = ref.watch(authProvider.select((s) => s.currentUser.role));
 
     final (title, remoteText, fallbackSections) = switch (docType) {
       LegalDocType.terms => (
@@ -98,13 +99,7 @@ class LegalDocumentScreen extends ConsumerWidget {
               children: [
                 AppHeaderBar(
                   title: title,
-                  onBack: () {
-                    if (context.canPop()) {
-                      context.pop();
-                    } else {
-                      context.go(AppRoutes.profile);
-                    }
-                  },
+                  onBack: () => popOrGoRoleProfile(context, role),
                 ),
                 Expanded(
                   child: ListView(

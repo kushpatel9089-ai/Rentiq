@@ -15,13 +15,20 @@ import '../providers/earnings_provider.dart';
 
 /// 09 Earnings & Wallet: Available balance hero, escrow metrics, and payouts ledger.
 class EarningsWalletScreen extends ConsumerWidget {
-  const EarningsWalletScreen({super.key});
+  const EarningsWalletScreen({
+    super.key,
+    this.openedFromProfile = false,
+  });
+
+  final bool openedFromProfile;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final earnings = ref.watch(earningsProvider);
 
-    return Scaffold(
+    return RootTabPopScope(
+      isRootTab: !openedFromProfile,
+      child: Scaffold(
       backgroundColor: AppColors.background,
       body: SafeArea(
         bottom: false,
@@ -29,7 +36,13 @@ class EarningsWalletScreen extends ConsumerWidget {
           children: [
             ProviderHeaderBar(
               title: 'Earnings & Wallet',
-              onBack: () => context.go(AppRoutes.providerDashboard),
+              onBack: () {
+                if (openedFromProfile) {
+                  popOrGo(context, AppRoutes.providerProfile);
+                } else {
+                  navigateProviderTab(context, AppRoutes.providerDashboard);
+                }
+              },
               trailing: ProviderCircleIconButton(
                 icon: Icons.notifications_none_rounded,
                 tooltip: 'Notifications',
@@ -64,7 +77,10 @@ class EarningsWalletScreen extends ConsumerWidget {
                           amount: earnings.inEscrowAmount,
                           backgroundColor: AppColors.lavenderSoft,
                           labelColor: AppColors.lavenderDeep,
-                          onTap: () => context.go(AppRoutes.providerOrders),
+                          onTap: () => navigateProviderTab(
+                            context,
+                            AppRoutes.providerOrders,
+                          ),
                         ),
                       ),
                     ],
@@ -104,8 +120,9 @@ class EarningsWalletScreen extends ConsumerWidget {
       ),
       bottomNavigationBar: ProviderBottomNav(
         variant: ProviderNavVariant.walletTabs,
-        activeIndex: 1,
-        onSelectRoute: (route) => context.go(route),
+        activeIndex: openedFromProfile ? 3 : 1,
+        onSelectRoute: (route) => navigateProviderTab(context, route),
+      ),
       ),
     );
   }

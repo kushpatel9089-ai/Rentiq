@@ -125,13 +125,13 @@ void main() {
     expect(listing.status, ListingStatus.pendingReview);
   });
 
-  test('BookingDraft calculates daily, weekly, monthly pricing cleanly', () {
+  test('BookingDraft calculates daily, weekly, monthly pricing cleanly (min 1 day)', () {
     final prod = FakeCatalogRepository.buildSampleProducts().first;
     final daily = BookingDraft(
       product: prod,
       planType: RentalPlanType.days,
       startDate: DateTime(2026, 3, 28),
-      endDate: DateTime(2026, 3, 30),
+      endDate: DateTime(2026, 3, 31),
       quantity: 2,
     );
     expect(daily.totalDays, 3);
@@ -139,10 +139,31 @@ void main() {
     expect(daily.securityDeposit, 10000);
     expect(daily.totalPayable, 12994);
 
+    final oneDay = BookingDraft(
+      product: prod,
+      planType: RentalPlanType.days,
+      startDate: DateTime(2026, 3, 28),
+      endDate: DateTime(2026, 3, 29),
+      quantity: 1,
+    );
+    expect(oneDay.hasDates, isTrue);
+    expect(oneDay.totalDays, 1);
+    expect(oneDay.subtotal, 499);
+
+    final sameDay = BookingDraft(
+      product: prod,
+      planType: RentalPlanType.days,
+      startDate: DateTime(2026, 3, 28),
+      endDate: DateTime(2026, 3, 28),
+      quantity: 1,
+    );
+    expect(sameDay.hasDates, isFalse);
+    expect(sameDay.totalDays, 0);
+
     final weekly = daily.copyWith(
       planType: RentalPlanType.week,
       startDate: DateTime(2026, 4, 1),
-      endDate: DateTime(2026, 4, 10),
+      endDate: DateTime(2026, 4, 11),
       quantity: 1,
     );
     expect(weekly.totalDays, 10);
@@ -151,14 +172,14 @@ void main() {
     final monthly = daily.copyWith(
       planType: RentalPlanType.month,
       startDate: DateTime(2026, 5, 1),
-      endDate: DateTime(2026, 5, 30),
+      endDate: DateTime(2026, 5, 31),
       quantity: 1,
     );
     expect(monthly.totalDays, 30);
     expect(monthly.subtotal, 10990);
   });
 
-  test('Availability conflict logic blocks booked dates and validates ranges', () {
+  test('Availability & min 1-day rental rules enforce end >= start + 1 and auto-adjust', () {
     final container = ProviderContainer(
       overrides: buildTestOverrides(),
     );
@@ -169,22 +190,53 @@ void main() {
     notifier.initForProduct(prod);
 
     final today = notifier.todayDate;
+    final d4 = today.add(const Duration(days: 4));
     final d5 = today.add(const Duration(days: 5));
+    final d6 = today.add(const Duration(days: 6));
     final d7 = today.add(const Duration(days: 7));
     final booked = today.add(const Duration(days: 8));
+    final pastBooked = today.add(const Duration(days: 9));
 
     notifier.clearDates();
     expect(notifier.selectDate(d5), isNull);
+    expect(container.read(bookingDraftProvider).hasDates, isFalse);
+    expect(container.read(bookingDraftProvider).totalDays, 0);
+    expect(
+      notifier.selectDate(d5),
+      contains('at least 1 day after start date'),
+    );
+    expect(
+      notifier.selectDate(d4),
+      'End date cannot be before start date.',
+    );
+    expect(notifier.selectDate(d6), isNull);
     expect(container.read(bookingDraftProvider).totalDays, 1);
     expect(notifier.selectDate(d7), isNull);
-    expect(container.read(bookingDraftProvider).totalDays, 3);
+    expect(container.read(bookingDraftProvider).totalDays, 2);
+
+    // Moving start later auto-adjusts end to start + 1 day (occupies d7, returns on d8)
+    expect(
+      notifier.setTypedDates(
+        start: d7,
+        end: d6,
+        autoAdjustEndOnStartMove: true,
+      ),
+      isNull,
+    );
+    expect(container.read(bookingDraftProvider).startDate, d7);
+    expect(container.read(bookingDraftProvider).endDate, booked);
+
     expect(notifier.selectDate(booked), 'Selected date is unavailable.');
     expect(
       notifier.setTypedDates(start: d7, end: d5),
       'End date cannot be before start date.',
     );
     expect(
-      notifier.setTypedDates(start: d5, end: booked),
+      notifier.setTypedDates(start: d5, end: d5),
+      contains('at least 1 day after start date'),
+    );
+    expect(
+      notifier.setTypedDates(start: d5, end: pastBooked),
       contains('unavailable'),
     );
   });

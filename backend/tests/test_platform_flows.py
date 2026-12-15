@@ -34,7 +34,7 @@ def test_pricing_calculation_and_date_overlap():
         product=product,
         plan_type="days",
         start_date_iso="2026-12-20",
-        end_date_iso="2026-12-22",
+        end_date_iso="2026-12-23",
         quantity=1,
         gst_rate_pct=18,
         commission_pct=12,
@@ -45,6 +45,19 @@ def test_pricing_calculation_and_date_overlap():
     assert quote["totalAmount"] == 6500
     assert quote["platformCommission"] == 180
     assert quote["netRentalPayout"] == 1320
+
+    # Same-day end date (end == start) is rejected because minimum rental is 1 day.
+    try:
+        calculate_booking_quote(
+            product=product,
+            plan_type="days",
+            start_date_iso="2026-12-20",
+            end_date_iso="2026-12-20",
+            quantity=1,
+        )
+        raise AssertionError("Same-day booking should fail minimum 1-day check")
+    except ValueError:
+        pass
 
     assert dates_overlap("2026-12-12", "2026-12-15", "2026-12-14", "2026-12-17") is True
     assert dates_overlap("2026-12-12", "2026-12-15", "2026-12-16", "2026-12-18") is False
@@ -106,7 +119,7 @@ def test_booking_transaction_double_booking_and_settlement():
     assert app_res.status_code == 200
     assert app_res.json()["status"] == "live"
 
-    # First booking succeeds
+    # First booking succeeds (3 days: Jan 10 -> Jan 13)
     b1 = client.post(
         "/api/v1/bookings",
         headers=USER_HEADERS,
@@ -114,7 +127,7 @@ def test_booking_transaction_double_booking_and_settlement():
             "productId": pid,
             "planType": "days",
             "startDate": "2027-01-10",
-            "endDate": "2027-01-12",
+            "endDate": "2027-01-13",
             "quantity": 1,
             "paymentMethod": "upi",
             "addressSnapshot": {"name": "Farhan", "city": "Ahmedabad", "area": "Vijaynagar"},

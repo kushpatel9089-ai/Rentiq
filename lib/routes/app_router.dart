@@ -1,3 +1,4 @@
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
@@ -11,6 +12,7 @@ import '../features/account/presentation/screens/notification_settings_screen.da
 import '../features/account/presentation/screens/notifications_screen.dart';
 import '../features/account/presentation/screens/payment_methods_screen.dart';
 import '../features/account/presentation/screens/profile_settings_screen.dart';
+import '../features/account/presentation/screens/settings_screen.dart';
 import '../features/auth/domain/auth_state.dart';
 import '../features/auth/presentation/providers/auth_provider.dart';
 import '../features/auth/presentation/screens/login_screen.dart';
@@ -81,6 +83,9 @@ abstract final class AppRoutes {
   static const String manageAddresses = '/manage-addresses';
   static const String paymentMethods = '/payment-methods';
   static const String notificationSettings = '/notification-settings';
+  static const String settings = '/settings';
+  static const String profileBookings = '/profile/bookings';
+  static const String profileWishlist = '/profile/wishlist';
   static const String legal = '/legal/:docType';
   static const String about = '/about';
   static const String kycVerification = '/kyc-verification';
@@ -96,6 +101,7 @@ abstract final class AppRoutes {
   // Provider routes
   static const String providerDashboard = '/dashboard';
   static const String providerListings = '/listings';
+  static const String providerProfileListings = '/provider-profile/listings';
   static const String providerAddProduct = '/add-product';
   static const String providerRequests = '/requests';
   static const String providerOrders = '/orders';
@@ -103,6 +109,7 @@ abstract final class AppRoutes {
   static const String providerInspection = '/inspection/:orderId';
   static const String providerCalendar = '/calendar';
   static const String providerEarnings = '/earnings';
+  static const String providerProfileEarnings = '/provider-profile/earnings';
   static const String providerWithdraw = '/withdraw-funds';
   static const String providerAnalytics = '/analytics';
   static const String providerMessages = '/messages';
@@ -112,6 +119,70 @@ abstract final class AppRoutes {
   static const String providerBankAccount = '/provider-bank-account';
   static const String providerZones = '/provider-zones';
   static const String providerReviews = '/provider-reviews';
+}
+
+/// Exposes the Customer [StatefulNavigationShell] to child tab screens.
+class CustomerShellScope extends InheritedWidget {
+  const CustomerShellScope({
+    super.key,
+    required this.navigationShell,
+    required super.child,
+  });
+
+  final StatefulNavigationShell navigationShell;
+
+  static StatefulNavigationShell? maybeOf(BuildContext context) => context
+      .getInheritedWidgetOfExactType<CustomerShellScope>()
+      ?.navigationShell;
+
+  @override
+  bool updateShouldNotify(CustomerShellScope oldWidget) =>
+      oldWidget.navigationShell != navigationShell;
+}
+
+/// Exposes the Provider [StatefulNavigationShell] to child tab screens.
+class ProviderShellScope extends InheritedWidget {
+  const ProviderShellScope({
+    super.key,
+    required this.navigationShell,
+    required super.child,
+  });
+
+  final StatefulNavigationShell navigationShell;
+
+  static StatefulNavigationShell? maybeOf(BuildContext context) => context
+      .getInheritedWidgetOfExactType<ProviderShellScope>()
+      ?.navigationShell;
+
+  @override
+  bool updateShouldNotify(ProviderShellScope oldWidget) =>
+      oldWidget.navigationShell != navigationShell;
+}
+
+/// Guards Android back button so app exits ONLY from root tabs, never pushed routes.
+class RootTabPopScope extends StatelessWidget {
+  const RootTabPopScope({
+    super.key,
+    required this.isRootTab,
+    required this.child,
+  });
+
+  final bool isRootTab;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    if (!isRootTab) return child;
+    return PopScope(
+      canPop: false,
+      onPopInvokedWithResult: (didPop, _) {
+        if (!didPop) {
+          SystemNavigator.pop();
+        }
+      },
+      child: child,
+    );
+  }
 }
 
 /// Safely pops via GoRouter when available (or goes to [fallbackRoute]),
@@ -129,8 +200,75 @@ void popOrGo(BuildContext context, String fallbackRoute) {
   Navigator.of(context).maybePop();
 }
 
+/// Pops back or falls back to the caller role's Profile route.
+void popOrGoRoleProfile(BuildContext context, UserRole role) {
+  popOrGo(
+    context,
+    role == UserRole.provider ? AppRoutes.providerProfile : AppRoutes.profile,
+  );
+}
+
+/// Switches tabs inside the Customer shell while preserving branch stacks.
+void navigateCustomerTab(BuildContext context, int index) {
+  final shell = CustomerShellScope.maybeOf(context);
+  if (shell != null) {
+    shell.goBranch(index, initialLocation: index == shell.currentIndex);
+    return;
+  }
+  final target = switch (index) {
+    0 => AppRoutes.home,
+    1 => AppRoutes.bookings,
+    2 => AppRoutes.wishlist,
+    _ => AppRoutes.profile,
+  };
+  GoRouter.maybeOf(context)?.go(target);
+}
+
+/// Switches tabs inside the Provider shell while preserving branch stacks.
+void navigateProviderTab(BuildContext context, String route) {
+  final shell = ProviderShellScope.maybeOf(context);
+  final branchIndex = switch (route) {
+    AppRoutes.providerDashboard => 0,
+    AppRoutes.providerListings => 1,
+    AppRoutes.providerOrders => 2,
+    AppRoutes.providerEarnings => 3,
+    AppRoutes.providerMessages => 4,
+    AppRoutes.providerProfile => 5,
+    _ => null,
+  };
+  if (shell != null && branchIndex != null) {
+    shell.goBranch(
+      branchIndex,
+      initialLocation: branchIndex == shell.currentIndex,
+    );
+    return;
+  }
+  GoRouter.maybeOf(context)?.go(route);
+}
+
 CustomTransitionPage<void> _noAnimPage(GoRouterState state, Widget child) {
   return NoTransitionPage<void>(key: state.pageKey, child: child);
+}
+
+StatefulShellBranch _isolatedBranch({
+  required String restorationScopeId,
+  required String path,
+  required Widget Function() builder,
+  List<RouteBase> nestedRoutes = const [],
+}) {
+  return StatefulShellBranch(
+    restorationScopeId: restorationScopeId,
+    routes: [
+      GoRoute(
+        path: path,
+        pageBuilder: (context, state) => _noAnimPage(
+          state,
+          ScaffoldMessenger(child: builder()),
+        ),
+        routes: nestedRoutes,
+      ),
+    ],
+  );
 }
 
 /// Single source of truth for post-authentication target route.
@@ -205,8 +343,12 @@ String? resolveAuthRedirect({
   return null;
 }
 
+final GlobalKey<NavigatorState> _rootNavigatorKey =
+    GlobalKey<NavigatorState>(debugLabel: 'root');
+
 /// Application router starting on [AppRoutes.splash] and driven reactively by [authRouterRefreshNotifier].
 final GoRouter appRouter = GoRouter(
+  navigatorKey: _rootNavigatorKey,
   initialLocation: AppRoutes.splash,
   refreshListenable: authRouterRefreshNotifier,
   redirect: (context, state) {
@@ -253,11 +395,50 @@ final GoRouter appRouter = GoRouter(
       },
     ),
 
-    // Customer routes
-    GoRoute(
-      path: AppRoutes.home,
-      pageBuilder: (context, state) => _noAnimPage(state, const HomeScreen()),
+    // Customer bottom-navigation shell preserving tab state & Profile stacks
+    StatefulShellRoute.indexedStack(
+      restorationScopeId: 'customerShell',
+      builder: (context, state, navigationShell) => CustomerShellScope(
+        navigationShell: navigationShell,
+        child: navigationShell,
+      ),
+      branches: [
+        _isolatedBranch(
+          restorationScopeId: 'custHome',
+          path: AppRoutes.home,
+          builder: () => const HomeScreen(),
+        ),
+        _isolatedBranch(
+          restorationScopeId: 'custBookings',
+          path: AppRoutes.bookings,
+          builder: () => const MyRentalsScreen(),
+        ),
+        _isolatedBranch(
+          restorationScopeId: 'custWishlist',
+          path: AppRoutes.wishlist,
+          builder: () => const WishlistScreen(),
+        ),
+        _isolatedBranch(
+          restorationScopeId: 'custProfile',
+          path: AppRoutes.profile,
+          builder: () => const ProfileSettingsScreen(),
+          nestedRoutes: [
+            GoRoute(
+              path: 'bookings',
+              builder: (context, state) =>
+                  const MyRentalsScreen(openedFromProfile: true),
+            ),
+            GoRoute(
+              path: 'wishlist',
+              builder: (context, state) =>
+                  const WishlistScreen(openedFromProfile: true),
+            ),
+          ],
+        ),
+      ],
     ),
+
+    // Customer secondary routes
     GoRoute(
       path: AppRoutes.categories,
       builder: (context, state) => const CategoriesScreen(),
@@ -319,11 +500,6 @@ final GoRouter appRouter = GoRouter(
       builder: (context, state) => const NotificationsScreen(),
     ),
     GoRoute(
-      path: AppRoutes.profile,
-      pageBuilder: (context, state) =>
-          _noAnimPage(state, const ProfileSettingsScreen()),
-    ),
-    GoRoute(
       path: AppRoutes.editProfile,
       builder: (context, state) => const EditProfileScreen(),
     ),
@@ -338,6 +514,10 @@ final GoRouter appRouter = GoRouter(
     GoRoute(
       path: AppRoutes.notificationSettings,
       builder: (context, state) => const NotificationSettingsScreen(),
+    ),
+    GoRoute(
+      path: AppRoutes.settings,
+      builder: (context, state) => const SettingsScreen(),
     ),
     GoRoute(
       path: AppRoutes.legal,
@@ -358,11 +538,6 @@ final GoRouter appRouter = GoRouter(
     GoRoute(
       path: AppRoutes.kycVerification,
       builder: (context, state) => const KycVerificationScreen(),
-    ),
-    GoRoute(
-      path: AppRoutes.wishlist,
-      pageBuilder: (context, state) =>
-          _noAnimPage(state, const WishlistScreen()),
     ),
     GoRoute(
       path: AppRoutes.tracking,
@@ -401,30 +576,67 @@ final GoRouter appRouter = GoRouter(
       ),
     ),
 
-    // Provider routes
-    GoRoute(
-      path: AppRoutes.providerDashboard,
-      pageBuilder: (context, state) =>
-          _noAnimPage(state, const ProviderDashboardScreen()),
+    // Provider bottom-navigation shell preserving tab state & Profile stacks
+    StatefulShellRoute.indexedStack(
+      restorationScopeId: 'providerShell',
+      builder: (context, state, navigationShell) => ProviderShellScope(
+        navigationShell: navigationShell,
+        child: navigationShell,
+      ),
+      branches: [
+        _isolatedBranch(
+          restorationScopeId: 'prvDash',
+          path: AppRoutes.providerDashboard,
+          builder: () => const ProviderDashboardScreen(),
+        ),
+        _isolatedBranch(
+          restorationScopeId: 'prvListings',
+          path: AppRoutes.providerListings,
+          builder: () => const MyListingsScreen(),
+        ),
+        _isolatedBranch(
+          restorationScopeId: 'prvOrders',
+          path: AppRoutes.providerOrders,
+          builder: () => const OrderManagementScreen(),
+        ),
+        _isolatedBranch(
+          restorationScopeId: 'prvEarnings',
+          path: AppRoutes.providerEarnings,
+          builder: () => const EarningsWalletScreen(),
+        ),
+        _isolatedBranch(
+          restorationScopeId: 'prvMsgs',
+          path: AppRoutes.providerMessages,
+          builder: () => const RenterMessagesScreen(),
+        ),
+        _isolatedBranch(
+          restorationScopeId: 'prvProfile',
+          path: AppRoutes.providerProfile,
+          builder: () => const ProviderProfileScreen(),
+          nestedRoutes: [
+            GoRoute(
+              path: 'listings',
+              builder: (context, state) =>
+                  const MyListingsScreen(openedFromProfile: true),
+            ),
+            GoRoute(
+              path: 'earnings',
+              builder: (context, state) =>
+                  const EarningsWalletScreen(openedFromProfile: true),
+            ),
+          ],
+        ),
+      ],
     ),
-    GoRoute(
-      path: AppRoutes.providerListings,
-      pageBuilder: (context, state) =>
-          _noAnimPage(state, const MyListingsScreen()),
-    ),
+
+    // Provider pushed routes
     GoRoute(
       path: AppRoutes.providerAddProduct,
       builder: (context, state) => const AddProductScreen(),
     ),
     GoRoute(
       path: AppRoutes.providerRequests,
-      pageBuilder: (context, state) =>
-          _noAnimPage(state, const RentalRequestsScreen()),
-    ),
-    GoRoute(
-      path: AppRoutes.providerOrders,
-      pageBuilder: (context, state) =>
-          _noAnimPage(state, const OrderManagementScreen()),
+      builder: (context, state) => const RentalRequestsScreen(),
     ),
     GoRoute(
       path: AppRoutes.providerHandover,
@@ -443,28 +655,12 @@ final GoRouter appRouter = GoRouter(
       builder: (context, state) => const AvailabilityCalendarScreen(),
     ),
     GoRoute(
-      path: AppRoutes.providerEarnings,
-      pageBuilder: (context, state) =>
-          _noAnimPage(state, const EarningsWalletScreen()),
-    ),
-    GoRoute(
       path: AppRoutes.providerWithdraw,
       builder: (context, state) => const WithdrawFundsScreen(),
     ),
     GoRoute(
       path: AppRoutes.providerAnalytics,
-      pageBuilder: (context, state) =>
-          _noAnimPage(state, const AnalyticsInsightsScreen()),
-    ),
-    GoRoute(
-      path: AppRoutes.providerMessages,
-      pageBuilder: (context, state) =>
-          _noAnimPage(state, const RenterMessagesScreen()),
-    ),
-    GoRoute(
-      path: AppRoutes.providerProfile,
-      pageBuilder: (context, state) =>
-          _noAnimPage(state, const ProviderProfileScreen()),
+      builder: (context, state) => const AnalyticsInsightsScreen(),
     ),
     GoRoute(
       path: AppRoutes.providerNotifications,

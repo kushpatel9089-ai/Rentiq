@@ -45,6 +45,18 @@ abstract class AuthRepository {
 
   Future<void> syncLastActiveRole(UserRole role) async {}
 
+  bool hasPasswordProvider() => false;
+
+  Future<void> changePassword({
+    String? currentPassword,
+    required String newPassword,
+  }) async {}
+
+  Future<void> deleteAccount({
+    String? currentPassword,
+    String? otpCode,
+  }) async {}
+
   Future<void> logout();
 }
 
@@ -274,7 +286,6 @@ class FirebaseApiAuthRepository implements AuthRepository {
     try {
       await FirebaseFirestore.instance.collection('users').doc(fbUser.uid).set(
         {
-          'role': roleStr,
           'lastActiveRole': roleStr,
           'updatedAt': DateTime.now().toUtc().toIso8601String(),
         },
@@ -283,6 +294,164 @@ class FirebaseApiAuthRepository implements AuthRepository {
     } catch (_) {
       // Offline switches stay cached locally and sync later.
     }
+  }
+
+  @override
+  bool hasPasswordProvider() {
+    if (Firebase.apps.isEmpty) return false;
+    final user = FirebaseAuth.instance.currentUser;
+    if (user == null) return false;
+    return user.providerData.any(
+      (info) => info.providerId == EmailAuthProvider.PROVIDER_ID,
+    );
+  }
+
+  @override
+  Future<void> changePassword({
+    String? currentPassword,
+    required String newPassword,
+  }) async {
+    if (Firebase.apps.isEmpty) {
+      throw const AuthOtpException('Firebase is not initialized yet.');
+    }
+    final fbUser = FirebaseAuth.instance.currentUser;
+    final email = fbUser?.email ?? '';
+    if (fbUser == null || email.isEmpty) {
+      throw const AuthOtpException(
+        'Please sign in with an email account before updating your password.',
+      );
+    }
+    try {
+      if (hasPasswordProvider()) {
+        if (currentPassword != null && currentPassword.isNotEmpty) {
+          final cred = EmailAuthProvider.credential(
+            email: email,
+            password: currentPassword,
+          );
+          await fbUser.reauthenticateWithCredential(cred);
+        }
+        await fbUser.updatePassword(newPassword);
+      } else {
+        try {
+          await fbUser.linkWithCredential(
+            EmailAuthProvider.credential(email: email, password: newPassword),
+          );
+        } on FirebaseAuthException catch (e) {
+          if (e.code == 'provider-already-linked' ||
+              e.code == 'credential-already-in-use') {
+            await fbUser.updatePassword(newPassword);
+          } else {
+            rethrow;
+          }
+        }
+      }
+    } on FirebaseAuthException catch (e) {
+      developer.log(
+        'changePassword FirebaseAuthException: ${e.code} ${e.message}',
+        name: 'rentiq.auth',
+      );
+      if (e.code == 'wrong-password' || e.code == 'invalid-credential') {
+        throw const AuthOtpException('Current password is incorrect.');
+      }
+      if (e.code == 'weak-password') {
+        throw const AuthOtpException(
+          'Choose a stronger password (at least 8 characters).',
+        );
+      }
+      if (e.code == 'requires-recent-login') {
+        throw const AuthOtpException(
+          'For security, please log out and sign in again before changing your password.',
+        );
+      }
+      throw AuthOtpException(e.message ?? 'Unable to update password.');
+    }
+  }
+
+  @override
+  Future<void> deleteAccount({
+    String? currentPassword,
+    String? otpCode,
+  }) async {
+    if (Firebase.apps.isEmpty) {
+      throw const AuthOtpException('Firebase is not initialized yet.');
+    }
+    final fbUser = FirebaseAuth.instance.currentUser;
+    if (fbUser == null) {
+      throw const AuthOtpException('No active user session found.');
+    }
+    final email = fbUser.email ?? '';
+
+    try {
+      // Fresh re-authentication before permanent account deletion.
+      if (hasPasswordProvider() &&
+          currentPassword != null &&
+          currentPassword.isNotEmpty &&
+          email.isNotEmpty) {
+        await fbUser.reauthenticateWithCredential(
+          EmailAuthProvider.credential(
+            email: email,
+            password: currentPassword,
+          ),
+        );
+      } else if (otpCode != null && otpCode.isNotEmpty && email.isNotEmpty) {
+        final role = fbUser.displayName == 'provider' ? 'provider' : 'user';
+        final resp = await _apiClient.post(
+          '/auth/verify-otp',
+          authenticated: false,
+          body: {'email': email, 'otp': otpCode.trim(), 'role': role},
+        );
+        final token = resp['customToken']?.toString() ?? '';
+        if (token.isNotEmpty) {
+          await FirebaseAuth.instance.signInWithCustomToken(token);
+        }
+      } else if (fbUser.providerData
+          .any((p) => p.providerId == GoogleAuthProvider.PROVIDER_ID)) {
+        if (kIsWeb) {
+          await fbUser.reauthenticateWithPopup(GoogleAuthProvider());
+        } else {
+          if (!_googleInitialized) {
+            await GoogleSignIn.instance.initialize(
+              serverClientId: AppBackendConfig.googleServerClientId.isEmpty
+                  ? null
+                  : AppBackendConfig.googleServerClientId,
+            );
+            _googleInitialized = true;
+          }
+          final account = await GoogleSignIn.instance.authenticate();
+          final idToken = account.authentication.idToken;
+          if (idToken == null || idToken.isEmpty) {
+            throw const AuthOtpException(
+              'Google re-authentication could not be completed.',
+            );
+          }
+          await fbUser.reauthenticateWithCredential(
+            GoogleAuthProvider.credential(idToken: idToken),
+          );
+        }
+      }
+
+      await _apiClient.delete('/auth/account');
+    } on ApiException catch (e) {
+      throw AuthOtpException(e.message);
+    } on FirebaseAuthException catch (e) {
+      if (e.code == 'wrong-password' || e.code == 'invalid-credential') {
+        throw const AuthOtpException('Current password is incorrect.');
+      }
+      if (e.code == 'requires-recent-login') {
+        throw const AuthOtpException(
+          'Please re-verify your sign-in before deleting your account.',
+        );
+      }
+      throw AuthOtpException(e.message ?? 'Re-authentication failed.');
+    }
+
+    await _fcmService.deleteLocalTokenSafe();
+    try {
+      await GoogleSignIn.instance.signOut();
+    } catch (_) {}
+    try {
+      await FirebaseAuth.instance.signOut();
+    } catch (_) {}
   }
 
   @override

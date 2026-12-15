@@ -77,6 +77,7 @@ class ProviderLabeledField extends StatelessWidget {
     this.inputFormatters,
     this.validator,
     this.onChanged,
+    this.autovalidateMode,
   });
 
   final String label;
@@ -94,6 +95,7 @@ class ProviderLabeledField extends StatelessWidget {
   final List<TextInputFormatter>? inputFormatters;
   final String? Function(String?)? validator;
   final ValueChanged<String>? onChanged;
+  final AutovalidateMode? autovalidateMode;
 
   @override
   Widget build(BuildContext context) {
@@ -115,6 +117,7 @@ class ProviderLabeledField extends StatelessWidget {
           textInputAction: textInputAction,
           onFieldSubmitted: onFieldSubmitted,
           inputFormatters: inputFormatters,
+          autovalidateMode: autovalidateMode,
           validator: validator,
           onChanged: onChanged,
           readOnly: readOnly,

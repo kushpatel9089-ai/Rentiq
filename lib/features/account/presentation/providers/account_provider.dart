@@ -4,6 +4,7 @@ import 'dart:typed_data';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_core/firebase_core.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 import '../../../../core/services/api_client.dart';
 import '../../../auth/presentation/providers/auth_provider.dart';
@@ -116,12 +117,18 @@ final paymentMethodsProvider =
 );
 
 class NotificationPreferencesNotifier extends Notifier<NotificationPreferences> {
+  static const String _kReturnKey = 'settings_notif_return_reminders';
+  static const String _kDeliveryKey = 'settings_notif_delivery_updates';
+  static const String _kPromoKey = 'settings_notif_promotional_alerts';
+  static const String _kSmsKey = 'settings_notif_sms_updates';
+
   StreamSubscription<DocumentSnapshot<Map<String, dynamic>>>? _sub;
 
   @override
   NotificationPreferences build() {
     final uid = ref.watch(authProvider.select((s) => s.currentUser.id));
     unawaited(_sub?.cancel());
+    unawaited(loadLocalCache());
     if (uid.isNotEmpty && Firebase.apps.isNotEmpty) {
       _sub = FirebaseFirestore.instance
           .collection('users')
@@ -131,7 +138,9 @@ class NotificationPreferencesNotifier extends Notifier<NotificationPreferences> 
         final prefsMap =
             (snap.data()?['notificationPrefs'] as Map?)?.cast<String, dynamic>();
         if (prefsMap != null) {
-          state = NotificationPreferences.fromMap(prefsMap);
+          final parsed = NotificationPreferences.fromMap(prefsMap);
+          state = parsed;
+          unawaited(_persistLocal(parsed));
         }
       });
     }
@@ -141,30 +150,116 @@ class NotificationPreferencesNotifier extends Notifier<NotificationPreferences> 
     return const NotificationPreferences();
   }
 
+  Future<void> loadLocalCache() async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      state = NotificationPreferences(
+        returnReminders: prefs.getBool(_kReturnKey) ?? state.returnReminders,
+        deliveryUpdates: prefs.getBool(_kDeliveryKey) ?? state.deliveryUpdates,
+        promotionalAlerts:
+            prefs.getBool(_kPromoKey) ?? state.promotionalAlerts,
+        smsUpdates: prefs.getBool(_kSmsKey) ?? state.smsUpdates,
+      );
+    } catch (_) {}
+  }
+
+  Future<void> _persistLocal(NotificationPreferences next) async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setBool(_kReturnKey, next.returnReminders);
+      await prefs.setBool(_kDeliveryKey, next.deliveryUpdates);
+      await prefs.setBool(_kPromoKey, next.promotionalAlerts);
+      await prefs.setBool(_kSmsKey, next.smsUpdates);
+    } catch (_) {}
+  }
+
   Future<void> _save(NotificationPreferences next) async {
     state = next;
+    await _persistLocal(next);
     final uid = ref.read(authProvider).currentUser.id;
     await ref
         .read(accountRepositoryProvider)
         .saveNotificationPreferences(uid, next);
   }
 
-  void toggleReturnReminders(bool v) =>
-      unawaited(_save(state.copyWith(returnReminders: v)));
+  Future<void> toggleReturnReminders(bool v) =>
+      _save(state.copyWith(returnReminders: v));
 
-  void toggleDeliveryUpdates(bool v) =>
-      unawaited(_save(state.copyWith(deliveryUpdates: v)));
+  Future<void> toggleDeliveryUpdates(bool v) =>
+      _save(state.copyWith(deliveryUpdates: v));
 
-  void togglePromotionalAlerts(bool v) =>
-      unawaited(_save(state.copyWith(promotionalAlerts: v)));
+  Future<void> togglePromotionalAlerts(bool v) =>
+      _save(state.copyWith(promotionalAlerts: v));
 
-  void toggleSmsUpdates(bool v) =>
-      unawaited(_save(state.copyWith(smsUpdates: v)));
+  Future<void> toggleSmsUpdates(bool v) =>
+      _save(state.copyWith(smsUpdates: v));
 }
 
 final notificationPreferencesProvider = NotifierProvider<
     NotificationPreferencesNotifier, NotificationPreferences>(
   NotificationPreferencesNotifier.new,
+);
+
+/// Persisted UI language preference stored locally in SharedPreferences and Firestore.
+class AppLanguageNotifier extends Notifier<AppLanguageOption> {
+  static const String _kLanguageKey = 'settings_preferred_language';
+  StreamSubscription<DocumentSnapshot<Map<String, dynamic>>>? _sub;
+
+  @override
+  AppLanguageOption build() {
+    final uid = ref.watch(authProvider.select((s) => s.currentUser.id));
+    unawaited(_sub?.cancel());
+    unawaited(loadLocalCache());
+    if (uid.isNotEmpty && Firebase.apps.isNotEmpty) {
+      _sub = FirebaseFirestore.instance
+          .collection('users')
+          .doc(uid)
+          .snapshots()
+          .listen((snap) {
+        final raw = snap.data()?['preferredLanguage']?.toString();
+        if (raw != null && raw.trim().isNotEmpty) {
+          final parsed = AppLanguageOption.fromName(raw);
+          state = parsed;
+          unawaited(_persistLocal(parsed));
+        }
+      });
+    }
+    ref.onDispose(() {
+      unawaited(_sub?.cancel());
+    });
+    return AppLanguageOption.english;
+  }
+
+  Future<void> loadLocalCache() async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final saved = prefs.getString(_kLanguageKey);
+      if (saved != null && saved.isNotEmpty) {
+        state = AppLanguageOption.fromName(saved);
+      }
+    } catch (_) {}
+  }
+
+  Future<void> _persistLocal(AppLanguageOption lang) async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setString(_kLanguageKey, lang.label);
+    } catch (_) {}
+  }
+
+  Future<void> setLanguage(AppLanguageOption lang) async {
+    state = lang;
+    await _persistLocal(lang);
+    final uid = ref.read(authProvider).currentUser.id;
+    await ref
+        .read(accountRepositoryProvider)
+        .saveLanguagePreference(uid, lang.label);
+  }
+}
+
+final appLanguageProvider =
+    NotifierProvider<AppLanguageNotifier, AppLanguageOption>(
+  AppLanguageNotifier.new,
 );
 
 class KycNotifier extends Notifier<KycState> {

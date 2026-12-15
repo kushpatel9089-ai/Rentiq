@@ -13,6 +13,7 @@ import '../../../../core/widgets/primary_pill_button.dart';
 import '../../../../routes.dart';
 import '../../../../core/services/runtime_config_provider.dart';
 import '../../../../core/widgets/state_views.dart';
+import '../../../auth/presentation/providers/auth_provider.dart';
 import '../providers/account_provider.dart';
 
 /// Screen 19: Help & Support with Chat screen navigation and url_launcher phone dialer.
@@ -98,6 +99,7 @@ class _HelpSupportScreenState extends ConsumerState<HelpSupportScreen> {
             ),
             child: Form(
               key: formKey,
+              autovalidateMode: AutovalidateMode.onUserInteraction,
               child: Column(
                 mainAxisSize: MainAxisSize.min,
                 crossAxisAlignment: CrossAxisAlignment.start,
@@ -191,13 +193,10 @@ class _HelpSupportScreenState extends ConsumerState<HelpSupportScreen> {
               children: [
                 AppHeaderBar(
                   title: 'Help & Support',
-                  onBack: () {
-                    if (context.canPop()) {
-                      context.pop();
-                    } else {
-                      context.go(AppRoutes.profile);
-                    }
-                  },
+                  onBack: () => popOrGoRoleProfile(
+                    context,
+                    ref.read(authProvider).currentUser.role,
+                  ),
                 ),
                 Expanded(
                   child: SingleChildScrollView(

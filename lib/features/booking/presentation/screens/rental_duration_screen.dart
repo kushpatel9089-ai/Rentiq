@@ -40,6 +40,7 @@ class _RentalDurationScreenState extends ConsumerState<RentalDurationScreen> {
   late DateTime _visibleMonth;
   bool _initialized = false;
   bool _syncingFromModel = false;
+  bool _pickingStartDate = false;
   String? _dateError;
 
   static final DateFormat _inputFmt = DateFormat('dd/MM/yyyy');
@@ -73,7 +74,7 @@ class _RentalDurationScreenState extends ConsumerState<RentalDurationScreen> {
         draft.startDate != null ? _inputFmt.format(draft.startDate!) : '';
     final nextEnd = draft.endDate != null
         ? _inputFmt.format(draft.endDate!)
-        : (draft.startDate != null ? _inputFmt.format(draft.startDate!) : '');
+        : '';
     if (_startCtrl.text != nextStart) {
       _startCtrl.text = nextStart;
     }
@@ -122,7 +123,7 @@ class _RentalDurationScreenState extends ConsumerState<RentalDurationScreen> {
     return candidate;
   }
 
-  void _onDateTextChanged() {
+  void _onDateTextChanged({required bool startChanged}) {
     if (_syncingFromModel) return;
     final startRaw = _startCtrl.text.trim();
     final endRaw = _endCtrl.text.trim();
@@ -130,7 +131,7 @@ class _RentalDurationScreenState extends ConsumerState<RentalDurationScreen> {
 
     if (startRaw.isEmpty && endRaw.isEmpty) {
       notifier.clearDates();
-      setState(() => _dateError = 'Please select or enter a rental date.');
+      setState(() => _dateError = 'Please select or enter rental dates.');
       return;
     }
 
@@ -149,13 +150,43 @@ class _RentalDurationScreenState extends ConsumerState<RentalDurationScreen> {
       }
     }
 
-    final error = notifier.setTypedDates(start: parsedStart, end: parsedEnd);
+    final prevEnd = parsedEnd;
+    final error = notifier.setTypedDates(
+      start: parsedStart,
+      end: parsedEnd,
+      autoAdjustEndOnStartMove: startChanged,
+    );
+    final updated = ref.read(bookingDraftProvider);
+    final adjustedEnd = updated.endDate;
+    final didAutoAdjust = startChanged &&
+        error == null &&
+        adjustedEnd != null &&
+        (prevEnd == null ||
+            prevEnd.year != adjustedEnd.year ||
+            prevEnd.month != adjustedEnd.month ||
+            prevEnd.day != adjustedEnd.day);
     setState(() {
       _dateError = error;
       if (error == null) {
         _visibleMonth = DateTime(parsedStart.year, parsedStart.month, 1);
+        _syncControllersFromDraft(updated);
+        if (didAutoAdjust) {
+          _pickingStartDate = false;
+        }
       }
     });
+    if (didAutoAdjust && mounted) {
+      ScaffoldMessenger.of(context)
+        ..hideCurrentSnackBar()
+        ..showSnackBar(
+          SnackBar(
+            content: Text(
+              'End date adjusted to ${_inputFmt.format(adjustedEnd)} (minimum 1 day).',
+            ),
+            duration: const Duration(seconds: 2),
+          ),
+        );
+    }
   }
 
   @override
@@ -298,10 +329,12 @@ class _RentalDurationScreenState extends ConsumerState<RentalDurationScreen> {
                               trackColor: AppColors.surfaceTile,
                               height: 40,
                               onChanged: (idx) {
-                                notifier.setPlan(RentalPlanType.values[idx]);
+                                final err = notifier
+                                    .setPlan(RentalPlanType.values[idx]);
                                 final updated = ref.read(bookingDraftProvider);
                                 setState(() {
-                                  _dateError = null;
+                                  _pickingStartDate = false;
+                                  _dateError = err;
                                   _syncControllersFromDraft(updated);
                                 });
                               },
@@ -312,6 +345,10 @@ class _RentalDurationScreenState extends ConsumerState<RentalDurationScreen> {
                               monthTitle: monthFmt.format(_visibleMonth),
                               startDate: draft.startDate,
                               endDate: draft.effectiveEndDate,
+                              pickingEndDate: draft.planType ==
+                                      RentalPlanType.days &&
+                                  draft.startDate != null &&
+                                  (draft.endDate == null || !_pickingStartDate),
                               isPastFn: notifier.isPastDate,
                               isUnavailableFn: notifier.isDateUnavailable,
                               onPrevMonth: () => setState(() {
@@ -329,14 +366,47 @@ class _RentalDurationScreenState extends ConsumerState<RentalDurationScreen> {
                                 );
                               }),
                               onSelectDate: (date) {
-                                final err = notifier.selectDate(date);
+                                final prevEnd = draft.endDate;
+                                final err = notifier.selectDate(
+                                  date,
+                                  editingStart: _pickingStartDate ||
+                                      draft.startDate == null,
+                                );
                                 final updated = ref.read(bookingDraftProvider);
                                 setState(() {
                                   _dateError = err;
                                   if (err == null) {
                                     _syncControllersFromDraft(updated);
+                                    if (updated.startDate == null) {
+                                      _pickingStartDate = true;
+                                    } else if (updated.endDate == null) {
+                                      _pickingStartDate = false;
+                                    } else {
+                                      _pickingStartDate = false;
+                                    }
                                   }
                                 });
+                                if (err == null &&
+                                    _pickingStartDate == false &&
+                                    prevEnd != null &&
+                                    updated.endDate != null &&
+                                    draft.startDate != null &&
+                                    updated.startDate != null &&
+                                    updated.startDate!
+                                        .isAfter(draft.startDate!) &&
+                                    !prevEnd.isAfter(updated.startDate!) &&
+                                    mounted) {
+                                  ScaffoldMessenger.of(context)
+                                    ..hideCurrentSnackBar()
+                                    ..showSnackBar(
+                                      SnackBar(
+                                        content: Text(
+                                          'End date adjusted to ${_inputFmt.format(updated.endDate!)} (minimum 1 day).',
+                                        ),
+                                        duration: const Duration(seconds: 2),
+                                      ),
+                                    );
+                                }
                               },
                             ),
                             const SizedBox(height: 12),
@@ -346,7 +416,13 @@ class _RentalDurationScreenState extends ConsumerState<RentalDurationScreen> {
                                   child: _DateInputTile(
                                     label: 'Start Date',
                                     controller: _startCtrl,
-                                    onChanged: (_) => _onDateTextChanged(),
+                                    isActive: _pickingStartDate ||
+                                        draft.startDate == null,
+                                    onTap: () => setState(
+                                      () => _pickingStartDate = true,
+                                    ),
+                                    onChanged: (_) =>
+                                        _onDateTextChanged(startChanged: true),
                                   ),
                                 ),
                                 const SizedBox(width: 12),
@@ -354,7 +430,13 @@ class _RentalDurationScreenState extends ConsumerState<RentalDurationScreen> {
                                   child: _DateInputTile(
                                     label: 'End Date',
                                     controller: _endCtrl,
-                                    onChanged: (_) => _onDateTextChanged(),
+                                    isActive: !_pickingStartDate &&
+                                        draft.startDate != null,
+                                    onTap: () => setState(
+                                      () => _pickingStartDate = false,
+                                    ),
+                                    onChanged: (_) =>
+                                        _onDateTextChanged(startChanged: false),
                                   ),
                                 ),
                               ],
@@ -444,11 +526,13 @@ class _RentalDurationScreenState extends ConsumerState<RentalDurationScreen> {
                       child: PrimaryPillButton(
                         label: 'Continue to Checkout',
                         showTrailingArrow: true,
-                        onPressed: (!draft.hasDates || _dateError != null)
+                        onPressed: (!draft.hasDates ||
+                                draft.totalDays < 1 ||
+                                _dateError != null)
                             ? () {
                                 setState(() {
                                   _dateError ??=
-                                      'Please select valid rental dates.';
+                                      'Minimum rental is 1 day. End date must be at least 1 day after start date.';
                                 });
                               }
                             : () {
@@ -513,6 +597,7 @@ class _CalendarRangeGrid extends StatelessWidget {
     required this.monthTitle,
     required this.startDate,
     required this.endDate,
+    required this.pickingEndDate,
     required this.isPastFn,
     required this.isUnavailableFn,
     required this.onPrevMonth,
@@ -524,6 +609,7 @@ class _CalendarRangeGrid extends StatelessWidget {
   final String monthTitle;
   final DateTime? startDate;
   final DateTime? endDate;
+  final bool pickingEndDate;
   final bool Function(DateTime) isPastFn;
   final bool Function(DateTime) isUnavailableFn;
   final VoidCallback onPrevMonth;
@@ -555,7 +641,7 @@ class _CalendarRangeGrid extends StatelessWidget {
                   size: 20,
                   color: AppColors.textSecondary,
                 ),
-                constraints: const BoxConstraints(minWidth: 32, minHeight: 32),
+                constraints: const BoxConstraints(minWidth: 40, minHeight: 40),
                 padding: EdgeInsets.zero,
               ),
               Text(
@@ -569,7 +655,7 @@ class _CalendarRangeGrid extends StatelessWidget {
                   size: 20,
                   color: AppColors.textSecondary,
                 ),
-                constraints: const BoxConstraints(minWidth: 32, minHeight: 32),
+                constraints: const BoxConstraints(minWidth: 40, minHeight: 40),
                 padding: EdgeInsets.zero,
               ),
             ],
@@ -615,6 +701,11 @@ class _CalendarRangeGrid extends StatelessWidget {
                   final isStart =
                       startDate != null && _sameDay(date, startDate!);
                   final isEnd = endDate != null && _sameDay(date, endDate!);
+                  final isDisabledForEnd = pickingEndDate &&
+                      endDate == null &&
+                      startDate != null &&
+                      !date.isAfter(startDate!);
+                  final isDisabled = isPast || isUnavailable || isDisabledForEnd;
                   final inRange = startDate != null &&
                       endDate != null &&
                       !date.isBefore(startDate!) &&
@@ -628,13 +719,15 @@ class _CalendarRangeGrid extends StatelessWidget {
                       ? (isStart || isEnd
                           ? AppColors.primaryDark
                           : AppColors.mintCalendarRange)
-                      : (isUnavailable
-                          ? AppColors.lavenderSoft
-                          : AppColors.transparent);
+                      : (isStart && endDate == null)
+                          ? AppColors.primaryDark
+                          : (isUnavailable
+                              ? AppColors.lavenderSoft
+                              : AppColors.transparent);
 
                   final textColor = (isStart || isEnd)
                       ? AppColors.textOnDark
-                      : (isPast || isUnavailable)
+                      : isDisabled
                           ? AppColors.textMuted
                           : AppColors.textPrimary;
 
@@ -642,7 +735,7 @@ class _CalendarRangeGrid extends StatelessWidget {
                     child: GestureDetector(
                       onTap: () => onSelectDate(date),
                       child: Container(
-                        height: 34,
+                        height: 36,
                         decoration: BoxDecoration(
                           color: bgColor,
                           borderRadius: BorderRadius.horizontal(
@@ -664,7 +757,7 @@ class _CalendarRangeGrid extends StatelessWidget {
                             decoration: isUnavailable
                                 ? TextDecoration.lineThrough
                                 : null,
-                            fontWeight: inRange
+                            fontWeight: (inRange || isStart)
                                 ? FontWeight.w600
                                 : FontWeight.w500,
                           ),
@@ -690,11 +783,15 @@ class _DateInputTile extends StatelessWidget {
     required this.label,
     required this.controller,
     required this.onChanged,
+    this.isActive = false,
+    this.onTap,
   });
 
   final String label;
   final TextEditingController controller;
   final ValueChanged<String> onChanged;
+  final bool isActive;
+  final VoidCallback? onTap;
 
   @override
   Widget build(BuildContext context) {
@@ -703,7 +800,10 @@ class _DateInputTile extends StatelessWidget {
       decoration: BoxDecoration(
         color: AppColors.surfaceSubtle,
         borderRadius: BorderRadius.circular(14),
-        border: Border.all(color: AppColors.border),
+        border: Border.all(
+          color: isActive ? AppColors.primaryDark : AppColors.border,
+          width: isActive ? 1.3 : 1.0,
+        ),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -715,6 +815,7 @@ class _DateInputTile extends StatelessWidget {
           ),
           TextField(
             controller: controller,
+            onTap: onTap,
             onChanged: onChanged,
             keyboardType: TextInputType.datetime,
             inputFormatters: [

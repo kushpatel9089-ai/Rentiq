@@ -16,14 +16,21 @@ import '../providers/catalog_provider.dart';
 
 /// Screen 16: Wishlist matching `sheet_13_16_account.jpg` Col 4.
 class WishlistScreen extends ConsumerWidget {
-  const WishlistScreen({super.key});
+  const WishlistScreen({
+    super.key,
+    this.openedFromProfile = false,
+  });
+
+  final bool openedFromProfile;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final productsAsync = ref.watch(productsProvider);
     final wishlistIds = ref.watch(wishlistProvider);
 
-    return Scaffold(
+    return RootTabPopScope(
+      isRootTab: !openedFromProfile,
+      child: Scaffold(
       backgroundColor: AppColors.background,
       body: SafeArea(
         child: Center(
@@ -42,7 +49,13 @@ class WishlistScreen extends ConsumerWidget {
                   children: [
                     AppHeaderBar(
                       title: 'Wishlist',
-                      onBack: () => context.go(AppRoutes.home),
+                      onBack: () {
+                        if (openedFromProfile) {
+                          popOrGo(context, AppRoutes.profile);
+                        } else {
+                          navigateCustomerTab(context, 0);
+                        }
+                      },
                       trailing: Text(
                         '${savedProducts.length} Items',
                         style: AppTypography.bodySmall(
@@ -120,19 +133,9 @@ class WishlistScreen extends ConsumerWidget {
         ),
       ),
       bottomNavigationBar: AppBottomNav(
-        currentIndex: 2,
-        onTap: (index) {
-          switch (index) {
-            case 0:
-              context.go(AppRoutes.home);
-            case 1:
-              context.go(AppRoutes.bookings);
-            case 2:
-              context.go(AppRoutes.wishlist);
-            case 3:
-              context.go(AppRoutes.profile);
-          }
-        },
+        currentIndex: openedFromProfile ? 3 : 2,
+        onTap: (index) => navigateCustomerTab(context, index),
+      ),
       ),
     );
   }

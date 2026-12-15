@@ -242,31 +242,37 @@ class _SearchFilterScreenState extends ConsumerState<SearchFilterScreen> {
                                   .resetFilters();
                             },
                           )
-                        : GridView.builder(
-                            padding: const EdgeInsets.fromLTRB(
-                              AppSpacing.screenHorizontal,
-                              0,
-                              AppSpacing.screenHorizontal,
-                              18,
-                            ),
-                            itemCount: products.length,
-                            gridDelegate:
-                                const SliverGridDelegateWithFixedCrossAxisCount(
-                              crossAxisCount: 2,
-                              crossAxisSpacing: 12,
-                              mainAxisSpacing: 12,
-                              childAspectRatio: 0.78,
-                            ),
-                            itemBuilder: (context, index) {
-                              final product = products[index];
-                              return ProductGridCard(
-                                product: product,
-                                isWishlisted: wishlist.contains(product.id),
-                                onTap: () =>
-                                    context.push('/product/${product.id}'),
-                                onToggleWishlist: () => ref
-                                    .read(wishlistProvider.notifier)
-                                    .toggle(product.id),
+                        : LayoutBuilder(
+                            builder: (context, constraints) {
+                              final crossAxisCount =
+                                  constraints.maxWidth >= 600 ? 3 : 2;
+                              return GridView.builder(
+                                padding: const EdgeInsets.fromLTRB(
+                                  AppSpacing.screenHorizontal,
+                                  0,
+                                  AppSpacing.screenHorizontal,
+                                  18,
+                                ),
+                                itemCount: products.length,
+                                gridDelegate:
+                                    SliverGridDelegateWithFixedCrossAxisCount(
+                                  crossAxisCount: crossAxisCount,
+                                  crossAxisSpacing: 12,
+                                  mainAxisSpacing: 12,
+                                  childAspectRatio: 0.70,
+                                ),
+                                itemBuilder: (context, index) {
+                                  final product = products[index];
+                                  return ProductGridCard(
+                                    product: product,
+                                    isWishlisted: wishlist.contains(product.id),
+                                    onTap: () =>
+                                        context.push('/product/${product.id}'),
+                                    onToggleWishlist: () => ref
+                                        .read(wishlistProvider.notifier)
+                                        .toggle(product.id),
+                                  );
+                                },
                               );
                             },
                           ),

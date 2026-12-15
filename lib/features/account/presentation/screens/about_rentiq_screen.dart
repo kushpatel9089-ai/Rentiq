@@ -13,6 +13,7 @@ import '../../../../core/widgets/app_header_bar.dart';
 import '../../../../core/widgets/high_quality_image.dart';
 import '../../../../core/widgets/settings_menu_group.dart';
 import '../../../../routes.dart';
+import '../../../auth/presentation/providers/auth_provider.dart';
 
 /// Shared About Rentiq screen showing logo, dynamic app version, legal shortcuts, and helpline.
 class AboutRentiqScreen extends ConsumerWidget {
@@ -20,6 +21,7 @@ class AboutRentiqScreen extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    final role = ref.watch(authProvider.select((s) => s.currentUser.role));
     final runtimeCfg =
         ref.watch(runtimeAppConfigProvider).value ?? const RuntimeAppConfig();
     final version = runtimeCfg.appVersion.isNotEmpty
@@ -38,13 +40,7 @@ class AboutRentiqScreen extends ConsumerWidget {
               children: [
                 AppHeaderBar(
                   title: 'About ${AppStrings.appTitle}',
-                  onBack: () {
-                    if (context.canPop()) {
-                      context.pop();
-                    } else {
-                      context.go(AppRoutes.profile);
-                    }
-                  },
+                  onBack: () => popOrGoRoleProfile(context, role),
                 ),
                 Expanded(
                   child: ListView(

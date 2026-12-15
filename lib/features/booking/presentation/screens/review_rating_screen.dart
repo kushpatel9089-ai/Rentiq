@@ -152,9 +152,7 @@ class _ReviewRatingScreenState extends ConsumerState<ReviewRatingScreen> {
                 children: [
                   AppHeaderBar(
                     title: 'Review & Rating',
-                    onBack: () => context.canPop()
-                        ? context.pop()
-                        : context.go(AppRoutes.rentalHistory),
+                    onBack: () => popOrGo(context, AppRoutes.rentalHistory),
                   ),
                   const Expanded(
                     child: EmptyStateView(
@@ -187,13 +185,7 @@ class _ReviewRatingScreenState extends ConsumerState<ReviewRatingScreen> {
                   children: [
                     AppHeaderBar(
                       title: 'Review & Rating',
-                      onBack: () {
-                        if (context.canPop()) {
-                          context.pop();
-                        } else {
-                          context.go(AppRoutes.bookings);
-                        }
-                      },
+                      onBack: () => popOrGo(context, AppRoutes.bookings),
                     ),
                     Expanded(
                       child: SingleChildScrollView(

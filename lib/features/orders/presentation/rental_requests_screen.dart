@@ -1,6 +1,5 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:go_router/go_router.dart';
 import '../../../core/constants/app_spacing.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../core/theme/app_text_styles.dart';
@@ -48,7 +47,7 @@ class _RentalRequestsScreenState extends ConsumerState<RentalRequestsScreen> {
           children: [
             ProviderHeaderBar(
               title: 'Rental Requests',
-              onBack: () => context.go(AppRoutes.providerDashboard),
+              onBack: () => popOrGo(context, AppRoutes.providerDashboard),
             ),
             Expanded(
               child: ordersState.isLoading && ordersState.requests.isEmpty
@@ -131,7 +130,10 @@ class _RentalRequestsScreenState extends ConsumerState<RentalRequestsScreen> {
                             );
                           }
                         },
-                        onOpenOrders: () => context.go(AppRoutes.providerOrders),
+                        onOpenOrders: () => navigateProviderTab(
+                          context,
+                          AppRoutes.providerOrders,
+                        ),
                         onReopenPending: () {},
                       ),
                       const SizedBox(height: 12),
@@ -145,7 +147,7 @@ class _RentalRequestsScreenState extends ConsumerState<RentalRequestsScreen> {
       bottomNavigationBar: ProviderBottomNav(
         variant: ProviderNavVariant.dashboardTabs,
         activeIndex: 2,
-        onSelectRoute: (route) => context.go(route),
+        onSelectRoute: (route) => navigateProviderTab(context, route),
       ),
     );
   }

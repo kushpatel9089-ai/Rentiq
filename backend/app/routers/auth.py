@@ -335,6 +335,29 @@ def mobile_logout(body: Dict[str, Any], user: Dict = Depends(verify_user_token))
     return {"loggedOut": True}
 
 
+@router.delete("/account")
+def delete_account(user: Dict = Depends(verify_user_token)):
+    """Delete the authenticated user's profile, wishlist, provider listing status, and Firebase Auth account."""
+    uid = user["uid"]
+    settings = get_settings()
+    store.delete_doc("wishlists", uid)
+    prov = store.get_doc("providers", uid)
+    if prov:
+        store.update_doc(
+            "providers",
+            uid,
+            {"status": "deleted", "available": False, "updatedAt": now_iso()},
+        )
+    store.delete_doc("users", uid)
+    if not settings.demo_mode and uid:
+        try:
+            get_auth().delete_user(uid)
+        except Exception as exc:
+            logger.warning("Firebase delete_user failed for %s: %s", uid, exc)
+    store.add_audit(f"User {uid} deleted their account")
+    return {"deleted": True, "uid": uid}
+
+
 # --- Existing Admin Panel endpoints preserved cleanly ---
 
 @router.post("/verify")

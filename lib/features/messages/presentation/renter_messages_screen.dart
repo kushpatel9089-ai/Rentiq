@@ -47,7 +47,9 @@ class _RenterMessagesScreenState extends ConsumerState<RenterMessagesScreen> {
           t.lastMessage.toLowerCase().contains(query);
     }).toList();
 
-    return Scaffold(
+    return RootTabPopScope(
+      isRootTab: true,
+      child: Scaffold(
       backgroundColor: AppColors.background,
       body: SafeArea(
         bottom: false,
@@ -55,7 +57,8 @@ class _RenterMessagesScreenState extends ConsumerState<RenterMessagesScreen> {
           children: [
             ProviderHeaderBar(
               title: 'Messages',
-              onBack: () => context.go(AppRoutes.providerDashboard),
+              onBack: () =>
+                  navigateProviderTab(context, AppRoutes.providerDashboard),
             ),
             Padding(
               padding: AppSpacing.screenPadding.copyWith(top: 10, bottom: 8),
@@ -117,7 +120,8 @@ class _RenterMessagesScreenState extends ConsumerState<RenterMessagesScreen> {
       bottomNavigationBar: ProviderBottomNav(
         variant: ProviderNavVariant.walletTabs,
         activeIndex: 2,
-        onSelectRoute: (route) => context.go(route),
+        onSelectRoute: (route) => navigateProviderTab(context, route),
+      ),
       ),
     );
   }

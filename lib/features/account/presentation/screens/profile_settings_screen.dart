@@ -39,7 +39,9 @@ class ProfileSettingsScreen extends ConsumerWidget {
         .fold<int>(0, (sum, b) => sum + b.securityDeposit);
     final isVerified = kyc.status == KycVerificationStatus.verified;
 
-    return Scaffold(
+    return RootTabPopScope(
+      isRootTab: true,
+      child: Scaffold(
       backgroundColor: AppColors.background,
       body: SafeArea(
         child: Center(
@@ -51,7 +53,7 @@ class ProfileSettingsScreen extends ConsumerWidget {
               children: [
                 AppHeaderBar(
                   title: 'Profile & Settings',
-                  onBack: () => context.go(AppRoutes.home),
+                  onBack: () => navigateCustomerTab(context, 0),
                 ),
                 Expanded(
                   child: SingleChildScrollView(
@@ -227,12 +229,14 @@ class ProfileSettingsScreen extends ConsumerWidget {
                             SettingsMenuItem(
                               icon: Icons.calendar_today_outlined,
                               label: 'My Bookings',
-                              onTap: () => context.go(AppRoutes.bookings),
+                              onTap: () =>
+                                  context.push(AppRoutes.profileBookings),
                             ),
                             SettingsMenuItem(
                               icon: Icons.favorite_border_rounded,
                               label: 'Wishlist',
-                              onTap: () => context.go(AppRoutes.wishlist),
+                              onTap: () =>
+                                  context.push(AppRoutes.profileWishlist),
                             ),
                             SettingsMenuItem(
                               icon: Icons.credit_card_outlined,
@@ -277,6 +281,11 @@ class ProfileSettingsScreen extends ConsumerWidget {
                               icon: Icons.info_outline_rounded,
                               label: 'About Rentiq',
                               onTap: () => context.push(AppRoutes.about),
+                            ),
+                            SettingsMenuItem(
+                              icon: Icons.settings_outlined,
+                              label: 'Settings',
+                              onTap: () => context.push(AppRoutes.settings),
                             ),
                           ],
                         ),
@@ -334,18 +343,8 @@ class ProfileSettingsScreen extends ConsumerWidget {
       ),
       bottomNavigationBar: AppBottomNav(
         currentIndex: 3,
-        onTap: (index) {
-          switch (index) {
-            case 0:
-              context.go(AppRoutes.home);
-            case 1:
-              context.go(AppRoutes.bookings);
-            case 2:
-              context.go(AppRoutes.wishlist);
-            case 3:
-              context.go(AppRoutes.profile);
-          }
-        },
+        onTap: (index) => navigateCustomerTab(context, index),
+      ),
       ),
     );
   }

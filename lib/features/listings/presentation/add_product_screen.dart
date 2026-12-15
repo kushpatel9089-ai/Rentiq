@@ -342,6 +342,7 @@ class _AddProductScreenState extends ConsumerState<AddProductScreen> {
                 padding: AppSpacing.screenPadding.copyWith(top: 10, bottom: 20),
                 child: Form(
                   key: _formKey,
+                  autovalidateMode: AutovalidateMode.onUserInteraction,
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [

@@ -158,18 +158,7 @@ class NotificationsScreen extends ConsumerWidget {
       ),
       bottomNavigationBar: AppBottomNav(
         currentIndex: 1,
-        onTap: (index) {
-          switch (index) {
-            case 0:
-              context.go(AppRoutes.home);
-            case 1:
-              context.go(AppRoutes.bookings);
-            case 2:
-              context.go(AppRoutes.wishlist);
-            case 3:
-              context.go(AppRoutes.profile);
-          }
-        },
+        onTap: (index) => navigateCustomerTab(context, index),
       ),
     );
   }

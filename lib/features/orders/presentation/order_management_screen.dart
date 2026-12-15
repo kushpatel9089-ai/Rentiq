@@ -39,7 +39,9 @@ class _OrderManagementScreenState extends ConsumerState<OrderManagementScreen> {
       };
     }).toList();
 
-    return Scaffold(
+    return RootTabPopScope(
+      isRootTab: true,
+      child: Scaffold(
       backgroundColor: AppColors.background,
       body: SafeArea(
         bottom: false,
@@ -47,7 +49,8 @@ class _OrderManagementScreenState extends ConsumerState<OrderManagementScreen> {
           children: [
             ProviderHeaderBar(
               title: 'Order Management',
-              onBack: () => context.go(AppRoutes.providerDashboard),
+              onBack: () =>
+                  navigateProviderTab(context, AppRoutes.providerDashboard),
               trailing: ProviderCircleIconButton(
                 icon: Icons.more_horiz,
                 tooltip: 'Order Options',
@@ -74,7 +77,7 @@ class _OrderManagementScreenState extends ConsumerState<OrderManagementScreen> {
                         trailing: const Icon(Icons.chevron_right),
                         onTap: () {
                           Navigator.of(context).pop();
-                          context.go(AppRoutes.providerRequests);
+                          context.push(AppRoutes.providerRequests);
                         },
                       ),
                     ],
@@ -141,7 +144,8 @@ class _OrderManagementScreenState extends ConsumerState<OrderManagementScreen> {
       bottomNavigationBar: ProviderBottomNav(
         variant: ProviderNavVariant.orderTabs,
         activeIndex: 0,
-        onSelectRoute: (route) => context.go(route),
+        onSelectRoute: (route) => navigateProviderTab(context, route),
+      ),
       ),
     );
   }

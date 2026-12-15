@@ -98,6 +98,28 @@ class FakeAuthRepository implements AuthRepository {
   @override
   Future<void> syncLastActiveRole(UserRole role) async {}
 
+  String? lastChangedPassword;
+  bool didDeleteAccount = false;
+
+  @override
+  bool hasPasswordProvider() => false;
+
+  @override
+  Future<void> changePassword({
+    String? currentPassword,
+    required String newPassword,
+  }) async {
+    lastChangedPassword = newPassword;
+  }
+
+  @override
+  Future<void> deleteAccount({
+    String? currentPassword,
+    String? otpCode,
+  }) async {
+    didDeleteAccount = true;
+  }
+
   @override
   Future<void> logout() async {}
 }
@@ -491,6 +513,9 @@ class FakeAccountRepository implements AccountRepository {
     String uid,
     NotificationPreferences prefs,
   ) async {}
+
+  @override
+  Future<void> saveLanguagePreference(String uid, String languageName) async {}
 
   @override
   Future<void> submitKyc({

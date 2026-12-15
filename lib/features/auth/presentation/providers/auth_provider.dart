@@ -560,6 +560,45 @@ class AuthNotifier extends Notifier<AuthState> {
     }
   }
 
+  bool get hasPasswordProvider =>
+      ref.read(authRepositoryProvider).hasPasswordProvider();
+
+  Future<void> changePassword({
+    String? currentPassword,
+    required String newPassword,
+  }) async {
+    await ref.read(authRepositoryProvider).changePassword(
+          currentPassword: currentPassword,
+          newPassword: newPassword,
+        );
+  }
+
+  Future<void> deleteAccount({
+    String? currentPassword,
+    String? otpCode,
+  }) async {
+    _handlingInvalidSession = true;
+    try {
+      await ref.read(authRepositoryProvider).deleteAccount(
+            currentPassword: currentPassword,
+            otpCode: otpCode,
+          );
+      await ref.read(sessionStorageProvider).clearSessionKeepingOnboarding();
+      _emit(
+        AuthState(
+          isInitialized: true,
+          hasSeenOnboarding: true,
+          isAuthenticated: false,
+          isOffline: state.isOffline,
+          authToken: null,
+          selectedRole: state.selectedRole,
+        ),
+      );
+    } finally {
+      _handlingInvalidSession = false;
+    }
+  }
+
   /// Signs out Firebase Auth + Google Sign-In, clears FCM token, clears persisted session,
   /// and keeps onboarding_completed = true so returning users go to Login.
   Future<void> logout() async {
