@@ -93,6 +93,15 @@ class FcmService {
     }
   }
 
+  Future<void> deleteLocalTokenSafe() async {
+    if (Firebase.apps.isEmpty || kIsWeb) return;
+    try {
+      await FirebaseMessaging.instance
+          .unregister()
+          .timeout(const Duration(seconds: 3));
+    } catch (_) {}
+  }
+
   void dispose() {
     unawaited(_tokenSub?.cancel());
     unawaited(_openedSub?.cancel());

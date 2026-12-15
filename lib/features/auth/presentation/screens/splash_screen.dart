@@ -74,15 +74,7 @@ class _SplashScreenState extends ConsumerState<SplashScreen> {
     if (_hasNavigated || !mounted) return;
     _hasNavigated = true;
 
-    if (!resolved.hasSeenOnboarding) {
-      context.go(AppRoutes.onboarding);
-    } else if (!resolved.isAuthenticated) {
-      context.go(AppRoutes.login);
-    } else if (resolved.currentUser.role == UserRole.provider) {
-      context.go(AppRoutes.providerDashboard);
-    } else {
-      context.go(AppRoutes.home);
-    }
+    context.go(resolvePostAuthRoute(resolved));
   }
 
   @override

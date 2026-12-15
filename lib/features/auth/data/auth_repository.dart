@@ -11,6 +11,13 @@ import '../../../core/services/api_client.dart';
 import '../../../core/services/fcm_service.dart';
 import '../domain/auth_state.dart';
 
+/// Thrown when Firebase Auth reports a revoked, disabled, or deleted session.
+class AuthSessionInvalidException implements Exception {
+  const AuthSessionInvalidException(this.message);
+
+  final String message;
+}
+
 /// Repository interface for OTP, Google Sign-In, profile sync, and logout.
 abstract class AuthRepository {
   Future<void> sendOtp({
@@ -35,6 +42,8 @@ abstract class AuthRepository {
     required String phone,
     String? avatarUrl,
   });
+
+  Future<void> syncLastActiveRole(UserRole role) async {}
 
   Future<void> logout();
 }
@@ -107,12 +116,18 @@ class FirebaseApiAuthRepository implements AuthRepository {
       }
 
       await FirebaseAuth.instance.signInWithCustomToken(customToken);
-      final fcmToken = await _fcmService.getCurrentTokenSafe();
-      if (fcmToken != null) {
-        await _apiClient.post(
-          '/users/fcm-token',
-          body: {'token': fcmToken, 'role': _roleString(role)},
-        );
+      try {
+        final fcmToken = await _fcmService.getCurrentTokenSafe();
+        if (fcmToken != null && fcmToken.isNotEmpty) {
+          await _apiClient
+              .post(
+                '/users/fcm-token',
+                body: {'token': fcmToken, 'role': _roleString(role)},
+              )
+              .timeout(const Duration(seconds: 4));
+        }
+      } catch (_) {
+        // Non-fatal: FCM token sync will retry on next launch.
       }
 
       final userData =
@@ -234,6 +249,12 @@ class FirebaseApiAuthRepository implements AuthRepository {
         email: fbUser.email ?? '',
         phone: fbUser.phoneNumber ?? '',
         role: preferredRole ?? UserRole.user,
+        hasRole: preferredRole != null || provSnap.exists,
+        hasProviderProfile: provSnap.exists,
+        companyName: provSnap.data()?['businessName']?.toString(),
+        rentalCategory: provSnap.data()?['category']?.toString(),
+        gstin: provSnap.data()?['gstin']?.toString(),
+        avatarPath: fbUser.photoURL,
       );
     }
     return AppUser.fromMap(
@@ -242,6 +263,26 @@ class FirebaseApiAuthRepository implements AuthRepository {
       fallbackRole: preferredRole,
       providerData: provSnap.data(),
     );
+  }
+
+  @override
+  Future<void> syncLastActiveRole(UserRole role) async {
+    if (Firebase.apps.isEmpty) return;
+    final fbUser = FirebaseAuth.instance.currentUser;
+    if (fbUser == null) return;
+    final roleStr = _roleString(role);
+    try {
+      await FirebaseFirestore.instance.collection('users').doc(fbUser.uid).set(
+        {
+          'role': roleStr,
+          'lastActiveRole': roleStr,
+          'updatedAt': DateTime.now().toUtc().toIso8601String(),
+        },
+        SetOptions(merge: true),
+      );
+    } catch (_) {
+      // Offline switches stay cached locally and sync later.
+    }
   }
 
   @override
@@ -272,14 +313,17 @@ class FirebaseApiAuthRepository implements AuthRepository {
     try {
       final token = await _fcmService.getCurrentTokenSafe();
       if (FirebaseAuth.instance.currentUser != null) {
-        await _apiClient.post(
-          '/auth/logout',
-          body: {'fcmToken': ?token},
-        );
+        await _apiClient
+            .post(
+              '/auth/logout',
+              body: {'fcmToken': ?token},
+            )
+            .timeout(const Duration(seconds: 3));
       }
     } catch (_) {
       // Proceed with local sign-out even when offline.
     }
+    await _fcmService.deleteLocalTokenSafe();
     try {
       await GoogleSignIn.instance.signOut();
     } catch (_) {}

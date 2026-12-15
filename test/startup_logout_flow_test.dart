@@ -6,6 +6,7 @@ import 'package:rentiq/app.dart';
 import 'package:rentiq/core/widgets/rent_brand_logo.dart';
 import 'package:rentiq/features/auth/data/session_storage.dart';
 import 'package:rentiq/features/auth/domain/auth_state.dart';
+import 'package:rentiq/features/auth/presentation/providers/auth_provider.dart';
 import 'package:rentiq/features/auth/presentation/screens/otp_screen.dart';
 import 'package:rentiq/routes/app_router.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -155,10 +156,13 @@ void main() {
       SharedPreferences.setMockInitialValues({
         SessionStorage.keyOnboardingCompleted: true,
       });
+      final regContainer = ProviderContainer(overrides: buildTestOverrides());
+      addTearDown(regContainer.dispose);
+      await regContainer.read(authProvider.notifier).initializeSession();
       appRouter.go('${AppRoutes.register}?mode=provider');
       await tester.pumpWidget(
-        ProviderScope(
-          overrides: buildTestOverrides(),
+        UncontrolledProviderScope(
+          container: regContainer,
           child: const RentiqProviderApp(),
         ),
       );

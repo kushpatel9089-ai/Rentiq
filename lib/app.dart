@@ -4,10 +4,14 @@ import 'package:material_ui/material_ui.dart';
 import 'package:url_launcher/url_launcher.dart';
 import 'core/constants/app_constants.dart';
 import 'core/services/runtime_config_provider.dart';
+import 'core/theme/app_colors.dart';
+import 'core/theme/app_text_styles.dart';
 import 'core/theme/app_theme.dart';
+import 'features/auth/presentation/providers/auth_provider.dart';
 import 'routes/app_router.dart';
 
-/// Root widget for the Rentiq Flutter app with Firestore-driven update prompt.
+/// Root widget for the Rentiq Flutter app with Firestore-driven update prompt,
+/// offline status indicator, and session-end notifications.
 class RentiqProviderApp extends ConsumerStatefulWidget {
   const RentiqProviderApp({super.key});
 
@@ -20,6 +24,24 @@ class _RentiqProviderAppState extends ConsumerState<RentiqProviderApp> {
 
   @override
   Widget build(BuildContext context) {
+    final auth = ref.watch(authProvider);
+
+    ref.listen<String?>(
+      authProvider.select((s) => s.sessionEndedMessage),
+      (_, nextMsg) {
+        if (nextMsg == null || nextMsg.isEmpty) return;
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          final navCtx = appRouter.routerDelegate.navigatorKey.currentContext;
+          if (navCtx != null && navCtx.mounted) {
+            ScaffoldMessenger.of(navCtx)
+              ..hideCurrentSnackBar()
+              ..showSnackBar(SnackBar(content: Text(nextMsg)));
+          }
+          ref.read(authProvider.notifier).clearSessionEndedMessage();
+        });
+      },
+    );
+
     ref.listen<AsyncValue<RuntimeAppConfig>>(runtimeAppConfigProvider, (
       _,
       next,
@@ -71,6 +93,51 @@ class _RentiqProviderAppState extends ConsumerState<RentiqProviderApp> {
       debugShowCheckedModeBanner: false,
       theme: AppTheme.light,
       routerConfig: appRouter,
+      builder: (context, child) {
+        final content = child ?? const SizedBox.shrink();
+        if (!auth.isAuthenticated || !auth.isOffline) {
+          return content;
+        }
+        return Column(
+          children: [
+            Material(
+              color: AppColors.primaryDark,
+              child: SafeArea(
+                bottom: false,
+                child: Container(
+                  width: double.infinity,
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 14,
+                    vertical: 6,
+                  ),
+                  child: Row(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    children: [
+                      const Icon(
+                        Icons.cloud_off_rounded,
+                        size: 14,
+                        color: AppColors.tealAccent,
+                      ),
+                      const SizedBox(width: 6),
+                      Flexible(
+                        child: Text(
+                          'Offline mode — showing cached data',
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: AppTextStyles.caption.copyWith(
+                            color: AppColors.textOnDark,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+            Expanded(child: content),
+          ],
+        );
+      },
     );
   }
 }

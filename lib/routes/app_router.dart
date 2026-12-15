@@ -133,28 +133,89 @@ CustomTransitionPage<void> _noAnimPage(GoRouterState state, Widget child) {
   return NoTransitionPage<void>(key: state.pageKey, child: child);
 }
 
-/// Application router starting unconditionally on [AppRoutes.splash].
-final GoRouter appRouter = GoRouter(
-  initialLocation: AppRoutes.splash,
-  redirect: (context, state) {
-    final path = state.matchedLocation;
-    const publicRoutes = {
-      AppRoutes.splash,
-      AppRoutes.onboarding,
-      AppRoutes.login,
-      AppRoutes.register,
-      AppRoutes.otp,
-    };
-    if (publicRoutes.contains(path)) {
+/// Single source of truth for post-authentication target route.
+String resolvePostAuthRoute(AuthState auth) {
+  if (!auth.isInitialized) return AppRoutes.splash;
+  if (!auth.hasSeenOnboarding) return AppRoutes.onboarding;
+  if (!auth.isAuthenticated) return AppRoutes.login;
+  if (auth.currentUser.needsProfileSetup) {
+    return auth.currentUser.role == UserRole.provider && auth.currentUser.hasRole
+        ? AppRoutes.providerBusinessDetails
+        : AppRoutes.editProfile;
+  }
+  return auth.currentUser.role == UserRole.provider
+      ? AppRoutes.providerDashboard
+      : AppRoutes.home;
+}
+
+/// Centralized AuthGate redirect covering Splash hold, Onboarding, Login,
+/// User/Provider dashboards, and incomplete profile setup routes.
+String? resolveAuthRedirect({
+  required AuthState auth,
+  required String matchedLocation,
+}) {
+  if (!auth.isInitialized) {
+    return matchedLocation == AppRoutes.splash ? null : AppRoutes.splash;
+  }
+
+  if (!auth.hasSeenOnboarding) {
+    if (matchedLocation == AppRoutes.splash ||
+        matchedLocation == AppRoutes.onboarding) {
       return null;
     }
+    return AppRoutes.onboarding;
+  }
 
+  const unauthAllowed = {
+    AppRoutes.login,
+    AppRoutes.register,
+    AppRoutes.otp,
+  };
+  if (!auth.isAuthenticated) {
+    return unauthAllowed.contains(matchedLocation) ? null : AppRoutes.login;
+  }
+
+  if (auth.currentUser.needsProfileSetup) {
+    final setupRoute =
+        auth.currentUser.role == UserRole.provider && auth.currentUser.hasRole
+            ? AppRoutes.providerBusinessDetails
+            : AppRoutes.editProfile;
+    const setupAllowed = {
+      AppRoutes.editProfile,
+      AppRoutes.providerBusinessDetails,
+      AppRoutes.support,
+      AppRoutes.about,
+    };
+    if (setupAllowed.contains(matchedLocation) ||
+        matchedLocation.startsWith('/legal/')) {
+      return null;
+    }
+    return setupRoute;
+  }
+
+  const guestOnlyRoutes = {
+    AppRoutes.onboarding,
+    AppRoutes.login,
+    AppRoutes.register,
+    AppRoutes.otp,
+  };
+  if (guestOnlyRoutes.contains(matchedLocation)) {
+    return resolvePostAuthRoute(auth);
+  }
+  return null;
+}
+
+/// Application router starting on [AppRoutes.splash] and driven reactively by [authRouterRefreshNotifier].
+final GoRouter appRouter = GoRouter(
+  initialLocation: AppRoutes.splash,
+  refreshListenable: authRouterRefreshNotifier,
+  redirect: (context, state) {
     final container = ProviderScope.containerOf(context, listen: false);
     final auth = container.read(authProvider);
-    if (auth.isInitialized && !auth.isAuthenticated) {
-      return AppRoutes.login;
-    }
-    return null;
+    return resolveAuthRedirect(
+      auth: auth,
+      matchedLocation: state.matchedLocation,
+    );
   },
   routes: [
     // Auth & Startup

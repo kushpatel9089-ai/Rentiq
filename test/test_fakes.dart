@@ -96,6 +96,9 @@ class FakeAuthRepository implements AuthRepository {
   }) async {}
 
   @override
+  Future<void> syncLastActiveRole(UserRole role) async {}
+
+  @override
   Future<void> logout() async {}
 }
 

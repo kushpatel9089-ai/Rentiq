@@ -88,6 +88,8 @@ class ProfileNotifier extends Notifier<ProviderProfile> {
           name: ownerName,
           email: email,
           phone: ref.read(authProvider).currentUser.phone,
+          companyName: businessName,
+          gstin: gstinNumber,
         );
   }
 

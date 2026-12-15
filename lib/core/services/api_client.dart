@@ -60,10 +60,20 @@ class ApiClient {
   ApiClient({
     http.Client? httpClient,
     this.onWakeupChanged,
+    this.onSessionInvalidated,
   }) : _client = httpClient ?? http.Client();
 
   final http.Client _client;
   final void Function(bool waking)? onWakeupChanged;
+  void Function(String reason)? onSessionInvalidated;
+
+  static const Set<String> _terminalAuthErrorCodes = {
+    'user-disabled',
+    'user-not-found',
+    'user-token-expired',
+    'invalid-user-token',
+    'requires-recent-login',
+  };
 
   /// Non-blocking launch ping to wake Render's free tier early.
   Future<void> warmUp() async {
@@ -121,9 +131,27 @@ class ApiClient {
       if (authenticated) {
         final user = FirebaseAuth.instance.currentUser;
         if (user != null) {
-          final idToken = await user.getIdToken();
-          if (idToken != null && idToken.isNotEmpty) {
-            headers['Authorization'] = 'Bearer $idToken';
+          try {
+            final idToken = await user.getIdToken();
+            if (idToken != null && idToken.isNotEmpty) {
+              headers['Authorization'] = 'Bearer $idToken';
+            }
+          } on FirebaseAuthException catch (err) {
+            developer.log(
+              'ID token refresh error (${err.code}): ${err.message}',
+              name: 'rentiq.api',
+            );
+            if (_terminalAuthErrorCodes.contains(err.code)) {
+              const msg =
+                  'Your session has expired or your account was disabled. Please sign in again.';
+              onSessionInvalidated?.call(msg);
+              throw ApiException(
+                msg,
+                statusCode: 401,
+                kind: ApiErrorKind.authError,
+                technicalDetails: err.code,
+              );
+            }
           }
         }
       }
@@ -355,6 +383,20 @@ class ApiClient {
     }
 
     if (resp.statusCode == 401 || resp.statusCode == 403) {
+      final lower = rawDetail.toLowerCase();
+      final isSessionRevoked = resp.statusCode == 401 &&
+          Firebase.apps.isNotEmpty &&
+          FirebaseAuth.instance.currentUser != null &&
+          (lower.contains('revoked') ||
+              lower.contains('disabled') ||
+              lower.contains('expired') ||
+              lower.contains('invalid') ||
+              lower.contains('not found'));
+      if (isSessionRevoked) {
+        onSessionInvalidated?.call(
+          'Your session ended or account is unavailable. Please sign in again.',
+        );
+      }
       throw ApiException(
         rawDetail.isNotEmpty
             ? rawDetail

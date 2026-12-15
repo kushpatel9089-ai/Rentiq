@@ -69,7 +69,7 @@ class _EditProfileScreenState extends ConsumerState<EditProfileScreen> {
         if (context.canPop()) {
           context.pop();
         } else {
-          context.go(AppRoutes.profile);
+          context.go(resolvePostAuthRoute(ref.read(authProvider)));
         }
       } else {
         Navigator.of(context).maybePop();

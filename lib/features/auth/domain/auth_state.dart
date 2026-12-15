@@ -48,6 +48,8 @@ class AppUser {
     required this.role,
     this.verified = false,
     this.kycStatus = 'not_submitted',
+    this.hasRole = true,
+    this.hasProviderProfile = false,
     this.companyName,
     this.rentalCategory,
     this.gstin,
@@ -61,6 +63,8 @@ class AppUser {
         phone = '',
         verified = false,
         kycStatus = 'not_submitted',
+        hasRole = true,
+        hasProviderProfile = false,
         companyName = null,
         rentalCategory = null,
         gstin = null,
@@ -73,10 +77,21 @@ class AppUser {
   final UserRole role;
   final bool verified;
   final String kycStatus;
+  final bool hasRole;
+  final bool hasProviderProfile;
   final String? companyName;
   final String? rentalCategory;
   final String? gstin;
   final String? avatarPath;
+
+  /// True when onboarding/login succeeded but required role or profile setup is incomplete.
+  bool get needsProfileSetup {
+    if (!hasRole) return true;
+    if (role == UserRole.provider) {
+      return companyName == null || companyName!.trim().isEmpty;
+    }
+    return name.trim().isEmpty && phone.trim().isEmpty;
+  }
 
   factory AppUser.fromMap(
     Map<String, dynamic> data, {
@@ -84,11 +99,20 @@ class AppUser {
     UserRole? fallbackRole,
     Map<String, dynamic>? providerData,
   }) {
-    final roleRaw = data['role']?.toString();
-    final resolvedRole = roleRaw == 'provider'
+    final lastActiveRaw = data['lastActiveRole']?.toString().trim() ?? '';
+    final roleRaw = data['role']?.toString().trim() ?? '';
+    final effectiveRaw = lastActiveRaw.isNotEmpty ? lastActiveRaw : roleRaw;
+    final hasValidRole = effectiveRaw == 'provider' || effectiveRaw == 'user';
+    final resolvedRole = effectiveRaw == 'provider'
         ? UserRole.provider
-        : (roleRaw == 'user' ? UserRole.user : (fallbackRole ?? UserRole.user));
+        : (effectiveRaw == 'user'
+            ? UserRole.user
+            : (fallbackRole ?? UserRole.user));
     final kyc = data['kycStatus']?.toString() ?? 'not_submitted';
+    final bizName = providerData?['businessName']?.toString();
+    final hasProv = (providerData != null && providerData.isNotEmpty) ||
+        (bizName != null && bizName.trim().isNotEmpty);
+
     return AppUser(
       id: data['id']?.toString() ?? fallbackUid ?? '',
       name: data['name']?.toString() ?? '',
@@ -97,7 +121,9 @@ class AppUser {
       role: resolvedRole,
       verified: kyc == 'verified',
       kycStatus: kyc,
-      companyName: providerData?['businessName']?.toString(),
+      hasRole: hasValidRole || fallbackRole != null,
+      hasProviderProfile: hasProv,
+      companyName: bizName,
       rentalCategory: providerData?['category']?.toString(),
       gstin: providerData?['gstin']?.toString(),
       avatarPath: data['avatar']?.toString(),
@@ -111,6 +137,8 @@ class AppUser {
     UserRole? role,
     bool? verified,
     String? kycStatus,
+    bool? hasRole,
+    bool? hasProviderProfile,
     String? companyName,
     String? rentalCategory,
     String? gstin,
@@ -125,6 +153,8 @@ class AppUser {
       role: role ?? this.role,
       verified: verified ?? this.verified,
       kycStatus: kycStatus ?? this.kycStatus,
+      hasRole: hasRole ?? this.hasRole,
+      hasProviderProfile: hasProviderProfile ?? this.hasProviderProfile,
       companyName: companyName ?? this.companyName,
       rentalCategory: rentalCategory ?? this.rentalCategory,
       gstin: gstin ?? this.gstin,
@@ -138,42 +168,53 @@ class AuthState {
     this.isInitialized = false,
     this.hasSeenOnboarding = false,
     this.isAuthenticated = false,
+    this.isOffline = false,
     this.authToken,
     this.selectedRole = UserRole.user,
     this.currentUser = const AppUser.empty(),
     this.isLoading = false,
     this.avatarBytes,
+    this.sessionEndedMessage,
   });
 
   final bool isInitialized;
   final bool hasSeenOnboarding;
   final bool isAuthenticated;
+  final bool isOffline;
   final String? authToken;
   final UserRole selectedRole;
   final AppUser currentUser;
   final bool isLoading;
   final List<int>? avatarBytes;
+  final String? sessionEndedMessage;
 
   AuthState copyWith({
     bool? isInitialized,
     bool? hasSeenOnboarding,
     bool? isAuthenticated,
+    bool? isOffline,
     String? authToken,
     bool clearAuthToken = false,
     UserRole? selectedRole,
     AppUser? currentUser,
     bool? isLoading,
     List<int>? avatarBytes,
+    String? sessionEndedMessage,
+    bool clearSessionEndedMessage = false,
   }) {
     return AuthState(
       isInitialized: isInitialized ?? this.isInitialized,
       hasSeenOnboarding: hasSeenOnboarding ?? this.hasSeenOnboarding,
       isAuthenticated: isAuthenticated ?? this.isAuthenticated,
+      isOffline: isOffline ?? this.isOffline,
       authToken: clearAuthToken ? null : (authToken ?? this.authToken),
       selectedRole: selectedRole ?? this.selectedRole,
       currentUser: currentUser ?? this.currentUser,
       isLoading: isLoading ?? this.isLoading,
       avatarBytes: avatarBytes ?? this.avatarBytes,
+      sessionEndedMessage: clearSessionEndedMessage
+          ? null
+          : (sessionEndedMessage ?? this.sessionEndedMessage),
     );
   }
 }

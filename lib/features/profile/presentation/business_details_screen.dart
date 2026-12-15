@@ -10,6 +10,7 @@ import '../../../core/widgets/custom_text_field.dart';
 import '../../../core/widgets/provider_buttons.dart';
 import '../../../core/widgets/provider_header_bar.dart';
 import '../../../core/widgets/provider_pills.dart';
+import '../../../routes/app_router.dart';
 import '../../auth/presentation/providers/auth_provider.dart';
 import '../providers/profile_provider.dart';
 
@@ -92,7 +93,7 @@ class _BusinessDetailsScreenState
       if (context.canPop()) {
         context.pop();
       } else {
-        context.go('/provider-profile');
+        context.go(resolvePostAuthRoute(ref.read(authProvider)));
       }
     } catch (e) {
       if (!mounted) return;

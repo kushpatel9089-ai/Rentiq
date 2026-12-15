@@ -1,3 +1,4 @@
+import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -35,8 +36,15 @@ class ProviderDashboardScreen extends ConsumerWidget {
         .where((r) => r.status == RentalRequestStatus.pending)
         .firstOrNull;
 
-    return Scaffold(
-      backgroundColor: AppColors.background,
+    return PopScope(
+      canPop: false,
+      onPopInvokedWithResult: (didPop, _) {
+        if (!didPop) {
+          SystemNavigator.pop();
+        }
+      },
+      child: Scaffold(
+        backgroundColor: AppColors.background,
       body: SafeArea(
         bottom: false,
         child: SingleChildScrollView(
@@ -187,6 +195,7 @@ class ProviderDashboardScreen extends ConsumerWidget {
         variant: ProviderNavVariant.dashboardTabs,
         activeIndex: 0,
         onSelectRoute: (route) => context.go(route),
+      ),
       ),
     );
   }
