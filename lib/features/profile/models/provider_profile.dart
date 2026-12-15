@@ -60,10 +60,11 @@ class ProviderProfile {
     final bank = (map['bankAccount'] as Map?)?.cast<String, dynamic>() ?? const {};
     final last4 = bank['accountLast4']?.toString() ?? '';
     final masked = last4.isNotEmpty ? '••$last4' : '';
-    final kyc = map['kycStatus']?.toString() ?? 'pending_kyc';
+    final kyc = map['kycStatus']?.toString() ?? 'not_uploaded';
     final badge = switch (kyc) {
       'verified' => 'KYC & GSTIN Verified',
       'rejected' => 'KYC Rejected',
+      'not_uploaded' || 'not_submitted' => 'KYC Not Uploaded',
       _ => 'KYC Under Review',
     };
 

@@ -89,6 +89,16 @@ abstract final class AppBackendConfig {
     defaultValue: '',
   );
 
+  /// Web OAuth 2.0 client ID (`client_type: 3`) from `android/app/google-services.json`.
+  /// Required by Android Credential Manager / Google Sign-In to issue an ID token.
+  static const String _defaultGoogleWebClientId =
+      '8627158144-v8l2dp0l3166rnoiesfeks2mvmfi0jkd.apps.googleusercontent.com';
+
+  static String get effectiveGoogleServerClientId {
+    final configured = googleServerClientId.trim();
+    return configured.isNotEmpty ? configured : _defaultGoogleWebClientId;
+  }
+
   static const String webRecaptchaSiteKey = String.fromEnvironment(
     'RECAPTCHA_SITE_KEY',
     defaultValue: '',
