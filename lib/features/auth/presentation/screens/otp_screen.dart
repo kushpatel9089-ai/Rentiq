@@ -11,6 +11,7 @@ import '../../../../core/services/api_client.dart';
 import '../../../../core/theme/app_colors.dart';
 import '../../../../core/theme/app_typography.dart';
 import '../../../../core/utils/responsive.dart';
+import '../../../../core/widgets/app_feedback.dart';
 import '../../../../core/widgets/circle_icon_button.dart';
 import '../../../../core/widgets/primary_pill_button.dart';
 import '../../../../core/widgets/rent_brand_logo.dart';
@@ -230,24 +231,14 @@ class _OtpScreenState extends ConsumerState<OtpScreen> {
         );
     } on AuthOtpException catch (e) {
       if (!mounted) return;
-      ScaffoldMessenger.of(context)
-        ..hideCurrentSnackBar()
-        ..showSnackBar(
-          SnackBar(
-            content: Text(e.message),
-            action: SnackBarAction(label: 'Retry', onPressed: _resendOtp),
-          ),
-        );
+      showRetryErrorSnackBar(context, message: e.message, onRetry: _resendOtp);
     } catch (_) {
       if (!mounted) return;
-      ScaffoldMessenger.of(context)
-        ..hideCurrentSnackBar()
-        ..showSnackBar(
-          SnackBar(
-            content: const Text(AppStrings.authFailedFallback),
-            action: SnackBarAction(label: 'Retry', onPressed: _resendOtp),
-          ),
-        );
+      showRetryErrorSnackBar(
+        context,
+        message: AppStrings.authFailedFallback,
+        onRetry: _resendOtp,
+      );
     } finally {
       if (mounted) {
         setState(() => _isResending = false);
@@ -262,8 +253,10 @@ class _OtpScreenState extends ConsumerState<OtpScreen> {
     final isProvider = widget.args.role == UserRole.provider;
     final countdownStr = '00:${_secondsRemaining.toString().padLeft(2, '0')}';
 
-    return Scaffold(
-      backgroundColor: AppColors.authHeaderDark,
+    return AnnotatedRegion<SystemUiOverlayStyle>(
+      value: kLightStatusBarOverlayStyle,
+      child: Scaffold(
+        backgroundColor: AppColors.authHeaderDark,
       body: SafeArea(
         bottom: false,
         child: Center(
@@ -435,6 +428,7 @@ class _OtpScreenState extends ConsumerState<OtpScreen> {
             ),
           ),
         ),
+      ),
       ),
     );
   }

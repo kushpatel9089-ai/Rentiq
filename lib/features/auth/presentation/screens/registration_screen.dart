@@ -11,6 +11,7 @@ import '../../../../core/theme/app_colors.dart';
 import '../../../../core/theme/app_typography.dart';
 import '../../../../core/utils/app_validators.dart';
 import '../../../../core/utils/responsive.dart';
+import '../../../../core/widgets/app_feedback.dart';
 import '../../../../core/widgets/custom_text_field.dart';
 import '../../../../core/widgets/outlined_pill_button.dart';
 import '../../../../core/widgets/primary_pill_button.dart';
@@ -67,18 +68,7 @@ class _RegistrationScreenState extends ConsumerState<RegistrationScreen> {
   }
 
   void _showErrorWithRetry(String message, VoidCallback onRetry) {
-    ScaffoldMessenger.of(context)
-      ..hideCurrentSnackBar()
-      ..showSnackBar(
-        SnackBar(
-          content: Text(message),
-          duration: const Duration(seconds: 6),
-          action: SnackBarAction(
-            label: 'Retry',
-            onPressed: onRetry,
-          ),
-        ),
-      );
+    showRetryErrorSnackBar(context, message: message, onRetry: onRetry);
   }
 
   Future<void> _submit() async {
@@ -146,8 +136,10 @@ class _RegistrationScreenState extends ConsumerState<RegistrationScreen> {
     final screenHeight = MediaQuery.sizeOf(context).height;
     final isProvider = widget.isProvider;
 
-    return Scaffold(
-      backgroundColor: AppColors.authHeaderDark,
+    return AnnotatedRegion<SystemUiOverlayStyle>(
+      value: kLightStatusBarOverlayStyle,
+      child: Scaffold(
+        backgroundColor: AppColors.authHeaderDark,
       body: SafeArea(
         bottom: false,
         child: Center(
@@ -497,6 +489,7 @@ class _RegistrationScreenState extends ConsumerState<RegistrationScreen> {
             ),
           ),
         ),
+      ),
       ),
     );
   }

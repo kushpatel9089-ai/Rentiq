@@ -1,4 +1,5 @@
 import 'package:flutter/foundation.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_svg/flutter_svg.dart';
 import 'package:go_router/go_router.dart';
@@ -12,6 +13,7 @@ import '../../../../core/theme/app_colors.dart';
 import '../../../../core/theme/app_typography.dart';
 import '../../../../core/utils/app_validators.dart';
 import '../../../../core/utils/responsive.dart';
+import '../../../../core/widgets/app_feedback.dart';
 import '../../../../core/widgets/custom_text_field.dart';
 import '../../../../core/widgets/outlined_pill_button.dart';
 import '../../../../core/widgets/primary_pill_button.dart';
@@ -50,18 +52,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
   }
 
   void _showErrorWithRetry(String message, VoidCallback onRetry) {
-    ScaffoldMessenger.of(context)
-      ..hideCurrentSnackBar()
-      ..showSnackBar(
-        SnackBar(
-          content: Text(message),
-          duration: const Duration(seconds: 6),
-          action: SnackBarAction(
-            label: 'Retry',
-            onPressed: onRetry,
-          ),
-        ),
-      );
+    showRetryErrorSnackBar(context, message: message, onRetry: onRetry);
   }
 
   Future<void> _sendOtp() async {
@@ -113,8 +104,10 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
     final screenHeight = MediaQuery.sizeOf(context).height;
     final isUserRole = auth.selectedRole == UserRole.user;
 
-    return Scaffold(
-      backgroundColor: AppColors.authHeaderDark,
+    return AnnotatedRegion<SystemUiOverlayStyle>(
+      value: kLightStatusBarOverlayStyle,
+      child: Scaffold(
+        backgroundColor: AppColors.authHeaderDark,
       body: SafeArea(
         bottom: false,
         child: Center(
@@ -319,6 +312,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
             ),
           ),
         ),
+      ),
       ),
     );
   }

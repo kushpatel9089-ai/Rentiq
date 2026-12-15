@@ -190,8 +190,16 @@ class FirebaseApiAuthRepository implements AuthRepository {
         providerData: provData,
       );
     } on GoogleSignInException catch (e) {
-      developer.log('GoogleSignInException: ${e.code} ${e.description}', name: 'rentiq.auth');
-      throw AuthOtpException(e.description ?? 'Google Sign-In was cancelled.');
+      developer.log(
+        'GoogleSignInException: ${e.code} ${e.description}',
+        name: 'rentiq.auth',
+      );
+      if (e.code.name.toLowerCase().contains('cancel')) {
+        throw const AuthOtpException('Google Sign-In was cancelled.');
+      }
+      throw const AuthOtpException(
+        'Google Sign-In could not complete. Please verify network access and try again.',
+      );
     } on ApiException catch (e) {
       developer.log(
         'Google Sign-In session ApiException (${e.kind}): ${e.technicalDetails ?? e.message}',

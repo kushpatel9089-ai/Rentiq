@@ -2,12 +2,15 @@ import logging
 import smtplib
 from email.mime.multipart import MIMEMultipart
 from email.mime.text import MIMEText
+from typing import List
 
 import httpx
 
-from app.core.config import get_settings
+from app.core.config import Settings, get_settings
 
 logger = logging.getLogger("rentiq.mailer")
+
+_RESEND_SANDBOX_FROM = "Rentiq <onboarding@resend.dev>"
 
 
 def _otp_html(otp_code: str, role_label: str, expiry_minutes: int) -> str:
@@ -27,8 +30,88 @@ def _otp_html(otp_code: str, role_label: str, expiry_minutes: int) -> str:
 """
 
 
+def _send_via_resend(
+    *,
+    settings: Settings,
+    recipient_email: str,
+    subject: str,
+    html: str,
+    text_body: str,
+) -> str:
+    api_key = settings.resend_api_key.strip()
+    configured_from = settings.resend_from_email.strip() or _RESEND_SANDBOX_FROM
+    candidates: List[str] = [configured_from]
+    if configured_from.lower() != _RESEND_SANDBOX_FROM.lower():
+        candidates.append(_RESEND_SANDBOX_FROM)
+
+    last_err = ""
+    for idx, sender in enumerate(candidates):
+        resp = httpx.post(
+            "https://api.resend.com/emails",
+            headers={"Authorization": f"Bearer {api_key}"},
+            json={
+                "from": sender,
+                "to": [recipient_email],
+                "subject": subject,
+                "html": html,
+                "text": text_body,
+            },
+            timeout=12.0,
+        )
+        if resp.status_code < 400:
+            return "resend"
+        last_err = f"Resend email delivery failed ({resp.status_code}): {resp.text}"
+        logger.warning("Resend attempt %d (%s) failed: %s", idx + 1, sender, last_err)
+        # Only fall back to onboarding@resend.dev when the custom domain isn't verified.
+        body_lower = resp.text.lower()
+        if resp.status_code == 403 and ("not verified" in body_lower or "domain" in body_lower):
+            continue
+        break
+
+    raise RuntimeError(last_err)
+
+
+def _send_via_smtp(
+    *,
+    settings: Settings,
+    recipient_email: str,
+    subject: str,
+    html: str,
+    text_body: str,
+) -> str:
+    smtp_user = settings.rentiq_smtp_email.strip()
+    smtp_pass = settings.rentiq_smtp_app_key.replace(" ", "").strip()
+    msg = MIMEMultipart("alternative")
+    msg["Subject"] = subject
+    msg["From"] = f"Rentiq <{smtp_user}>"
+    msg["To"] = recipient_email
+    msg.attach(MIMEText(text_body, "plain"))
+    msg.attach(MIMEText(html, "html"))
+    payload = msg.as_string()
+
+    try:
+        with smtplib.SMTP_SSL(settings.smtp_host, settings.smtp_port, timeout=12) as server:
+            server.login(smtp_user, smtp_pass)
+            server.sendmail(smtp_user, [recipient_email], payload)
+        return "smtp"
+    except Exception as ssl_exc:
+        logger.warning(
+            "SMTP_SSL (%s:%s) failed (%s); trying STARTTLS on port 587.",
+            settings.smtp_host,
+            settings.smtp_port,
+            ssl_exc,
+        )
+        with smtplib.SMTP(settings.smtp_host, 587, timeout=12) as server:
+            server.ehlo()
+            server.starttls()
+            server.ehlo()
+            server.login(smtp_user, smtp_pass)
+            server.sendmail(smtp_user, [recipient_email], payload)
+        return "smtp"
+
+
 def send_otp_email(*, recipient_email: str, otp_code: str, role: str) -> str:
-    """Send 5-digit OTP email via Resend or Gmail SMTP using Render environment secrets."""
+    """Send 5-digit OTP email via Resend or Gmail SMTP with automatic fallback."""
     settings = get_settings()
     role_label = "Provider" if role == "provider" else "Customer"
     expiry_minutes = max(1, settings.otp_expiry_seconds // 60)
@@ -44,37 +127,47 @@ def send_otp_email(*, recipient_email: str, otp_code: str, role: str) -> str:
         logger.info("DEMO_MODE OTP for %s (%s): %s", recipient_email, role_label, otp_code)
         return "demo"
 
-    if settings.resend_api_key.strip():
-        resp = httpx.post(
-            "https://api.resend.com/emails",
-            headers={"Authorization": f"Bearer {settings.resend_api_key.strip()}"},
-            json={
-                "from": settings.resend_from_email,
-                "to": [recipient_email],
-                "subject": subject,
-                "html": html,
-                "text": text_body,
-            },
-            timeout=15.0,
-        )
-        if resp.status_code >= 400:
-            raise RuntimeError(f"Resend email delivery failed ({resp.status_code}): {resp.text}")
-        return "resend"
-
-    smtp_user = settings.rentiq_smtp_email.strip()
-    smtp_pass = settings.rentiq_smtp_app_key.replace(" ", "").strip()
-    if smtp_user and smtp_pass:
-        msg = MIMEMultipart("alternative")
-        msg["Subject"] = subject
-        msg["From"] = f"Rentiq <{smtp_user}>"
-        msg["To"] = recipient_email
-        msg.attach(MIMEText(text_body, "plain"))
-        msg.attach(MIMEText(html, "html"))
-        with smtplib.SMTP_SSL(settings.smtp_host, settings.smtp_port, timeout=15) as server:
-            server.login(smtp_user, smtp_pass)
-            server.sendmail(smtp_user, [recipient_email], msg.as_string())
-        return "smtp"
-
-    raise RuntimeError(
-        "No mail provider configured on server. Set RESEND_API_KEY or RENTIQ_SMTP_EMAIL & RENTIQ_SMTP_APP_KEY in Render env."
+    has_resend = bool(settings.resend_api_key.strip())
+    has_smtp = bool(
+        settings.rentiq_smtp_email.strip() and settings.rentiq_smtp_app_key.strip()
     )
+    if not has_resend and not has_smtp:
+        raise RuntimeError(
+            "No mail provider configured on server. Set RESEND_API_KEY or RENTIQ_SMTP_EMAIL & RENTIQ_SMTP_APP_KEY in Render env."
+        )
+
+    # Prefer Gmail SMTP first if both are present and Resend still uses the unverified default domain.
+    prefer_smtp_first = (
+        has_smtp
+        and has_resend
+        and "rentiq.in" in settings.resend_from_email.lower()
+    )
+    providers = ["smtp", "resend"] if prefer_smtp_first else ["resend", "smtp"]
+
+    errors: List[str] = []
+    for name in providers:
+        if name == "resend" and not has_resend:
+            continue
+        if name == "smtp" and not has_smtp:
+            continue
+        try:
+            if name == "resend":
+                return _send_via_resend(
+                    settings=settings,
+                    recipient_email=recipient_email,
+                    subject=subject,
+                    html=html,
+                    text_body=text_body,
+                )
+            return _send_via_smtp(
+                settings=settings,
+                recipient_email=recipient_email,
+                subject=subject,
+                html=html,
+                text_body=text_body,
+            )
+        except Exception as exc:
+            logger.error("Mail provider '%s' failed for %s: %s", name, recipient_email, exc)
+            errors.append(str(exc))
+
+    raise RuntimeError(" | ".join(errors))

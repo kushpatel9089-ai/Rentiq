@@ -1,5 +1,6 @@
 import hashlib
 import hmac
+import logging
 import secrets
 from datetime import datetime, timedelta, timezone
 from typing import Any, Dict
@@ -23,6 +24,7 @@ from app.services.store import now_iso, store
 
 router = APIRouter(prefix="/auth", tags=["Auth"])
 limiter = Limiter(key_func=get_remote_address)
+logger = logging.getLogger("rentiq.auth")
 
 
 def _email_doc_id(email: str) -> str:
@@ -223,6 +225,9 @@ def send_otp(request: Request, payload: SendOtpRequest):
     try:
         provider_used = send_otp_email(recipient_email=email, otp_code=code, role=payload.role)
     except Exception as exc:
+        # Remove undelivered OTP record so user tapping Retry isn't blocked by resendAfter (429).
+        store.delete_doc("otp_requests", doc_id)
+        logger.warning("send_otp delivery failed for %s: %s", email, exc)
         raise HTTPException(
             status_code=status.HTTP_502_BAD_GATEWAY,
             detail=f"Unable to deliver OTP email: {exc}",

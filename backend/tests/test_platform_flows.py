@@ -334,3 +334,106 @@ def test_cloudinary_storage_upload_and_isolation():
     assert del_ok.status_code == 200
     assert del_ok.json()["deleted"] is True
 
+
+def test_mailer_falls_back_from_resend_domain_error_to_smtp_and_clears_retry(monkeypatch):
+    from app.core.config import get_settings
+    from app.services import mailer
+
+    monkeypatch.setenv("DEMO_MODE", "false")
+    monkeypatch.setenv("RESEND_API_KEY", "re_test_dummy")
+    monkeypatch.setenv("RESEND_FROM_EMAIL", "Rentiq <noreply@rentiq.in>")
+    monkeypatch.setenv("RENTIQ_SMTP_EMAIL", "rentiqadmin@gmail.com")
+    monkeypatch.setenv("RENTIQ_SMTP_APP_KEY", "abcd efgh ijkl mnop")
+    get_settings.cache_clear()
+
+    calls = []
+
+    class _FakeResp:
+        status_code = 403
+        text = '{"message":"The rentiq.in domain is not verified"}'
+
+    def _fake_resend_post(url, **kwargs):
+        calls.append(("resend", kwargs["json"]["from"]))
+        return _FakeResp()
+
+    class _FakeSmtp:
+        def __init__(self, host, port, timeout=12):
+            calls.append(("smtp", host, port))
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *args):
+            return False
+
+        def login(self, user, pwd):
+            assert pwd == "abcdefghijklmnop"
+
+        def sendmail(self, sender, to_list, body):
+            assert to_list == ["renter@example.com"]
+
+    monkeypatch.setattr(mailer.httpx, "post", _fake_resend_post)
+    monkeypatch.setattr(mailer.smtplib, "SMTP_SSL", _FakeSmtp)
+
+    provider_used = mailer.send_otp_email(
+        recipient_email="renter@example.com",
+        otp_code="12345",
+        role="user",
+    )
+    assert provider_used == "smtp"
+    assert ("smtp", "smtp.gmail.com", 465) in calls
+
+    # Also verify onboarding@resend.dev fallback works when only RESEND_API_KEY is set.
+    monkeypatch.delenv("RENTIQ_SMTP_EMAIL", raising=False)
+    monkeypatch.delenv("RENTIQ_SMTP_APP_KEY", raising=False)
+    get_settings.cache_clear()
+    calls.clear()
+
+    class _FallbackResendResp:
+        def __init__(self, code, text):
+            self.status_code = code
+            self.text = text
+
+    def _fake_resend_with_sandbox(url, **kwargs):
+        sender = kwargs["json"]["from"]
+        calls.append(sender)
+        if "onboarding@resend.dev" in sender:
+            return _FallbackResendResp(200, '{"id":"ok"}')
+        return _FallbackResendResp(403, '{"message":"The rentiq.in domain is not verified"}')
+
+    monkeypatch.setattr(mailer.httpx, "post", _fake_resend_with_sandbox)
+    assert (
+        mailer.send_otp_email(
+            recipient_email="owner@example.com",
+            otp_code="54321",
+            role="user",
+        )
+        == "resend"
+    )
+    assert calls == ["Rentiq <noreply@rentiq.in>", "Rentiq <onboarding@resend.dev>"]
+
+    # Verify send-otp cleans up otp_requests if email fails so Retry never hits 429.
+    monkeypatch.setenv("DEMO_MODE", "true")
+    get_settings.cache_clear()
+
+    from app.routers import auth as auth_router
+
+    def _raise_mail_error(**kwargs):
+        raise RuntimeError("SMTP unavailable")
+
+    monkeypatch.setattr(auth_router, "send_otp_email", _raise_mail_error)
+
+    fail_req = client.post(
+        "/api/v1/auth/send-otp",
+        json={"email": "retry-check@example.com", "role": "user"},
+    )
+    assert fail_req.status_code == 502
+
+    # Second immediate call must NOT be blocked by 429 because failed send deleted otp_requests.
+    second_req = client.post(
+        "/api/v1/auth/send-otp",
+        json={"email": "retry-check@example.com", "role": "user"},
+    )
+    assert second_req.status_code == 502
+
+

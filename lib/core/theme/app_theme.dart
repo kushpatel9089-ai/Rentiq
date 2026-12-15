@@ -41,6 +41,18 @@ abstract final class AppTheme {
       ),
       splashFactory: NoSplash.splashFactory,
       highlightColor: AppColors.surfaceMuted.withValues(alpha: 0.4),
+      snackBarTheme: SnackBarThemeData(
+        backgroundColor: AppColors.primaryDark,
+        contentTextStyle: AppTextStyles.bodyRegular.copyWith(
+          color: AppColors.textOnDark,
+          fontSize: 13,
+        ),
+        actionTextColor: AppColors.tealAccent,
+        behavior: SnackBarBehavior.floating,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(12),
+        ),
+      ),
     );
   }
 }
