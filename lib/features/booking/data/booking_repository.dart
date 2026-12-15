@@ -1,9 +1,7 @@
 import 'dart:async';
 
 import 'package:cloud_firestore/cloud_firestore.dart';
-import 'package:connectivity_plus/connectivity_plus.dart';
 import 'package:firebase_core/firebase_core.dart';
-import 'package:flutter/services.dart';
 
 import '../../../core/services/api_client.dart';
 import '../../catalog/domain/product.dart';
@@ -82,21 +80,6 @@ class FirestoreApiBookingRepository implements BookingRepository {
         code: 'unauthenticated',
       );
     }
-    try {
-      final results = await Connectivity()
-          .checkConnectivity()
-          .timeout(const Duration(seconds: 2));
-      if (results.isEmpty || results.every((r) => r == ConnectivityResult.none)) {
-        throw const AddressOperationException(
-          'No internet connection. Please check your network and try again.',
-          code: 'unavailable',
-        );
-      }
-    } on MissingPluginException {
-      // Ignore in widget/unit test environments without platform channels.
-    } on TimeoutException {
-      // Proceed and let Firestore surface real network errors if unreachable.
-    }
   }
 
   AddressOperationException _mapFirestoreError(
@@ -170,13 +153,26 @@ class FirestoreApiBookingRepository implements BookingRepository {
     try {
       final col = _db.collection('users').doc(uid).collection('addresses');
       final now = DateTime.now().toUtc().toIso8601String();
-      final existingSnap =
-          await col.get().timeout(const Duration(seconds: 15));
+      QuerySnapshot<Map<String, dynamic>>? existingSnap;
+      try {
+        existingSnap = await col.get().timeout(const Duration(seconds: 10));
+      } catch (e) {
+        if (e is FirebaseException &&
+            (e.code == 'permission-denied' || e.code == 'unauthenticated')) {
+          rethrow;
+        }
+        try {
+          existingSnap = await col.get(const GetOptions(source: Source.cache));
+        } catch (_) {
+          existingSnap = null;
+        }
+      }
 
       final trimmedId = address.id.trim();
       final ref = trimmedId.isEmpty ? col.doc() : col.doc(trimmedId);
+      final existingDocs = existingSnap?.docs ?? const [];
       QueryDocumentSnapshot<Map<String, dynamic>>? matchedExisting;
-      for (final d in existingSnap.docs) {
+      for (final d in existingDocs) {
         if (d.id == ref.id) {
           matchedExisting = d;
           break;
@@ -185,7 +181,7 @@ class FirestoreApiBookingRepository implements BookingRepository {
 
       // Auto-select as default when saving the user's very first address.
       final effectiveDefault =
-          existingSnap.docs.isEmpty ? true : address.isDefault;
+          existingDocs.isEmpty ? true : address.isDefault;
       final savedAddress = address.copyWith(
         id: ref.id,
         isDefault: effectiveDefault,
@@ -193,7 +189,7 @@ class FirestoreApiBookingRepository implements BookingRepository {
 
       final batch = _db.batch();
       if (effectiveDefault) {
-        for (final doc in existingSnap.docs) {
+        for (final doc in existingDocs) {
           if (doc.id != ref.id && doc.data()['isDefault'] == true) {
             batch.update(
               doc.reference,
@@ -213,7 +209,7 @@ class FirestoreApiBookingRepository implements BookingRepository {
             : now,
       };
       batch.set(ref, payload, SetOptions(merge: true));
-      await batch.commit().timeout(const Duration(seconds: 15));
+      await batch.commit().timeout(const Duration(seconds: 20));
       return savedAddress;
     } catch (e) {
       throw _mapFirestoreError(

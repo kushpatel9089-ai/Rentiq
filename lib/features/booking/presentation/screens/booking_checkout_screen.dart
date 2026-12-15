@@ -101,18 +101,22 @@ class BookingCheckoutScreen extends ConsumerWidget {
                               const SizedBox(height: 12),
                               Row(
                                 children: [
-                                  Container(
-                                    width: 56,
-                                    height: 56,
-                                    padding: const EdgeInsets.all(6),
-                                    decoration: BoxDecoration(
+                                  ClipRRect(
+                                    borderRadius: BorderRadius.circular(12),
+                                    child: ColoredBox(
                                       color: AppColors.surfaceTile,
-                                      borderRadius: BorderRadius.circular(12),
-                                    ),
-                                    child: HighQualityImage(
-                                      source: product.imageAsset,
-                                      width: 44,
-                                      fit: BoxFit.contain,
+                                      child: SizedBox(
+                                        width: 56,
+                                        height: 56,
+                                        child: HighQualityImage(
+                                          source: product.imageAsset,
+                                          width: 56,
+                                          height: 56,
+                                          fit: BoxFit.cover,
+                                          fallbackIcon:
+                                              Icons.inventory_2_outlined,
+                                        ),
+                                      ),
                                     ),
                                   ),
                                   const SizedBox(width: 12),

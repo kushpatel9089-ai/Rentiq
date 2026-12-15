@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -523,6 +525,7 @@ class _AddressFormModal extends StatefulWidget {
 
 class _AddressFormModalState extends State<_AddressFormModal> {
   final _formKey = GlobalKey<FormState>();
+  final _scrollCtrl = ScrollController();
   late final TextEditingController _nameCtrl;
   late final TextEditingController _phoneCtrl;
   late final TextEditingController _houseCtrl;
@@ -564,6 +567,7 @@ class _AddressFormModalState extends State<_AddressFormModal> {
 
   @override
   void dispose() {
+    _scrollCtrl.dispose();
     _nameCtrl.dispose();
     _phoneCtrl.dispose();
     _houseCtrl.dispose();
@@ -585,7 +589,21 @@ class _AddressFormModalState extends State<_AddressFormModal> {
 
   Future<void> _submit() async {
     if (_isSaving) return;
-    if (!(_formKey.currentState?.validate() ?? false)) return;
+    if (!(_formKey.currentState?.validate() ?? false)) {
+      setState(() {
+        _errorMessage = 'Please check the highlighted fields above.';
+      });
+      if (_scrollCtrl.hasClients) {
+        unawaited(
+          _scrollCtrl.animateTo(
+            0,
+            duration: const Duration(milliseconds: 220),
+            curve: Curves.easeOut,
+          ),
+        );
+      }
+      return;
+    }
 
     // Leave id empty on creation so Firestore generates the doc id and writes `createdAt`.
     final addr = DeliveryAddress(
@@ -638,9 +656,15 @@ class _AddressFormModalState extends State<_AddressFormModal> {
             MediaQuery.viewInsetsOf(context).bottom + 20,
           ),
           child: SingleChildScrollView(
+            controller: _scrollCtrl,
             child: Form(
               key: _formKey,
               autovalidateMode: AutovalidateMode.onUserInteraction,
+              onChanged: () {
+                if (_errorMessage != null) {
+                  setState(() => _errorMessage = null);
+                }
+              },
               child: Column(
                 mainAxisSize: MainAxisSize.min,
                 crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -649,25 +673,6 @@ class _AddressFormModalState extends State<_AddressFormModal> {
                     widget.existing == null ? 'Add Address' : 'Edit Address',
                     style: AppTypography.headlineMedium().copyWith(fontSize: 19),
                   ),
-                  if (_errorMessage != null) ...[
-                    const SizedBox(height: 10),
-                    Container(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 12,
-                        vertical: 10,
-                      ),
-                      decoration: BoxDecoration(
-                        color: AppColors.dangerSoft,
-                        borderRadius: BorderRadius.circular(12),
-                      ),
-                      child: Text(
-                        _errorMessage!,
-                        style: AppTypography.bodySmall(
-                          color: AppColors.danger,
-                        ),
-                      ),
-                    ),
-                  ],
                   const SizedBox(height: 14),
                   SegmentedPillToggle(
                     options: const ['Home', 'Work', 'Other'],
@@ -709,6 +714,7 @@ class _AddressFormModalState extends State<_AddressFormModal> {
                     validator: (v) {
                       final digits = (v ?? '').replaceAll(RegExp(r'\D'), '');
                       final valid = digits.length == 10 ||
+                          (digits.length == 11 && digits.startsWith('0')) ||
                           (digits.length == 12 && digits.startsWith('91'));
                       return valid ? null : 'Enter 10-digit phone number';
                     },
@@ -837,6 +843,25 @@ class _AddressFormModalState extends State<_AddressFormModal> {
                       ],
                     ),
                   ),
+                  if (_errorMessage != null) ...[
+                    const SizedBox(height: 12),
+                    Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 12,
+                        vertical: 10,
+                      ),
+                      decoration: BoxDecoration(
+                        color: AppColors.dangerSoft,
+                        borderRadius: BorderRadius.circular(12),
+                      ),
+                      child: Text(
+                        _errorMessage!,
+                        style: AppTypography.bodySmall(
+                          color: AppColors.danger,
+                        ),
+                      ),
+                    ),
+                  ],
                   const SizedBox(height: 14),
                   PrimaryPillButton(
                     label: 'Save Address',

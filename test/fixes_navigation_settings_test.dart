@@ -457,6 +457,14 @@ void main() {
         expect(find.text('Enter 10-digit phone number'), findsOneWidget);
         expect(find.text('Enter a valid 6-digit pincode'), findsOneWidget);
 
+        await tester.ensureVisible(find.text('Save Address'));
+        await tester.tap(find.text('Save Address'));
+        await tester.pumpAndSettle();
+        expect(
+          find.text('Please check the highlighted fields above.'),
+          findsOneWidget,
+        );
+
         await tester.enterText(
           find.widgetWithText(TextFormField, 'Full Name'),
           'Aarav Patel',
