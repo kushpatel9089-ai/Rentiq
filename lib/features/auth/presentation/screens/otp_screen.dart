@@ -190,10 +190,7 @@ class _OtpScreenState extends ConsumerState<OtpScreen> {
             registration: widget.args.registration,
           );
       if (!mounted) return;
-      final role = ref.read(authProvider).currentUser.role;
-      context.go(
-        role == UserRole.provider ? AppRoutes.providerDashboard : AppRoutes.home,
-      );
+      context.go(resolvePostAuthRoute(ref.read(authProvider)));
     } on AuthOtpException catch (e) {
       if (!mounted) return;
       setState(() => _inlineError = e.message);

@@ -323,6 +323,7 @@ String? resolveAuthRedirect({
     const setupAllowed = {
       AppRoutes.editProfile,
       AppRoutes.providerBusinessDetails,
+      AppRoutes.kycVerification,
       AppRoutes.support,
       AppRoutes.about,
     };

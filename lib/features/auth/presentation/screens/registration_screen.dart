@@ -19,6 +19,7 @@ import '../../../../core/widgets/rent_brand_logo.dart';
 import '../../../../routes.dart';
 import '../../../catalog/presentation/providers/catalog_provider.dart';
 import '../../domain/auth_state.dart';
+import '../google_sign_in_helper.dart';
 import '../providers/auth_provider.dart';
 import 'otp_screen.dart';
 
@@ -112,22 +113,11 @@ class _RegistrationScreenState extends ConsumerState<RegistrationScreen> {
     }
   }
 
-  Future<void> _submitGoogle() async {
-    final role = widget.isProvider ? UserRole.provider : UserRole.user;
-    try {
-      await ref.read(authProvider.notifier).signInWithGoogle(role: role);
-      if (!mounted) return;
-      context.go(
-        role == UserRole.provider ? AppRoutes.providerDashboard : AppRoutes.home,
+  Future<void> _submitGoogle() => runGoogleSignInFlow(
+        context: context,
+        ref: ref,
+        role: widget.isProvider ? UserRole.provider : UserRole.user,
       );
-    } on AuthOtpException catch (e) {
-      if (!mounted) return;
-      _showErrorWithRetry(e.message, _submitGoogle);
-    } catch (_) {
-      if (!mounted) return;
-      _showErrorWithRetry(AppStrings.authFailedFallback, _submitGoogle);
-    }
-  }
 
   @override
   Widget build(BuildContext context) {
@@ -404,7 +394,10 @@ class _RegistrationScreenState extends ConsumerState<RegistrationScreen> {
                               label: AppStrings.sendOtp,
                               height: 50,
                               isLoading: auth.isLoading,
-                              onPressed: auth.isLoading ? null : _submit,
+                              onPressed:
+                                  (auth.isLoading || auth.isGoogleLoading)
+                                      ? null
+                                      : _submit,
                             ),
                             if (auth.isLoading &&
                                 ref.watch(serverWakeupProvider)) ...[
@@ -445,13 +438,16 @@ class _RegistrationScreenState extends ConsumerState<RegistrationScreen> {
                             OutlinedPillButton(
                               label: AppStrings.continueWithGoogle,
                               borderRadius: AppSpacing.radiusMd,
+                              isLoading: auth.isGoogleLoading,
                               leading: SvgPicture.asset(
                                 AppAssets.googleGSvg,
                                 width: 20,
                                 height: 20,
                               ),
                               onPressed:
-                                  auth.isLoading ? null : _submitGoogle,
+                                  (auth.isLoading || auth.isGoogleLoading)
+                                      ? null
+                                      : _submitGoogle,
                             ),
                             const SizedBox(height: 12),
                             Center(
