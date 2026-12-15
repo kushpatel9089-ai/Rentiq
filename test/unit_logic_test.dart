@@ -17,6 +17,7 @@ import 'package:rentiq/features/catalog/domain/product.dart';
 import 'package:rentiq/features/chat/domain/chat_models.dart';
 import 'package:rentiq/features/earnings/domain/withdrawal_models.dart';
 import 'package:rentiq/features/listings/models/provider_listing.dart';
+import 'package:rentiq/features/profile/models/provider_profile.dart';
 
 import 'test_fakes.dart';
 
@@ -330,5 +331,97 @@ void main() {
     });
     expect(cfg.latestVersion, '1.1.0');
     expect(cfg.apkUrl, 'https://rentiq-download-8220f.web.app');
+  });
+
+  test('Google Auth role/status decision rules and profile parsing handle all cases', () {
+    expect(AppBackendConfig.effectiveGoogleServerClientId, isNotEmpty);
+
+    // 1. Brand-new user & provider documents are permitted
+    expect(
+      evaluateAccountAccessDecision(
+        userDoc: null,
+        providerDoc: null,
+        selectedRole: UserRole.user,
+      ),
+      isNull,
+    );
+    expect(
+      evaluateAccountAccessDecision(
+        userDoc: {'role': 'provider', 'status': 'active'},
+        providerDoc: {'status': 'active', 'kycStatus': 'not_uploaded'},
+        selectedRole: UserRole.provider,
+      ),
+      isNull,
+    );
+
+    // 2. Role mismatch prevents mixing User and Provider accounts
+    expect(
+      evaluateAccountAccessDecision(
+        userDoc: {'role': 'provider', 'status': 'active'},
+        providerDoc: null,
+        selectedRole: UserRole.user,
+      ),
+      'This account is registered as a Provider. Select Provider to continue.',
+    );
+    expect(
+      evaluateAccountAccessDecision(
+        userDoc: {'role': 'user', 'status': 'active'},
+        providerDoc: null,
+        selectedRole: UserRole.provider,
+      ),
+      'This account is registered as a User. Select User to continue.',
+    );
+
+    // 3. Suspended & banned accounts return explicit reason messages
+    expect(
+      evaluateAccountAccessDecision(
+        userDoc: {
+          'role': 'user',
+          'status': 'suspended',
+          'suspendedReason': 'Overdue rental return',
+        },
+        providerDoc: null,
+        selectedRole: UserRole.user,
+      ),
+      'Your account is suspended: Overdue rental return',
+    );
+    expect(
+      evaluateAccountAccessDecision(
+        userDoc: {'role': 'provider', 'status': 'active'},
+        providerDoc: {'status': 'banned'},
+        selectedRole: UserRole.provider,
+      ),
+      'Your account has been banned. Please contact support.',
+    );
+
+    // 4. Google User photoUrl fallback & Provider onboarding check
+    final googleUser = AppUser.fromMap({
+      'uid': 'ggl_u1',
+      'name': 'Riya Patel',
+      'email': 'riya@gmail.com',
+      'role': 'user',
+      'photoUrl': 'https://lh3.googleusercontent.com/avatar.jpg',
+    });
+    expect(googleUser.id, 'ggl_u1');
+    expect(googleUser.avatarPath, 'https://lh3.googleusercontent.com/avatar.jpg');
+    expect(googleUser.needsProfileSetup, isFalse);
+
+    final newGoogleProvider = AppUser.fromMap(
+      {
+        'uid': 'ggl_p1',
+        'name': 'Riya Studio',
+        'email': 'studio@gmail.com',
+        'role': 'provider',
+        'kycStatus': 'not_uploaded',
+      },
+      providerData: {'businessName': '', 'kycStatus': 'not_uploaded'},
+    );
+    expect(newGoogleProvider.needsProfileSetup, isTrue);
+
+    final provProfile = ProviderProfile.fromMap('ggl_p1', {
+      'ownerName': 'Riya Studio',
+      'kycStatus': 'not_uploaded',
+    });
+    expect(provProfile.kycBadge, 'KYC Not Uploaded');
   });
 }
