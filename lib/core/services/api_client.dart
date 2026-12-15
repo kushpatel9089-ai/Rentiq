@@ -369,7 +369,8 @@ class ApiClient {
       final isMailError = rawDetail.toLowerCase().contains('mail') ||
           rawDetail.toLowerCase().contains('otp email') ||
           rawDetail.toLowerCase().contains('smtp') ||
-          rawDetail.toLowerCase().contains('resend');
+          rawDetail.toLowerCase().contains('resend') ||
+          rawDetail.toLowerCase().contains('brevo');
       final friendly = isMailError
           ? 'OTP email service is temporarily unavailable on the server. Please try again shortly.'
           : 'Server error (${resp.statusCode}). Please try again shortly.';

@@ -436,4 +436,32 @@ def test_mailer_falls_back_from_resend_domain_error_to_smtp_and_clears_retry(mon
     )
     assert second_req.status_code == 502
 
+    # Verify Brevo HTTPS mail path when BREVO_API_KEY is configured.
+    monkeypatch.setenv("DEMO_MODE", "false")
+    monkeypatch.setenv("BREVO_API_KEY", "xkeysib-test-key")
+    monkeypatch.setenv("BREVO_SENDER_EMAIL", "rentiqadmin@gmail.com")
+    get_settings.cache_clear()
+    brevo_payloads = []
+
+    def _fake_brevo_post(url, **kwargs):
+        brevo_payloads.append((url, kwargs["json"]))
+        return _FallbackResendResp(201, '{"messageId":"<brevo-1>"}')
+
+    monkeypatch.setattr(mailer.httpx, "post", _fake_brevo_post)
+    assert (
+        mailer.send_otp_email(
+            recipient_email="anyuser@example.com",
+            otp_code="98765",
+            role="provider",
+        )
+        == "brevo"
+    )
+    assert brevo_payloads[0][0] == "https://api.brevo.com/v3/smtp/email"
+    assert brevo_payloads[0][1]["to"] == [{"email": "anyuser@example.com"}]
+
+    monkeypatch.setenv("DEMO_MODE", "true")
+    monkeypatch.delenv("BREVO_API_KEY", raising=False)
+    monkeypatch.delenv("BREVO_SENDER_EMAIL", raising=False)
+    get_settings.cache_clear()
+
 

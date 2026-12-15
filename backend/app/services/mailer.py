@@ -90,7 +90,7 @@ def _send_via_smtp(
     payload = msg.as_string()
 
     try:
-        with smtplib.SMTP_SSL(settings.smtp_host, settings.smtp_port, timeout=12) as server:
+        with smtplib.SMTP_SSL(settings.smtp_host, settings.smtp_port, timeout=5) as server:
             server.login(smtp_user, smtp_pass)
             server.sendmail(smtp_user, [recipient_email], payload)
         return "smtp"
@@ -101,13 +101,48 @@ def _send_via_smtp(
             settings.smtp_port,
             ssl_exc,
         )
-        with smtplib.SMTP(settings.smtp_host, 587, timeout=12) as server:
+        with smtplib.SMTP(settings.smtp_host, 587, timeout=5) as server:
             server.ehlo()
             server.starttls()
             server.ehlo()
             server.login(smtp_user, smtp_pass)
             server.sendmail(smtp_user, [recipient_email], payload)
         return "smtp"
+
+
+def _send_via_brevo(
+    *,
+    settings: Settings,
+    recipient_email: str,
+    subject: str,
+    html: str,
+    text_body: str,
+) -> str:
+    api_key = settings.brevo_api_key.strip()
+    sender_email = (
+        settings.brevo_sender_email.strip()
+        or settings.rentiq_smtp_email.strip()
+        or "rentiqadmin@gmail.com"
+    )
+    resp = httpx.post(
+        "https://api.brevo.com/v3/smtp/email",
+        headers={
+            "api-key": api_key,
+            "Content-Type": "application/json",
+            "Accept": "application/json",
+        },
+        json={
+            "sender": {"name": "Rentiq", "email": sender_email},
+            "to": [{"email": recipient_email}],
+            "subject": subject,
+            "htmlContent": html,
+            "textContent": text_body,
+        },
+        timeout=12.0,
+    )
+    if resp.status_code >= 400:
+        raise RuntimeError(f"Brevo email delivery failed ({resp.status_code}): {resp.text}")
+    return "brevo"
 
 
 def send_otp_email(*, recipient_email: str, otp_code: str, role: str) -> str:
@@ -127,30 +162,47 @@ def send_otp_email(*, recipient_email: str, otp_code: str, role: str) -> str:
         logger.info("DEMO_MODE OTP for %s (%s): %s", recipient_email, role_label, otp_code)
         return "demo"
 
+    has_brevo = bool(settings.brevo_api_key.strip())
     has_resend = bool(settings.resend_api_key.strip())
     has_smtp = bool(
         settings.rentiq_smtp_email.strip() and settings.rentiq_smtp_app_key.strip()
     )
-    if not has_resend and not has_smtp:
+    if not has_brevo and not has_resend and not has_smtp:
         raise RuntimeError(
-            "No mail provider configured on server. Set RESEND_API_KEY or RENTIQ_SMTP_EMAIL & RENTIQ_SMTP_APP_KEY in Render env."
+            "No mail provider configured on server. Set BREVO_API_KEY, RESEND_API_KEY, or RENTIQ_SMTP_EMAIL & RENTIQ_SMTP_APP_KEY in Render env."
         )
 
-    # Prefer Gmail SMTP first if both are present and Resend still uses the unverified default domain.
+    # Prefer Brevo HTTPS API first when configured (works on Render free tier for any recipient without domain DNS).
+    # Otherwise try Resend (with onboarding@resend.dev fallback), then Gmail SMTP.
     prefer_smtp_first = (
         has_smtp
+        and not has_brevo
         and has_resend
         and "rentiq.in" in settings.resend_from_email.lower()
     )
-    providers = ["smtp", "resend"] if prefer_smtp_first else ["resend", "smtp"]
+    providers = (
+        ["brevo", "smtp", "resend"]
+        if prefer_smtp_first
+        else ["brevo", "resend", "smtp"]
+    )
 
     errors: List[str] = []
     for name in providers:
+        if name == "brevo" and not has_brevo:
+            continue
         if name == "resend" and not has_resend:
             continue
         if name == "smtp" and not has_smtp:
             continue
         try:
+            if name == "brevo":
+                return _send_via_brevo(
+                    settings=settings,
+                    recipient_email=recipient_email,
+                    subject=subject,
+                    html=html,
+                    text_body=text_body,
+                )
             if name == "resend":
                 return _send_via_resend(
                     settings=settings,

@@ -38,6 +38,8 @@ class Settings(BaseSettings):
     rentiq_smtp_app_key: str = ""
     resend_api_key: str = ""
     resend_from_email: str = "Rentiq <noreply@rentiq.in>"
+    brevo_api_key: str = ""
+    brevo_sender_email: str = ""
 
     razorpay_key_id: str = ""
     razorpay_key_secret: str = ""
@@ -55,8 +57,13 @@ class Settings(BaseSettings):
 
     @property
     def mail_configured(self) -> bool:
-        return bool(self.resend_api_key.strip()) or (
-            bool(self.rentiq_smtp_email.strip()) and bool(self.rentiq_smtp_app_key.strip())
+        return (
+            bool(self.brevo_api_key.strip())
+            or bool(self.resend_api_key.strip())
+            or (
+                bool(self.rentiq_smtp_email.strip())
+                and bool(self.rentiq_smtp_app_key.strip())
+            )
         )
 
     @property
