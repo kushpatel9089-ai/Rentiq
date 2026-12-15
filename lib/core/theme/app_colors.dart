@@ -59,6 +59,15 @@ abstract final class AppColors {
   static const Color chartBarInactive = Color(0xFFD0CED9);
   static const Color switchTrackOff = Color(0xFFD8D5DE);
 
+  // Onboarding Tokens
+  static const Color onboardingLavender = Color(0xFFE4DFF5);
+  static const Color onboardingMint = Color(0xFFD8F0EC);
+  static const Color onboardingCardDark = Color(0xFF1C1D21);
+  static const Color onboardingSubtitleDark = Color(0xFFA0A0A8);
+  static const Color onboardingDotActive = Color(0xFFCFEDE6);
+  static const Color onboardingSkipBg = Color(0xFFF3F3F5);
+  static const Color onboardingArrowCircle = Color(0xFFD9CCF2);
+
   // Ratings & Feedback
   static const Color ratingGold = Color(0xFFDFBB63);
   static const Color starGold = Color(0xFFDFBB63);

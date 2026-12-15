@@ -43,4 +43,6 @@ abstract final class AppStrings {
   static const String otpSentMessage = '5-digit OTP sent to your email.';
   static const String authFailedFallback =
       'Something went wrong. Please try again.';
+  static const String aboutDescription =
+      'Rent luxury cameras, electronics, consoles, furniture, and vehicles for a day, a week, or a month with refundable security deposits.';
 }

@@ -263,21 +263,6 @@ class ProfileSettingsScreen extends ConsumerWidget {
                                   context.push(AppRoutes.notificationSettings),
                             ),
                             SettingsMenuItem(
-                              icon: Icons.headset_mic_outlined,
-                              label: 'Help & Support',
-                              onTap: () => context.push(AppRoutes.support),
-                            ),
-                            SettingsMenuItem(
-                              icon: Icons.description_outlined,
-                              label: 'Terms & Conditions',
-                              onTap: () => context.push('/legal/terms'),
-                            ),
-                            SettingsMenuItem(
-                              icon: Icons.privacy_tip_outlined,
-                              label: 'Privacy Policy',
-                              onTap: () => context.push('/legal/privacy'),
-                            ),
-                            SettingsMenuItem(
                               icon: Icons.info_outline_rounded,
                               label: 'About Rentiq',
                               onTap: () => context.push(AppRoutes.about),

@@ -8,15 +8,16 @@ import 'package:material_ui/material_ui.dart';
 import 'package:rentiq/core/theme/app_colors.dart';
 import 'package:rentiq/core/theme/app_theme.dart';
 import 'package:rentiq/core/widgets/product_cards.dart';
+import 'package:rentiq/features/account/presentation/screens/about_rentiq_screen.dart';
 import 'package:rentiq/features/account/presentation/screens/help_support_screen.dart';
 import 'package:rentiq/features/account/presentation/screens/manage_addresses_screen.dart';
 import 'package:rentiq/features/account/presentation/screens/notifications_screen.dart';
 import 'package:rentiq/features/account/presentation/screens/profile_settings_screen.dart';
 import 'package:rentiq/features/auth/domain/auth_state.dart';
 import 'package:rentiq/features/auth/presentation/screens/login_screen.dart';
-import 'package:rentiq/features/auth/presentation/screens/onboarding_screen.dart';
 import 'package:rentiq/features/auth/presentation/screens/otp_screen.dart';
 import 'package:rentiq/features/auth/presentation/screens/splash_screen.dart';
+import 'package:rentiq/features/onboarding/onboarding_screen.dart';
 import 'package:rentiq/features/booking/presentation/providers/booking_provider.dart';
 import 'package:rentiq/features/booking/presentation/screens/booking_checkout_screen.dart';
 import 'package:rentiq/features/booking/presentation/screens/invoice_screen.dart';
@@ -252,6 +253,7 @@ void main() {
         (name: 'MyRentalsScreen', widget: const MyRentalsScreen()),
         (name: 'NotificationsScreen', widget: const NotificationsScreen()),
         (name: 'ProfileSettingsScreen', widget: const ProfileSettingsScreen()),
+        (name: 'AboutRentiqScreen', widget: const AboutRentiqScreen()),
         (name: 'WishlistScreen', widget: const WishlistScreen()),
         (name: 'ManageAddressesScreen', widget: const ManageAddressesScreen()),
         (name: 'HelpSupportScreen', widget: const HelpSupportScreen()),

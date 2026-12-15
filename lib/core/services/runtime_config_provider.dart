@@ -15,6 +15,7 @@ class RuntimeAppConfig {
     this.legalTerms = '',
     this.privacyPolicy = '',
     this.rentalTerms = '',
+    this.aboutDescription = '',
     this.instantUpiCheckout = true,
     this.emergencyMaintenance = false,
   });
@@ -30,6 +31,7 @@ class RuntimeAppConfig {
   final String legalTerms;
   final String privacyPolicy;
   final String rentalTerms;
+  final String aboutDescription;
   final bool instantUpiCheckout;
   final bool emergencyMaintenance;
 
@@ -81,6 +83,9 @@ class RuntimeAppConfig {
       legalTerms: map['legalTerms']?.toString() ?? '',
       privacyPolicy: map['privacyPolicy']?.toString() ?? '',
       rentalTerms: map['rentalTerms']?.toString() ?? '',
+      aboutDescription: map['aboutDescription']?.toString() ??
+          map['description']?.toString() ??
+          '',
       instantUpiCheckout: map['instantUpiCheckout'] as bool? ?? true,
       emergencyMaintenance: map['emergencyMaintenance'] as bool? ?? false,
     );

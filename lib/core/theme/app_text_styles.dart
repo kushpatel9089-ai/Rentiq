@@ -1,3 +1,4 @@
+import 'package:google_fonts/google_fonts.dart';
 import 'package:material_ui/material_ui.dart';
 import 'app_colors.dart';
 
@@ -66,4 +67,35 @@ abstract final class AppTextStyles {
 
   static TextStyle get fieldLabel =>
       _inter(13, 600, color: AppColors.textPrimary, height: 1.25);
+
+  // Onboarding typography built directly on Google Fonts Inter.
+  static TextStyle onboardingTitle({double fontSize = 32}) => GoogleFonts.inter(
+        fontSize: fontSize,
+        fontWeight: FontWeight.w700,
+        color: AppColors.textOnDark,
+        letterSpacing: -0.6,
+        height: 1.15,
+      );
+
+  static TextStyle onboardingSubtitle({double fontSize = 18}) =>
+      GoogleFonts.inter(
+        fontSize: fontSize,
+        fontWeight: FontWeight.w400,
+        color: AppColors.onboardingSubtitleDark,
+        height: 1.38,
+      );
+
+  static TextStyle onboardingCta({double fontSize = 16}) => GoogleFonts.inter(
+        fontSize: fontSize,
+        fontWeight: FontWeight.w600,
+        color: AppColors.textOnDark,
+        height: 1.2,
+      );
+
+  static TextStyle onboardingSkip({double fontSize = 14}) => GoogleFonts.inter(
+        fontSize: fontSize,
+        fontWeight: FontWeight.w600,
+        color: AppColors.textPrimary,
+        height: 1.2,
+      );
 }

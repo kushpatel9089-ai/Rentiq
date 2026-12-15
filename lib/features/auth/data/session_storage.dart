@@ -22,6 +22,7 @@ class StoredSessionData {
 /// Manages local persistence of onboarding state and cached user profile/role.
 class SessionStorage {
   static const String keyOnboardingCompleted = 'onboarding_completed';
+  static const String keyOnboardingSeen = 'onboarding_seen';
   static const String keyIsLoggedIn = 'is_logged_in';
   static const String keyAuthToken = 'auth_token';
   static const String keyUserId = 'user_id';
@@ -40,7 +41,9 @@ class SessionStorage {
 
   Future<StoredSessionData> readSession() async {
     final prefs = await SharedPreferences.getInstance();
-    final onboardingCompleted = prefs.getBool(keyOnboardingCompleted) ?? false;
+    final onboardingCompleted =
+        (prefs.getBool(keyOnboardingCompleted) ?? false) ||
+            (prefs.getBool(keyOnboardingSeen) ?? false);
     final isLoggedIn = prefs.getBool(keyIsLoggedIn) ?? false;
     final token = prefs.getString(keyAuthToken);
     final roleRaw =
@@ -88,6 +91,7 @@ class SessionStorage {
   Future<void> setOnboardingCompleted(bool value) async {
     final prefs = await SharedPreferences.getInstance();
     await prefs.setBool(keyOnboardingCompleted, value);
+    await prefs.setBool(keyOnboardingSeen, value);
   }
 
   Future<void> saveSession({
@@ -97,6 +101,7 @@ class SessionStorage {
     final prefs = await SharedPreferences.getInstance();
     final roleStr = user.role == UserRole.provider ? 'provider' : 'user';
     await prefs.setBool(keyOnboardingCompleted, true);
+    await prefs.setBool(keyOnboardingSeen, true);
     await prefs.setBool(keyIsLoggedIn, true);
     await prefs.setString(keyAuthToken, token);
     await prefs.setString(keyUserId, user.id);
@@ -136,6 +141,7 @@ class SessionStorage {
   Future<void> clearSessionKeepingOnboarding() async {
     final prefs = await SharedPreferences.getInstance();
     await prefs.setBool(keyOnboardingCompleted, true);
+    await prefs.setBool(keyOnboardingSeen, true);
     await prefs.remove(keyIsLoggedIn);
     await prefs.remove(keyAuthToken);
     await prefs.remove(keyUserId);

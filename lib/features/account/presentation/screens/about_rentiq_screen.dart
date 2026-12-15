@@ -1,8 +1,8 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:package_info_plus/package_info_plus.dart';
 import '../../../../core/constants/app_assets.dart';
-import '../../../../core/constants/app_constants.dart';
 import '../../../../core/constants/app_spacing.dart';
 import '../../../../core/constants/app_strings.dart';
 import '../../../../core/services/runtime_config_provider.dart';
@@ -13,9 +13,25 @@ import '../../../../core/widgets/app_header_bar.dart';
 import '../../../../core/widgets/high_quality_image.dart';
 import '../../../../core/widgets/settings_menu_group.dart';
 import '../../../../routes.dart';
+import '../../../auth/domain/auth_state.dart';
 import '../../../auth/presentation/providers/auth_provider.dart';
 
-/// Shared About Rentiq screen showing logo, dynamic app version, legal shortcuts, and helpline.
+/// Reads the live installed version and build number from the platform bundle.
+final appPackageVersionProvider = FutureProvider<String>((ref) async {
+  try {
+    final info = await PackageInfo.fromPlatform();
+    final ver = info.version.trim();
+    final build = info.buildNumber.trim();
+    if (ver.isNotEmpty) {
+      return build.isNotEmpty ? '$ver+$build' : ver;
+    }
+  } catch (_) {
+    // Headless test environments do not register package_info_plus channel.
+  }
+  return '';
+});
+
+/// Shared About Rentiq screen showing logo, live package version, description, & support/legal links.
 class AboutRentiqScreen extends ConsumerWidget {
   const AboutRentiqScreen({super.key});
 
@@ -24,9 +40,13 @@ class AboutRentiqScreen extends ConsumerWidget {
     final role = ref.watch(authProvider.select((s) => s.currentUser.role));
     final runtimeCfg =
         ref.watch(runtimeAppConfigProvider).value ?? const RuntimeAppConfig();
-    final version = runtimeCfg.appVersion.isNotEmpty
-        ? runtimeCfg.appVersion
-        : AppConstants.appVersion;
+    final bundleVersion = ref.watch(appPackageVersionProvider).value ?? '';
+    final version = bundleVersion.isNotEmpty
+        ? bundleVersion
+        : runtimeCfg.appVersion;
+    final description = runtimeCfg.aboutDescription.trim().isNotEmpty
+        ? runtimeCfg.aboutDescription.trim()
+        : AppStrings.aboutDescription;
 
     return Scaffold(
       backgroundColor: AppColors.background,
@@ -60,26 +80,32 @@ class AboutRentiqScreen extends ConsumerWidget {
                         ),
                         child: Column(
                           children: [
-                            const HighQualityImage(
-                              source: AppAssets.rentiqLogo,
-                              height: 68,
-                              fit: BoxFit.contain,
+                            ClipRRect(
+                              borderRadius: BorderRadius.circular(16),
+                              child: const HighQualityImage(
+                                source: AppAssets.rentiqLogo,
+                                width: 68,
+                                height: 68,
+                                fit: BoxFit.cover,
+                              ),
                             ),
                             const SizedBox(height: 12),
                             Text(
                               AppStrings.appTitle,
                               style: AppTypography.headlineMedium(),
                             ),
-                            const SizedBox(height: 4),
-                            Text(
-                              'Version $version',
-                              style: AppTypography.bodySmall(
-                                color: AppColors.textSecondary,
+                            if (version.isNotEmpty) ...[
+                              const SizedBox(height: 4),
+                              Text(
+                                'Version $version',
+                                style: AppTypography.bodySmall(
+                                  color: AppColors.textSecondary,
+                                ),
                               ),
-                            ),
+                            ],
                             const SizedBox(height: 12),
                             Text(
-                              'Rent luxury cameras, electronics, consoles, furniture, and vehicles for a day, a week, or a month with refundable security deposits.',
+                              description,
                               textAlign: TextAlign.center,
                               style: AppTypography.body(
                                 color: AppColors.textSecondary,
@@ -92,20 +118,27 @@ class AboutRentiqScreen extends ConsumerWidget {
                       SettingsMenuGroup(
                         items: [
                           SettingsMenuItem(
+                            icon: Icons.headset_mic_outlined,
+                            label: 'Help & Support',
+                            onTap: () => context.push(AppRoutes.aboutSupport),
+                          ),
+                          SettingsMenuItem(
                             icon: Icons.description_outlined,
                             label: 'Terms & Conditions',
-                            onTap: () => context.push('/legal/terms'),
+                            onTap: () => context.push(AppRoutes.aboutTerms),
                           ),
                           SettingsMenuItem(
                             icon: Icons.privacy_tip_outlined,
                             label: 'Privacy Policy',
-                            onTap: () => context.push('/legal/privacy'),
+                            onTap: () => context.push(AppRoutes.aboutPrivacy),
                           ),
-                          SettingsMenuItem(
-                            icon: Icons.headset_mic_outlined,
-                            label: 'Help & Support',
-                            onTap: () => context.push(AppRoutes.support),
-                          ),
+                          if (role == UserRole.provider)
+                            SettingsMenuItem(
+                              icon: Icons.policy_outlined,
+                              label: 'Rental Terms & Policies',
+                              onTap: () =>
+                                  context.push(AppRoutes.aboutRentalTerms),
+                            ),
                         ],
                       ),
                     ],

@@ -8,6 +8,14 @@ abstract final class AppAssets {
   static const String upiLogoSvg = 'assets/icons/upi_logo.svg';
 
   // Auth / Onboarding & Map Graphic
+  static const String onboardingLogoSvg = 'assets/images/logo.svg';
+  static const String onboardingLogoPng = 'assets/images/logo.png';
+  static const String onboardingHeadphones =
+      'assets/images/onboarding/headphones.png';
+  static const String onboardingMacbook =
+      'assets/images/onboarding/macbook.png';
+  static const String onboardingCamera =
+      'assets/images/onboarding/camera.png';
   static const String splashHero = 'assets/images/splash_hero.png';
   static const String trackingMap = 'assets/images/tracking_map.png';
   static const String prodHeadphones = 'assets/images/prod_headphones.png';

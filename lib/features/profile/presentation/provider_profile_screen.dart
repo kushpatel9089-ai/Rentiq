@@ -246,12 +246,6 @@ class ProviderProfileScreen extends ConsumerWidget {
                               context.push(AppRoutes.notificationSettings),
                         ),
                         const Divider(height: 1, color: AppColors.border),
-                        _MenuRow(
-                          icon: Icons.description_outlined,
-                          label: 'Rental Terms & Policies',
-                          onTap: () => context.push('/legal/rentalTerms'),
-                        ),
-                        const Divider(height: 1, color: AppColors.border),
                         Padding(
                           padding: const EdgeInsets.symmetric(
                             horizontal: 14,
@@ -293,12 +287,6 @@ class ProviderProfileScreen extends ConsumerWidget {
                               ),
                             ],
                           ),
-                        ),
-                        const Divider(height: 1, color: AppColors.border),
-                        _MenuRow(
-                          icon: Icons.help_outline,
-                          label: 'Help & Support',
-                          onTap: () => context.push(AppRoutes.support),
                         ),
                         const Divider(height: 1, color: AppColors.border),
                         _MenuRow(

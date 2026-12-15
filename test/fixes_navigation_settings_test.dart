@@ -2,12 +2,17 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:intl/intl.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:package_info_plus/package_info_plus.dart';
 import 'package:rentiq/app.dart';
+import 'package:rentiq/core/constants/app_strings.dart';
 import 'package:rentiq/core/theme/app_theme.dart';
 import 'package:rentiq/core/widgets/app_bottom_nav.dart';
 import 'package:rentiq/core/widgets/product_cards.dart';
 import 'package:rentiq/core/widgets/settings_menu_group.dart';
 import 'package:rentiq/features/account/presentation/providers/account_provider.dart';
+import 'package:rentiq/features/account/presentation/screens/about_rentiq_screen.dart';
+import 'package:rentiq/features/account/presentation/screens/help_support_screen.dart';
+import 'package:rentiq/features/account/presentation/screens/legal_document_screen.dart';
 import 'package:rentiq/features/account/presentation/screens/manage_addresses_screen.dart';
 import 'package:rentiq/features/account/presentation/screens/notification_settings_screen.dart';
 import 'package:rentiq/features/account/presentation/screens/profile_settings_screen.dart';
@@ -257,8 +262,57 @@ void main() {
         await tester.pumpAndSettle();
         expect(find.byType(ProfileSettingsScreen), findsOneWidget);
 
-        // Settings row removed from Profile
+        // Settings + Support/Terms/Privacy rows removed directly from Customer Profile
         expect(find.text('Settings'), findsNothing);
+        expect(find.text('Help & Support'), findsNothing);
+        expect(find.text('Terms & Conditions'), findsNothing);
+        expect(find.text('Privacy Policy'), findsNothing);
+
+        // Profile > About Rentiq > Help & Support / Terms / Privacy > Back returns to About > Back returns to Profile
+        PackageInfo.setMockInitialValues(
+          appName: 'Rentiq',
+          packageName: 'com.rentiq.rentiq',
+          version: '1.0.5',
+          buildNumber: '6',
+          buildSignature: '',
+        );
+        await tester.ensureVisible(find.text('About Rentiq'));
+        await tester.tap(find.text('About Rentiq'));
+        await tester.pumpAndSettle();
+        expect(find.byType(AboutRentiqScreen), findsOneWidget);
+        expect(find.text('Version 1.0.5+6'), findsOneWidget);
+        expect(find.text(AppStrings.aboutDescription), findsOneWidget);
+
+        // 1) About > Help & Support > App bar Back -> About
+        await tester.ensureVisible(find.text('Help & Support'));
+        await tester.tap(find.text('Help & Support'));
+        await tester.pumpAndSettle();
+        expect(find.byType(HelpSupportScreen), findsOneWidget);
+        await tester.tap(find.byIcon(Icons.arrow_back_rounded).first);
+        await tester.pumpAndSettle();
+        expect(find.byType(AboutRentiqScreen), findsOneWidget);
+
+        // 2) About > Terms & Conditions > System Back -> About
+        await tester.ensureVisible(find.text('Terms & Conditions'));
+        await tester.tap(find.text('Terms & Conditions'));
+        await tester.pumpAndSettle();
+        expect(find.byType(LegalDocumentScreen), findsOneWidget);
+        appRouter.pop();
+        await tester.pumpAndSettle();
+        expect(find.byType(AboutRentiqScreen), findsOneWidget);
+
+        // 3) About > Privacy Policy > Back -> About > Back -> Profile
+        await tester.ensureVisible(find.text('Privacy Policy'));
+        await tester.tap(find.text('Privacy Policy'));
+        await tester.pumpAndSettle();
+        expect(find.byType(LegalDocumentScreen), findsOneWidget);
+        await tester.tap(find.byIcon(Icons.arrow_back_rounded).first);
+        await tester.pumpAndSettle();
+        expect(find.byType(AboutRentiqScreen), findsOneWidget);
+
+        await tester.tap(find.byIcon(Icons.arrow_back_rounded).first);
+        await tester.pumpAndSettle();
+        expect(find.byType(ProfileSettingsScreen), findsOneWidget);
 
         // Profile > Notification Settings > Persist toggle -> Back -> Profile
         await tester.ensureVisible(find.text('Notification Settings'));
@@ -366,8 +420,29 @@ void main() {
         await tester.pumpAndSettle();
         expect(find.byType(ProviderProfileScreen), findsOneWidget);
 
-        // Settings row removed from Provider Profile
+        // Settings, Rental Terms, & Help & Support rows removed from Provider Profile
         expect(find.text('Settings'), findsNothing);
+        expect(find.text('Help & Support'), findsNothing);
+        expect(find.text('Rental Terms & Policies'), findsNothing);
+
+        // Provider Profile > About Rentiq > Help & Support / Rental Terms > Back -> About -> Provider Profile
+        await tester.ensureVisible(find.text('About Rentiq'));
+        await tester.tap(find.text('About Rentiq'));
+        await tester.pumpAndSettle();
+        expect(find.byType(AboutRentiqScreen), findsOneWidget);
+        expect(find.text('Rental Terms & Policies'), findsOneWidget);
+
+        await tester.ensureVisible(find.text('Rental Terms & Policies'));
+        await tester.tap(find.text('Rental Terms & Policies'));
+        await tester.pumpAndSettle();
+        expect(find.byType(LegalDocumentScreen), findsOneWidget);
+        await tester.tap(find.byIcon(Icons.arrow_back_rounded).first);
+        await tester.pumpAndSettle();
+        expect(find.byType(AboutRentiqScreen), findsOneWidget);
+
+        await tester.tap(find.byIcon(Icons.arrow_back_rounded).first);
+        await tester.pumpAndSettle();
+        expect(find.byType(ProviderProfileScreen), findsOneWidget);
 
         // Notification Settings -> Back -> Provider Profile
         await tester.ensureVisible(find.text('Notification Settings'));

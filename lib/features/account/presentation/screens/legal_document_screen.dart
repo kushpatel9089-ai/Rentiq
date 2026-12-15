@@ -20,6 +20,13 @@ class LegalDocumentScreen extends ConsumerWidget {
 
   final LegalDocType docType;
 
+  /// Resolves a route parameter string into a typed [LegalDocType].
+  static LegalDocType parseDocType(String? raw) => switch (raw) {
+        'privacy' => LegalDocType.privacy,
+        'rentalTerms' => LegalDocType.rentalTerms,
+        _ => LegalDocType.terms,
+      };
+
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final runtimeCfg =

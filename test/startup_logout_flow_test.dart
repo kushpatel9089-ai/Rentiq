@@ -41,17 +41,26 @@ void main() {
       await tester.pump(const Duration(milliseconds: 1600));
       await tester.pumpAndSettle();
       expect(find.textContaining('Rent Premium'), findsOneWidget);
+      expect(find.text('Skip'), findsOneWidget);
 
       await tester.tap(find.text('Next'));
       await tester.pumpAndSettle();
+      expect(find.textContaining('Flexible Rental Plans'), findsOneWidget);
+
       await tester.tap(find.text('Next'));
       await tester.pumpAndSettle();
+      expect(find.textContaining('Safe Doorstep Delivery'), findsOneWidget);
+
       await tester.tap(find.text('Get Started'));
       await tester.pumpAndSettle();
 
       final prefsAfterOnboarding = await SharedPreferences.getInstance();
       expect(
         prefsAfterOnboarding.getBool(SessionStorage.keyOnboardingCompleted),
+        isTrue,
+      );
+      expect(
+        prefsAfterOnboarding.getBool(SessionStorage.keyOnboardingSeen),
         isTrue,
       );
 

@@ -15,10 +15,10 @@ import '../features/account/presentation/screens/profile_settings_screen.dart';
 import '../features/auth/domain/auth_state.dart';
 import '../features/auth/presentation/providers/auth_provider.dart';
 import '../features/auth/presentation/screens/login_screen.dart';
-import '../features/auth/presentation/screens/onboarding_screen.dart';
 import '../features/auth/presentation/screens/otp_screen.dart';
 import '../features/auth/presentation/screens/registration_screen.dart';
 import '../features/auth/presentation/screens/splash_screen.dart';
+import '../features/onboarding/onboarding_screen.dart';
 import '../features/booking/presentation/screens/booking_checkout_screen.dart';
 import '../features/booking/presentation/screens/booking_confirmation_screen.dart';
 import '../features/booking/presentation/screens/delivery_tracking_screen.dart';
@@ -86,6 +86,10 @@ abstract final class AppRoutes {
   static const String profileWishlist = '/profile/wishlist';
   static const String legal = '/legal/:docType';
   static const String about = '/about';
+  static const String aboutSupport = '/about/support';
+  static const String aboutTerms = '/about/legal/terms';
+  static const String aboutPrivacy = '/about/legal/privacy';
+  static const String aboutRentalTerms = '/about/legal/rentalTerms';
   static const String kycVerification = '/kyc-verification';
   static const String wishlist = '/wishlist';
   static const String tracking = '/tracking/:orderId';
@@ -323,7 +327,8 @@ String? resolveAuthRedirect({
       AppRoutes.about,
     };
     if (setupAllowed.contains(matchedLocation) ||
-        matchedLocation.startsWith('/legal/')) {
+        matchedLocation.startsWith('/legal/') ||
+        matchedLocation.startsWith('/about/')) {
       return null;
     }
     return setupRoute;
@@ -515,19 +520,29 @@ final GoRouter appRouter = GoRouter(
     ),
     GoRoute(
       path: AppRoutes.legal,
-      builder: (context, state) {
-        final raw = state.pathParameters['docType'] ?? 'terms';
-        final type = switch (raw) {
-          'privacy' => LegalDocType.privacy,
-          'rentalTerms' => LegalDocType.rentalTerms,
-          _ => LegalDocType.terms,
-        };
-        return LegalDocumentScreen(docType: type);
-      },
+      builder: (context, state) => LegalDocumentScreen(
+        docType: LegalDocumentScreen.parseDocType(
+          state.pathParameters['docType'],
+        ),
+      ),
     ),
     GoRoute(
       path: AppRoutes.about,
       builder: (context, state) => const AboutRentiqScreen(),
+      routes: [
+        GoRoute(
+          path: 'support',
+          builder: (context, state) => const HelpSupportScreen(),
+        ),
+        GoRoute(
+          path: 'legal/:docType',
+          builder: (context, state) => LegalDocumentScreen(
+            docType: LegalDocumentScreen.parseDocType(
+              state.pathParameters['docType'],
+            ),
+          ),
+        ),
+      ],
     ),
     GoRoute(
       path: AppRoutes.kycVerification,
