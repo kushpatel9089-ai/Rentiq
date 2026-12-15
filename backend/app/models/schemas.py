@@ -199,6 +199,8 @@ class SessionSyncRequest(BaseModel):
     role: str = Field(default="user", pattern="^(user|provider)$")
     registration: Optional[RegistrationMeta] = None
     fcmToken: Optional[str] = None
+    provider: Optional[str] = Field(default=None, max_length=40)
+    photoUrl: Optional[str] = Field(default=None, max_length=1000)
 
 
 class FcmTokenRequest(BaseModel):
