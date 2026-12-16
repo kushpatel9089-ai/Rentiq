@@ -7,6 +7,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../../../core/constants/app_assets.dart';
 import '../../../../core/constants/app_constants.dart';
 import '../../../../core/constants/app_spacing.dart';
+import '../../../../core/constants/app_strings.dart';
 import '../../../../core/services/runtime_config_provider.dart';
 import '../../../../core/theme/app_colors.dart';
 import '../../../../core/theme/app_typography.dart';
@@ -20,7 +21,6 @@ import '../../../../core/widgets/product_cards.dart';
 import '../../../../core/widgets/state_views.dart';
 import '../../../../routes.dart';
 import '../../../account/presentation/providers/account_provider.dart';
-import '../../../auth/presentation/providers/auth_provider.dart';
 import '../../domain/product.dart';
 import '../providers/catalog_provider.dart';
 
@@ -37,7 +37,6 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final user = ref.watch(authProvider).currentUser;
     final runtimeConfig =
         ref.watch(runtimeAppConfigProvider).value ?? const RuntimeAppConfig();
     final categoriesAsync = ref.watch(categoriesProvider);
@@ -55,10 +54,6 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
         ?.where((s) => s.type == 'flash_sale')
         .firstOrNull
         ?.endsAt;
-
-    final greetingName = user.name.trim().isNotEmpty
-        ? user.name.trim().split(' ').first
-        : 'there';
 
     return PopScope(
       canPop: false,
@@ -99,12 +94,13 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                       const SizedBox(width: 10),
                       Expanded(
                         child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
+                          crossAxisAlignment: CrossAxisAlignment.center,
                           children: [
                             Text(
-                              'Hello, $greetingName 👋',
+                              AppStrings.appTitle,
                               maxLines: 1,
                               overflow: TextOverflow.ellipsis,
+                              textAlign: TextAlign.center,
                               style: AppTypography.headlineMedium().copyWith(
                                 fontSize: 21,
                               ),
@@ -112,6 +108,9 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                             const SizedBox(height: 2),
                             Text(
                               'Rent what you love',
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              textAlign: TextAlign.center,
                               style: AppTypography.bodySmall(
                                 color: AppColors.textSecondary,
                               ),
@@ -119,6 +118,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                           ],
                         ),
                       ),
+                      const SizedBox(width: 10),
                       Stack(
                         clipBehavior: Clip.none,
                         children: [
