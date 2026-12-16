@@ -6,8 +6,8 @@ from fastapi.responses import StreamingResponse
 
 from app.core.config import get_settings
 from app.core.firebase import get_auth
-from app.core.security import require_roles, verify_admin_token
-from app.models.schemas import DepositAdjustRequest, StatusActionRequest, UserCreate, UserUpdate
+from app.core.security import require_roles, verify_admin_token, verify_user_token
+from app.models.schemas import DepositAdjustRequest, FcmTokenRequest, StatusActionRequest, UserCreate, UserUpdate
 from app.services.store import now_iso, paginate_items, store
 
 router = APIRouter(prefix="/users", tags=["Users"])

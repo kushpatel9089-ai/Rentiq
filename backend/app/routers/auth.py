@@ -1,13 +1,24 @@
-from typing import Dict
+import hashlib
+import hmac
+import logging
+import secrets
+from datetime import datetime, timedelta, timezone
+from typing import Any, Dict
 import uuid
-from fastapi import APIRouter, Depends, HTTPException, Request
+from fastapi import APIRouter, Depends, HTTPException, Request, status
 from slowapi import Limiter
 from slowapi.util import get_remote_address
 
 from app.core.config import get_settings
 from app.core.firebase import get_auth
-from app.core.security import verify_admin_token
-from app.models.schemas import AdminProfileUpdate
+from app.core.security import verify_admin_token, verify_user_token
+from app.models.schemas import (
+    AdminProfileUpdate,
+    SendOtpRequest,
+    SessionSyncRequest,
+    VerifyOtpRequest,
+)
+from app.services.mailer import send_otp_email
 from app.services.store import now_iso, store
 
 router = APIRouter(prefix="/auth", tags=["Auth"])

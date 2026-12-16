@@ -1,13 +1,13 @@
 from datetime import timedelta
+import re
 import uuid
 from urllib.parse import quote
 from typing import Dict
 from fastapi import APIRouter, Depends, File, HTTPException, Query, UploadFile
-
-from fastapi import APIRouter, Depends, HTTPException, UploadFile, File
 from pydantic import BaseModel, Field
 
-from app.core.security import ALLOWED_ADMIN_ROLES, verify_user_token
+from app.core.config import get_settings
+from app.core.security import ALLOWED_ADMIN_ROLES, verify_admin_token, verify_user_token
 from app.services.cloudinary_service import (
     delete_image,
     extract_public_id_from_url,
@@ -64,22 +64,71 @@ async def upload_image(
     file: UploadFile = File(...),
     user: Dict = Depends(verify_user_token),
 ):
-    if not file.content_type or not (file.content_type.startswith("image/") or file.content_type == "application/pdf"):
-        raise HTTPException(status_code=400, detail="Only image or PDF uploads are allowed")
+    clean_folder = folder.strip().strip("/")
+    if not clean_folder or ".." in clean_folder or not _FOLDER_RE.match(clean_folder):
+        raise HTTPException(status_code=400, detail="Invalid upload folder path")
 
-    settings = get_settings()
-    if settings.demo_mode:
-        return {
-            "url": "../assets/images/products/macbook.svg",
-            "path": f"{folder}/demo.svg",
-            "filename": file.filename,
-            "demo": True,
-        }
+    parts = clean_folder.split("/")
+    root = parts[0]
+    if root not in _ALLOWED_ROOTS:
+        raise HTTPException(status_code=400, detail="Unsupported storage folder")
+
+    uid = str(user.get("uid", ""))
+    admin = _is_admin(user)
+    if not admin:
+        if root in {"categories", "banners"}:
+            raise HTTPException(status_code=403, detail="Only admins can upload CMS assets")
+        if root in {"avatars", "kyc"}:
+            if len(parts) != 2 or parts[1] != uid:
+                raise HTTPException(status_code=403, detail="You may only upload inside your own user folder")
+        elif root == "products":
+            if len(parts) != 2 or parts[1] != uid or not _is_provider(user):
+                raise HTTPException(status_code=403, detail="Only the owning provider can upload listing photos")
+        elif root == "returns":
+            if len(parts) != 2:
+                raise HTTPException(status_code=400, detail="Invalid returns upload path")
+            booking_ref = parts[1].removeprefix("review_")
+            booking = store.get_doc("bookings", booking_ref)
+            if booking is not None:
+                renter_id = booking.get("renterId") or booking.get("userId")
+                if uid not in {renter_id, booking.get("providerId")}:
+                    raise HTTPException(status_code=403, detail="Not authorized for this booking upload")
+
+    content = await file.read()
+    if not content:
+        raise HTTPException(status_code=400, detail="Uploaded file is empty")
+    if len(content) > MAX_IMAGE_BYTES:
+        raise HTTPException(status_code=413, detail="Image exceeds 8 MB limit")
+    if not _looks_like_image(file, content):
+        raise HTTPException(status_code=400, detail="Only image uploads are allowed")
+
+    result = upload_image_bytes(
+        content=content,
+        folder=clean_folder,
+        private_kyc=(root == "kyc"),
+    )
+    if file.filename and "filename" not in result:
+        result["filename"] = file.filename
+    return result
 
 
-    encoded_path = quote(blob_name, safe="")
-    url = f"https://firebasestorage.googleapis.com/v0/b/{bucket.name}/o/{encoded_path}?alt=media&token={download_token}"
-    return {"url": url, "path": blob_name}
+@router.post("/delete")
+def remove_image(
+    payload: DeleteImageRequest,
+    user: Dict = Depends(verify_user_token),
+):
+    public_id = extract_public_id_from_url(payload.url)
+    if not public_id:
+        return {"deleted": False}
+
+    uid = str(user.get("uid", ""))
+    if not _is_admin(user):
+        allowed_prefixes = (f"products/{uid}/", f"avatars/{uid}/")
+        if not public_id.startswith(allowed_prefixes):
+            raise HTTPException(status_code=403, detail="Not permitted to delete this image")
+
+    deleted = delete_image(public_id)
+    return {"deleted": deleted, "publicId": public_id}
 
 
 @router.get("/signed-url")
