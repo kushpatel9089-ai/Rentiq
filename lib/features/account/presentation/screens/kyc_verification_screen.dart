@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -86,7 +87,7 @@ class _KycVerificationScreenState extends ConsumerState<KycVerificationScreen> {
       if (picked == null) return;
       final bytes = await picked.readAsBytes();
       ref.read(kycProvider.notifier).setAadhaarFront(bytes);
-    } on PlatformException {
+    } catch (_) {
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
@@ -134,10 +135,10 @@ class _KycVerificationScreenState extends ConsumerState<KycVerificationScreen> {
     );
   }
 
-  Future<void> _captureSelfie() async {
+  Future<void> _pickSelfieWithSource(ImageSource source) async {
     try {
       final picked = await _picker.pickImage(
-        source: ImageSource.camera,
+        source: source,
         preferredCameraDevice: CameraDevice.front,
         imageQuality: 85,
         maxWidth: 1000,
@@ -145,16 +146,61 @@ class _KycVerificationScreenState extends ConsumerState<KycVerificationScreen> {
       if (picked == null) return;
       final bytes = await picked.readAsBytes();
       ref.read(kycProvider.notifier).setSelfie(bytes);
-    } on PlatformException {
+    } catch (_) {
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text(
-            'Camera permission denied. Please enable camera access in settings.',
+      if (source == ImageSource.camera) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text(
+              'Camera unavailable or denied. Please upload a clear selfie photo.',
+            ),
+          ),
+        );
+        if (kIsWeb) {
+          await _pickSelfieWithSource(ImageSource.gallery);
+        }
+      }
+    }
+  }
+
+  Future<void> _captureSelfie() async {
+    if (!kIsWeb) {
+      await _pickSelfieWithSource(ImageSource.camera);
+      return;
+    }
+    await showModalBottomSheet<void>(
+      context: context,
+      backgroundColor: AppColors.background,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(22)),
+      ),
+      builder: (ctx) => SafeArea(
+        child: Padding(
+          padding: const EdgeInsets.all(16),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              ListTile(
+                leading: const Icon(Icons.camera_alt_outlined),
+                title: const Text('Capture Selfie (Camera)'),
+                onTap: () {
+                  Navigator.of(ctx).pop();
+                  _pickSelfieWithSource(ImageSource.camera);
+                },
+              ),
+              ListTile(
+                leading: const Icon(Icons.photo_library_outlined),
+                title: const Text('Upload Selfie Photo'),
+                onTap: () {
+                  Navigator.of(ctx).pop();
+                  _pickSelfieWithSource(ImageSource.gallery);
+                },
+              ),
+            ],
           ),
         ),
-      );
-    }
+      ),
+    );
   }
 
   Future<void> _submitKyc() async {

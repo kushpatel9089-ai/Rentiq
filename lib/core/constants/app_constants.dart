@@ -1,6 +1,6 @@
 /// Centralized numeric, duration, and configuration constants across Rentiq.
 abstract final class AppConstants {
-  static const String appVersion = '1.0.7';
+  static const String appVersion = '1.0.8';
 
   // Auth & OTP
   static const int otpLength = 5;
@@ -8,6 +8,7 @@ abstract final class AppConstants {
   static const Duration otpExpiryDuration = Duration(minutes: 5);
 
   // Dashboard & Promotions
+  static const Duration onboardingAutoAdvanceDuration = Duration(seconds: 3);
   static const Duration carouselAutoAdvanceDuration = Duration(seconds: 3);
   static const Duration saleCountdownDuration = Duration(
     hours: 4,

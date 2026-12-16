@@ -21,7 +21,6 @@ class ProviderProfile {
     this.pickupZone = '',
     this.serviceRadiusKm = 15,
     this.sameDayHandoff = true,
-    this.userModeSwitch = false,
     this.avatarUrl = '',
     this.avatarBytes,
   });
@@ -44,7 +43,6 @@ class ProviderProfile {
   final String pickupZone;
   final int serviceRadiusKm;
   final bool sameDayHandoff;
-  final bool userModeSwitch;
   final String avatarUrl;
   final Uint8List? avatarBytes;
 
@@ -109,7 +107,6 @@ class ProviderProfile {
     String? pickupZone,
     int? serviceRadiusKm,
     bool? sameDayHandoff,
-    bool? userModeSwitch,
     String? avatarUrl,
     Uint8List? avatarBytes,
   }) {
@@ -132,7 +129,6 @@ class ProviderProfile {
       pickupZone: pickupZone ?? this.pickupZone,
       serviceRadiusKm: serviceRadiusKm ?? this.serviceRadiusKm,
       sameDayHandoff: sameDayHandoff ?? this.sameDayHandoff,
-      userModeSwitch: userModeSwitch ?? this.userModeSwitch,
       avatarUrl: avatarUrl ?? this.avatarUrl,
       avatarBytes: avatarBytes ?? this.avatarBytes,
     );

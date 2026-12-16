@@ -1,0 +1,78 @@
+{
+  "appName": "Rentiq",
+  "badge": "Rentiq Official App • v1.0.8+9",
+  "badgeAndroid": "Android v1.0.8+9 • Signed Release APK",
+  "badgeIos": "iPhone & iPad • Free Install (PWA)",
+  "badgeDesktop": "Android & iPhone • Official App",
+  "subtitle": "Rent flagship cameras, MacBooks, gaming consoles, bikes, and gear for a day, week, or month — or list your items as a verified Provider.",
+  "apkDownloadUrl": "https://github.com/kushpatel9089-ai/Rentiq/releases/latest/download/app-release.apk",
+  "releasesUrl": "https://github.com/kushpatel9089-ai/Rentiq/releases",
+  "webAppUrl": "https://rentiq-app-8220f.web.app",
+  "androidButtonLabel": "Download Rentiq for Android",
+  "iosInstallButtonLabel": "Install Rentiq on iPhone",
+  "openWebAppLabel": "Open Rentiq",
+  "viewReleasesLabel": "View All Releases",
+  "copyLinkLabel": "Copy link",
+  "copiedLabel": "Link copied!",
+  "closeLabel": "Close",
+  "updateBannerText": "New version available, tap to refresh",
+  "iosHonestTitle": "iPhone cannot install APK files",
+  "iosHonestBody": "Android APK files do not run on iPhone or iPad, and App Store/TestFlight builds require a paid Apple Developer account. Install the 100% free Rentiq web app directly to your Home Screen below.",
+  "androidStepsTitle": "How to install on Android",
+  "androidSteps": [
+    "Tap Download Rentiq for Android above and wait for app-release.apk to finish downloading.",
+    "Open the downloaded file. If prompted, tap Settings \u2192 Allow install from unknown sources.",
+    "If Google Play Protect asks about an unknown app, tap More details \u2192 Install anyway."
+  ],
+  "desktopNote": "Android phone nearby? Download the APK or scan the QR code. On iPhone or iPad, install Rentiq straight to your Home Screen via Safari.",
+  "qrTitle": "Scan on Your Phone",
+  "qrCaption": "Point your phone camera at this QR code to open rentiq-download-8220f.web.app on Android or iPhone.",
+  "standaloneReadyTitle": "Rentiq is ready",
+  "standaloneReadyBody": "Tap below to open the Rentiq marketplace.",
+  "guides": {
+    "safari": {
+      "browserLabel": "Safari on iPhone / iPad",
+      "title": "Install Rentiq on iPhone",
+      "requiresCopy": false,
+      "steps": [
+        { "icon": "share", "text": "Tap the Share button at the bottom or top of Safari." },
+        { "icon": "add", "text": "Scroll down and choose \"Add to Home Screen\"." },
+        { "icon": "check", "text": "Tap \"Add\" in the top corner." },
+        { "icon": "home", "text": "Open Rentiq from your home screen." }
+      ]
+    },
+    "iosThirdPartyModern": {
+      "browserLabel": "Chrome / Edge / Firefox on iOS",
+      "title": "Install Rentiq on iPhone",
+      "requiresCopy": false,
+      "steps": [
+        { "icon": "share", "text": "Tap the Share icon or browser menu (•••) in your address bar." },
+        { "icon": "add", "text": "Choose \"Add to Home Screen\"." },
+        { "icon": "check", "text": "Tap \"Add\" to save the app icon." },
+        { "icon": "home", "text": "Open Rentiq from your home screen." }
+      ]
+    },
+    "iosThirdPartyLegacy": {
+      "browserLabel": "Older iOS Browser Detected",
+      "title": "Open this link in Safari",
+      "requiresCopy": true,
+      "steps": [
+        { "icon": "safari", "text": "This iOS version requires Safari for Home Screen install (iOS 16.4+ needed for other browsers)." },
+        { "icon": "copy", "text": "Open this link in Safari by tapping \"Copy link\" below and pasting it into Safari." },
+        { "icon": "add", "text": "In Safari, tap Share \u2192 choose \"Add to Home Screen\" \u2192 tap \"Add\"." },
+        { "icon": "home", "text": "Open Rentiq from your home screen." }
+      ]
+    },
+    "inApp": {
+      "browserLabel": "In-App Browser Detected",
+      "title": "Open in Safari or Chrome",
+      "requiresCopy": true,
+      "steps": [
+        { "icon": "dots", "text": "In-app browsers block installing apps. Tap the three dots menu (•••) or Share button." },
+        { "icon": "safari", "text": "Choose \"Open in Safari\" or \"Open in Chrome\" (or tap \"Copy link\" below)." },
+        { "icon": "add", "text": "Tap Share \u2192 \"Add to Home Screen\" \u2192 \"Add\"." },
+        { "icon": "home", "text": "Open Rentiq from your home screen." }
+      ]
+    }
+  }
+}

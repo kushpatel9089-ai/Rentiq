@@ -93,6 +93,12 @@ class FakeAuthRepository implements AuthRepository {
   }
 
   @override
+  Future<AppUser?> consumeWebRedirectSignIn({
+    UserRole fallbackRole = UserRole.user,
+  }) async =>
+      null;
+
+  @override
   Future<void> linkPendingCredential(Object credential) async {
     linkedCredentials.add(credential);
   }

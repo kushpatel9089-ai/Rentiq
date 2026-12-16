@@ -1,19 +1,6 @@
 <!DOCTYPE html>
-<html>
+<html lang="en">
 <head>
-  <!--
-    If you are serving your web app in a path other than the root, change the
-    href value below to reflect the base path you are serving from.
-
-    The path provided below has to start and end with a slash "/" in order for
-    it to work correctly.
-
-    For more details:
-    * https://developer.mozilla.org/en-US/docs/Web/HTML/Element/base
-
-    This is a placeholder for base href that will be replaced by the value of
-    the `--base-href` argument provided to `flutter build`.
-  -->
   <base href="$FLUTTER_BASE_HREF">
 
   <meta charset="UTF-8">
@@ -21,27 +8,124 @@
   <meta name="description" content="Rentiq rental marketplace — rent flagship cameras, laptops, consoles, bikes, and gear.">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
 
-  <!-- iOS meta tags & icons -->
+  <!-- iOS PWA meta tags & icons -->
+  <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="mobile-web-app-capable" content="yes">
-  <meta name="apple-mobile-web-app-status-bar-style" content="black">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
   <meta name="apple-mobile-web-app-title" content="Rentiq">
-  <link rel="apple-touch-icon" href="icons/Icon-192.png">
+  <meta name="theme-color" content="#1B1C20">
+  <link rel="apple-touch-icon" sizes="180x180" href="icons/apple-touch-icon-180.png">
 
-  <!-- Favicon -->
+  <!-- Favicon & Web App Manifest -->
   <link rel="icon" type="image/png" href="favicon.png"/>
+  <link rel="manifest" href="manifest.json">
 
   <title>Rentiq — Rent Anything You Need</title>
-  <link rel="manifest" href="manifest.json">
+
+  <style>
+    :root {
+      --bg: #FFFFFF;
+      --dark: #1B1C20;
+      --on-dark: #FFFFFF;
+      --mint-bg: #D8F2E9;
+      --mint-text: #356157;
+      --border: #EAEAEA;
+    }
+
+    html, body {
+      height: 100%;
+      min-height: 100dvh;
+      margin: 0;
+      padding: 0;
+      background: var(--bg);
+    }
+
+    body {
+      padding:
+        env(safe-area-inset-top)
+        env(safe-area-inset-right)
+        env(safe-area-inset-bottom)
+        env(safe-area-inset-left);
+      box-sizing: border-box;
+    }
+
+    /* Prevent iOS Safari zoom on input focus */
+    input, textarea, select {
+      font-size: 16px !important;
+    }
+
+    #rentiq-sw-toast {
+      position: fixed;
+      left: 50%;
+      bottom: max(18px, env(safe-area-inset-bottom));
+      transform: translateX(-50%);
+      z-index: 9999;
+      background: var(--dark);
+      color: var(--on-dark);
+      border: 1px solid var(--border);
+      border-radius: 999px;
+      padding: 12px 18px;
+      font-family: -apple-system, BlinkMacSystemFont, sans-serif;
+      font-size: 14px;
+      font-weight: 600;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      gap: 10px;
+    }
+
+    #rentiq-sw-toast[hidden] {
+      display: none;
+    }
+
+    #rentiq-sw-toast .pill {
+      background: var(--mint-bg);
+      color: var(--mint-text);
+      border-radius: 999px;
+      padding: 2px 10px;
+      font-size: 12px;
+    }
+  </style>
 </head>
 <body>
-  <!--
-    You can customize the "flutter_bootstrap.js" script.
-    This is useful to provide a custom configuration to the Flutter loader
-    or to give the user feedback during the initialization process.
+  <button id="rentiq-sw-toast" type="button" hidden>
+    <span>New version available, tap to refresh</span>
+    <span class="pill">Refresh</span>
+  </button>
 
-    For more details:
-    * https://docs.flutter.dev/platform-integration/web/initialization
-  -->
+  <script>
+    if ('serviceWorker' in navigator) {
+      window.addEventListener('load', () => {
+        let refreshing = false;
+        navigator.serviceWorker.addEventListener('controllerchange', () => {
+          if (refreshing) return;
+          refreshing = true;
+          window.location.reload();
+        });
+
+        const showUpdate = (worker) => {
+          const toast = document.getElementById('rentiq-sw-toast');
+          if (!toast || !worker) return;
+          toast.hidden = false;
+          toast.onclick = () => worker.postMessage({ type: 'SKIP_WAITING' });
+        };
+
+        navigator.serviceWorker.register('/sw.js').then((reg) => {
+          if (reg.waiting) showUpdate(reg.waiting);
+          reg.addEventListener('updatefound', () => {
+            const nextWorker = reg.installing;
+            if (!nextWorker) return;
+            nextWorker.addEventListener('statechange', () => {
+              if (nextWorker.state === 'installed' && navigator.serviceWorker.controller) {
+                showUpdate(nextWorker);
+              }
+            });
+          });
+        }).catch(() => {});
+      });
+    }
+  </script>
+
   <script src="flutter_bootstrap.js" async></script>
 </body>
 </html>

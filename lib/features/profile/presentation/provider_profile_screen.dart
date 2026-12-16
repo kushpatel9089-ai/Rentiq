@@ -10,9 +10,7 @@ import '../../../core/widgets/provider_bottom_nav.dart';
 import '../../../core/widgets/provider_header_bar.dart';
 import '../../../core/widgets/provider_pills.dart';
 import '../../../core/widgets/provider_product_thumb.dart';
-import '../../../core/widgets/provider_switch.dart';
 import '../../../routes/app_router.dart';
-import '../../auth/domain/auth_state.dart';
 import '../../auth/presentation/providers/auth_provider.dart';
 import '../../listings/providers/listings_provider.dart';
 import '../../orders/providers/orders_provider.dart';
@@ -244,49 +242,6 @@ class ProviderProfileScreen extends ConsumerWidget {
                           label: 'Notification Settings',
                           onTap: () =>
                               context.push(AppRoutes.notificationSettings),
-                        ),
-                        const Divider(height: 1, color: AppColors.border),
-                        Padding(
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 14,
-                            vertical: 4,
-                          ),
-                          child: Row(
-                            children: [
-                              const Icon(
-                                Icons.groups_outlined,
-                                size: 20,
-                                color: AppColors.textPrimary,
-                              ),
-                              const SizedBox(width: 12),
-                              Expanded(
-                                child: Text(
-                                  'Switch to User Mode',
-                                  maxLines: 1,
-                                  overflow: TextOverflow.ellipsis,
-                                  style: AppTextStyles.bodyMedium,
-                                ),
-                              ),
-                              ProviderSwitch(
-                                value: profile.userModeSwitch,
-                                onChanged: (next) async {
-                                  ref
-                                      .read(profileProvider.notifier)
-                                      .setUserModeSwitch(next);
-                                  if (next) {
-                                    await ref
-                                        .read(authProvider.notifier)
-                                        .switchRole(UserRole.user);
-                                    if (!context.mounted) return;
-                                    ref
-                                        .read(profileProvider.notifier)
-                                        .setUserModeSwitch(false);
-                                    context.go(AppRoutes.home);
-                                  }
-                                },
-                              ),
-                            ],
-                          ),
                         ),
                         const Divider(height: 1, color: AppColors.border),
                         _MenuRow(

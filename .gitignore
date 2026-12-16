@@ -78,3 +78,6 @@ windows/flutter/ephemeral/
 macos/Flutter/ephemeral/
 ios/.symlinks/
 ios/Pods/
+playwright-report/
+test-results/
+tests/playwright/screenshots/

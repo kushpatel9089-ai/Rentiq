@@ -420,10 +420,11 @@ void main() {
         await tester.pumpAndSettle();
         expect(find.byType(ProviderProfileScreen), findsOneWidget);
 
-        // Settings, Rental Terms, & Help & Support rows removed from Provider Profile
+        // Settings, Rental Terms, Help & Support, & Switch to User Mode removed from Provider Profile
         expect(find.text('Settings'), findsNothing);
         expect(find.text('Help & Support'), findsNothing);
         expect(find.text('Rental Terms & Policies'), findsNothing);
+        expect(find.text('Switch to User Mode'), findsNothing);
 
         // Provider Profile > About Rentiq > Help & Support / Rental Terms > Back -> About -> Provider Profile
         await tester.ensureVisible(find.text('About Rentiq'));

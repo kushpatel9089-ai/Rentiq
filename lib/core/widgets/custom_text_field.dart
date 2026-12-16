@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 import '../constants/app_spacing.dart';
@@ -61,10 +62,14 @@ class CustomTextField extends StatelessWidget {
       autovalidateMode: autovalidateMode,
       maxLines: maxLines,
       textInputAction: textInputAction,
-      style: AppTypography.body(color: AppColors.textPrimary),
+      style: AppTypography.body(color: AppColors.textPrimary).copyWith(
+        fontSize: kIsWeb ? 16 : null,
+      ),
       decoration: InputDecoration(
         hintText: hintText,
-        hintStyle: AppTypography.body(color: AppColors.textMuted),
+        hintStyle: AppTypography.body(color: AppColors.textMuted).copyWith(
+          fontSize: kIsWeb ? 16 : null,
+        ),
         filled: true,
         fillColor: AppColors.surfaceSubtle,
         isDense: true,

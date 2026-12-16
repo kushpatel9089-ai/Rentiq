@@ -3,11 +3,14 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:rentiq/app.dart';
+import 'package:rentiq/core/constants/app_strings.dart';
 import 'package:rentiq/core/widgets/rent_brand_logo.dart';
 import 'package:rentiq/features/auth/data/session_storage.dart';
 import 'package:rentiq/features/auth/domain/auth_state.dart';
 import 'package:rentiq/features/auth/presentation/providers/auth_provider.dart';
 import 'package:rentiq/features/auth/presentation/screens/otp_screen.dart';
+import 'package:rentiq/features/catalog/presentation/screens/home_screen.dart';
+import 'package:rentiq/features/onboarding/onboarding_screen.dart';
 import 'package:rentiq/routes/app_router.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -248,7 +251,43 @@ void main() {
 
       await tester.pump(const Duration(milliseconds: 1600));
       await tester.pumpAndSettle();
-      expect(find.textContaining('Hello, Test'), findsOneWidget);
+      expect(find.byType(HomeScreen), findsOneWidget);
+      expect(find.text(AppStrings.appTitle), findsOneWidget);
+      expect(find.textContaining('Hello,'), findsNothing);
+    },
+  );
+
+  testWidgets(
+    'Onboarding shows centered Rentiq brand header and auto-advances every 3 seconds',
+    (tester) async {
+      tester.view.physicalSize = const Size(780, 1688);
+      tester.view.devicePixelRatio = 2.0;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: buildTestOverrides(),
+          child: const MaterialApp(home: OnboardingScreen()),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.text(AppStrings.appTitle), findsOneWidget);
+      expect(find.text('Rent Premium Products'), findsOneWidget);
+
+      await tester.pump(const Duration(seconds: 3));
+      await tester.pumpAndSettle();
+      expect(find.text('Flexible Rental Plans'), findsOneWidget);
+
+      await tester.pump(const Duration(seconds: 3));
+      await tester.pumpAndSettle();
+      expect(find.text('Safe Doorstep Delivery'), findsOneWidget);
+
+      // Wraps smoothly forward back to the first product slide
+      await tester.pump(const Duration(seconds: 3));
+      await tester.pumpAndSettle();
+      expect(find.text('Rent Premium Products'), findsOneWidget);
     },
   );
 }

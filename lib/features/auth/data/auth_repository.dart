@@ -12,7 +12,9 @@ import 'package:google_sign_in/google_sign_in.dart';
 import '../../../core/config/app_backend_config.dart';
 import '../../../core/services/api_client.dart';
 import '../../../core/services/fcm_service.dart';
+import '../../../core/utils/web_platform.dart';
 import '../domain/auth_state.dart';
+import 'session_storage.dart';
 
 /// Thrown when Firebase Auth reports a revoked, disabled, or deleted session.
 class AuthSessionInvalidException implements Exception {
@@ -36,6 +38,11 @@ abstract class AuthRepository {
   });
 
   Future<AppUser> signInWithGoogle(UserRole role);
+
+  Future<AppUser?> consumeWebRedirectSignIn({
+    UserRole fallbackRole = UserRole.user,
+  }) async =>
+      null;
 
   Future<void> linkPendingCredential(Object credential) async {}
 
@@ -316,6 +323,118 @@ class FirebaseApiAuthRepository implements AuthRepository {
     );
   }
 
+  Future<AppUser> _finalizeGoogleSignInSession({
+    required User fbUser,
+    required UserRole role,
+  }) async {
+    // Check Firestore role conflict / suspended / banned before calling backend.
+    try {
+      final db = FirebaseFirestore.instance;
+      final userSnap = await db.collection('users').doc(fbUser.uid).get();
+      final provSnap = await db.collection('providers').doc(fbUser.uid).get();
+      final decision = evaluateAccountAccessDecision(
+        userDoc: userSnap.data(),
+        providerDoc: provSnap.data(),
+        selectedRole: role,
+      );
+      if (decision != null) {
+        await _signOutFirebaseAndGoogleSilently();
+        throw AuthOtpException(decision);
+      }
+    } on AuthOtpException {
+      rethrow;
+    } catch (e) {
+      developer.log(
+        'Pre-sync Firestore access check skipped: $e',
+        name: 'rentiq.auth',
+      );
+    }
+
+    final fcmToken = await _fcmService.getCurrentTokenSafe();
+    try {
+      final resp = await _apiClient.post(
+        '/auth/session',
+        body: {
+          'role': _roleString(role),
+          'provider': 'google',
+          if ((fbUser.photoURL ?? '').isNotEmpty) 'photoUrl': fbUser.photoURL,
+          'fcmToken': ?fcmToken,
+        },
+      );
+      final userData =
+          (resp['user'] as Map?)?.cast<String, dynamic>() ?? <String, dynamic>{};
+      final provData = (resp['provider'] as Map?)?.cast<String, dynamic>();
+      final decision = evaluateAccountAccessDecision(
+        userDoc: userData,
+        providerDoc: provData,
+        selectedRole: role,
+      );
+      if (decision != null) {
+        await _signOutFirebaseAndGoogleSilently();
+        throw AuthOtpException(decision);
+      }
+      return AppUser.fromMap(
+        userData,
+        fallbackUid: fbUser.uid,
+        fallbackRole: role,
+        providerData: provData,
+      );
+    } on ApiException catch (e) {
+      developer.log(
+        'Google Sign-In session ApiException (${e.kind}, status=${e.statusCode}): ${e.technicalDetails ?? e.message}',
+        name: 'rentiq.auth',
+      );
+      if (e.statusCode == 403 ||
+          e.statusCode == 409 ||
+          e.kind == ApiErrorKind.authError ||
+          e.kind == ApiErrorKind.noInternet) {
+        await _signOutFirebaseAndGoogleSilently();
+        throw AuthOtpException(e.message);
+      }
+      return await _fallbackProvisionGoogleUserInFirestore(
+        fbUser: fbUser,
+        role: role,
+      );
+    }
+  }
+
+  @override
+  Future<AppUser?> consumeWebRedirectSignIn({
+    UserRole fallbackRole = UserRole.user,
+  }) async {
+    if (!kIsWeb || Firebase.apps.isEmpty) return null;
+    final storedRole = await SessionStorage().consumePendingGoogleRedirectRole();
+    final role = storedRole ?? fallbackRole;
+    try {
+      final result = await FirebaseAuth.instance
+          .getRedirectResult()
+          .timeout(const Duration(seconds: 4));
+      final fbUser = result.user;
+      if (fbUser == null) return null;
+      return await _finalizeGoogleSignInSession(fbUser: fbUser, role: role);
+    } on AuthOtpException {
+      rethrow;
+    } on FirebaseAuthException catch (e) {
+      if (e.code == 'account-exists-with-different-credential') {
+        throw AuthLinkAccountException(
+          email: (e.email ?? '').trim(),
+          pendingCredential: e.credential,
+        );
+      }
+      developer.log(
+        'consumeWebRedirectSignIn (${e.code}): ${e.message}',
+        name: 'rentiq.auth',
+      );
+      return null;
+    } catch (e) {
+      developer.log(
+        'consumeWebRedirectSignIn skipped: $e',
+        name: 'rentiq.auth',
+      );
+      return null;
+    }
+  }
+
   @override
   Future<AppUser> signInWithGoogle(UserRole role) async {
     if (Firebase.apps.isEmpty) {
@@ -332,7 +451,22 @@ class FirebaseApiAuthRepository implements AuthRepository {
       if (kIsWeb) {
         final provider = GoogleAuthProvider()
           ..setCustomParameters({'prompt': 'select_account'});
-        await FirebaseAuth.instance.signInWithPopup(provider);
+        if (isIOSOrStandaloneWeb) {
+          await SessionStorage().savePendingGoogleRedirectRole(role);
+          await FirebaseAuth.instance.signInWithRedirect(provider);
+          throw const AuthGoogleRedirectStartedException();
+        }
+        try {
+          await FirebaseAuth.instance.signInWithPopup(provider);
+        } on FirebaseAuthException catch (e) {
+          if (e.code == 'popup-blocked' ||
+              e.code == 'operation-not-supported-in-this-environment') {
+            await SessionStorage().savePendingGoogleRedirectRole(role);
+            await FirebaseAuth.instance.signInWithRedirect(provider);
+            throw const AuthGoogleRedirectStartedException();
+          }
+          rethrow;
+        }
       } else {
         if (!_googleInitialized) {
           await GoogleSignIn.instance.initialize(
@@ -367,76 +501,7 @@ class FirebaseApiAuthRepository implements AuthRepository {
         );
       }
 
-      // Check Firestore role conflict / suspended / banned before calling backend.
-      try {
-        final db = FirebaseFirestore.instance;
-        final userSnap = await db.collection('users').doc(fbUser.uid).get();
-        final provSnap = await db.collection('providers').doc(fbUser.uid).get();
-        final decision = evaluateAccountAccessDecision(
-          userDoc: userSnap.data(),
-          providerDoc: provSnap.data(),
-          selectedRole: role,
-        );
-        if (decision != null) {
-          await _signOutFirebaseAndGoogleSilently();
-          throw AuthOtpException(decision);
-        }
-      } on AuthOtpException {
-        rethrow;
-      } catch (e) {
-        developer.log(
-          'Pre-sync Firestore access check skipped: $e',
-          name: 'rentiq.auth',
-        );
-      }
-
-      final fcmToken = await _fcmService.getCurrentTokenSafe();
-      try {
-        final resp = await _apiClient.post(
-          '/auth/session',
-          body: {
-            'role': _roleString(role),
-            'provider': 'google',
-            if ((fbUser.photoURL ?? '').isNotEmpty) 'photoUrl': fbUser.photoURL,
-            'fcmToken': ?fcmToken,
-          },
-        );
-        final userData =
-            (resp['user'] as Map?)?.cast<String, dynamic>() ?? <String, dynamic>{};
-        final provData = (resp['provider'] as Map?)?.cast<String, dynamic>();
-        final decision = evaluateAccountAccessDecision(
-          userDoc: userData,
-          providerDoc: provData,
-          selectedRole: role,
-        );
-        if (decision != null) {
-          await _signOutFirebaseAndGoogleSilently();
-          throw AuthOtpException(decision);
-        }
-        return AppUser.fromMap(
-          userData,
-          fallbackUid: fbUser.uid,
-          fallbackRole: role,
-          providerData: provData,
-        );
-      } on ApiException catch (e) {
-        developer.log(
-          'Google Sign-In session ApiException (${e.kind}, status=${e.statusCode}): ${e.technicalDetails ?? e.message}',
-          name: 'rentiq.auth',
-        );
-        if (e.statusCode == 403 ||
-            e.statusCode == 409 ||
-            e.kind == ApiErrorKind.authError ||
-            e.kind == ApiErrorKind.noInternet) {
-          await _signOutFirebaseAndGoogleSilently();
-          throw AuthOtpException(e.message);
-        }
-        // If Render free tier is asleep or temporarily down, provision directly in Firestore.
-        return await _fallbackProvisionGoogleUserInFirestore(
-          fbUser: fbUser,
-          role: role,
-        );
-      }
+      return await _finalizeGoogleSignInSession(fbUser: fbUser, role: role);
     } on AuthOtpException {
       rethrow;
     } on GoogleSignInException catch (e) {
