@@ -37,6 +37,12 @@ abstract final class FirebaseBootstrap {
         cacheSizeBytes: Settings.CACHE_SIZE_UNLIMITED,
       );
 
+      if (kIsWeb) {
+        try {
+          await FirebaseAuth.instance.setPersistence(Persistence.LOCAL);
+        } catch (_) {}
+      }
+
       if (AppBackendConfig.useFirebaseEmulator) {
         final host = AppBackendConfig.emulatorHost;
         firestore.useFirestoreEmulator(

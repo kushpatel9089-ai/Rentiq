@@ -35,6 +35,8 @@ class SessionStorage {
   static const String keyKycStatus = 'kyc_status';
   static const String keyHasRole = 'has_role';
   static const String keyHasProviderProfile = 'has_provider_profile';
+  static const String keyPendingGoogleRedirectRole =
+      'pending_google_redirect_role';
   static const String keyCompanyName = 'company_name';
   static const String keyRentalCategory = 'rental_category';
   static const String keyGstin = 'gstin';
@@ -157,5 +159,22 @@ class SessionStorage {
     await prefs.remove(keyCompanyName);
     await prefs.remove(keyRentalCategory);
     await prefs.remove(keyGstin);
+  }
+
+  Future<void> savePendingGoogleRedirectRole(UserRole role) async {
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setString(
+      keyPendingGoogleRedirectRole,
+      role == UserRole.provider ? 'provider' : 'user',
+    );
+  }
+
+  Future<UserRole?> consumePendingGoogleRedirectRole() async {
+    final prefs = await SharedPreferences.getInstance();
+    final raw = prefs.getString(keyPendingGoogleRedirectRole);
+    await prefs.remove(keyPendingGoogleRedirectRole);
+    if (raw == 'provider') return UserRole.provider;
+    if (raw == 'user') return UserRole.user;
+    return null;
   }
 }

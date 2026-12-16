@@ -115,6 +115,66 @@ class AuthNotifier extends Notifier<AuthState> {
       final firebaseActive = Firebase.apps.isNotEmpty;
 
       if (firebaseActive) {
+        if (kIsWeb) {
+          try {
+            final redirectUser = await ref
+                .read(authRepositoryProvider)
+                .consumeWebRedirectSignIn(
+                  fallbackRole: stored.user?.role ?? state.selectedRole,
+                );
+            if (redirectUser != null) {
+              final fbUser = FirebaseAuth.instance.currentUser;
+              final token = (fbUser != null ? await fbUser.getIdToken() : null) ??
+                  'firebase_${redirectUser.id}';
+              await ref
+                  .read(sessionStorageProvider)
+                  .saveSession(user: redirectUser, token: token);
+              final onlineNow = await _hasNetworkConnectivitySafe();
+              final immediate = state.copyWith(
+                isInitialized: true,
+                hasSeenOnboarding: true,
+                isAuthenticated: true,
+                isOffline: !onlineNow,
+                authToken: token,
+                selectedRole: redirectUser.role,
+                currentUser: redirectUser,
+                clearSessionEndedMessage: true,
+                clearPendingGoogleLink: true,
+              );
+              _emit(immediate);
+              _bindAuthAndConnectivityListeners();
+              _bindFcmForUser(redirectUser);
+              return immediate;
+            }
+          } on AuthLinkAccountException catch (e) {
+            await ref.read(sessionStorageProvider).clearSessionKeepingOnboarding();
+            final linkPending = state.copyWith(
+              isInitialized: true,
+              hasSeenOnboarding: true,
+              isAuthenticated: false,
+              clearAuthToken: true,
+              pendingGoogleEmail: e.email,
+              pendingGoogleCredential: e.pendingCredential,
+              sessionEndedMessage: e.message,
+            );
+            _emit(linkPending);
+            _bindAuthAndConnectivityListeners();
+            return linkPending;
+          } on AuthOtpException catch (e) {
+            await ref.read(sessionStorageProvider).clearSessionKeepingOnboarding();
+            final blocked = state.copyWith(
+              isInitialized: true,
+              hasSeenOnboarding: true,
+              isAuthenticated: false,
+              clearAuthToken: true,
+              sessionEndedMessage: e.message,
+            );
+            _emit(blocked);
+            _bindAuthAndConnectivityListeners();
+            return blocked;
+          }
+        }
+
         final fbUser = await _resolveLocalFirebaseUser();
         final online = await _hasNetworkConnectivitySafe();
         if (fbUser != null) {

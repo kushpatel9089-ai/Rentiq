@@ -44,6 +44,11 @@ class AuthGoogleCancelledException extends AuthOtpException {
   const AuthGoogleCancelledException() : super('');
 }
 
+/// Thrown cleanly after triggering `signInWithRedirect` on iOS / standalone Web.
+class AuthGoogleRedirectStartedException extends AuthOtpException {
+  const AuthGoogleRedirectStartedException() : super('');
+}
+
 /// Thrown when an email already belongs to another auth provider (e.g. OTP),
 /// carrying the pending Google credential so OTP verification can link it.
 class AuthLinkAccountException extends AuthOtpException {

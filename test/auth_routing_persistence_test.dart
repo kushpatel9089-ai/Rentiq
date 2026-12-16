@@ -566,5 +566,54 @@ void main() {
       expect(container.read(authProvider).isAuthenticated, isTrue);
       expect(container.read(authProvider).pendingGoogleCredential, isNull);
     });
+
+    test('SessionStorage persists and consumes pending Google redirect role across OAuth redirects', () async {
+      SharedPreferences.setMockInitialValues({});
+      final storage = SessionStorage();
+      expect(await storage.consumePendingGoogleRedirectRole(), isNull);
+
+      await storage.savePendingGoogleRedirectRole(UserRole.provider);
+      expect(await storage.consumePendingGoogleRedirectRole(), UserRole.provider);
+      expect(await storage.consumePendingGoogleRedirectRole(), isNull);
+    });
+
+    testWidgets(
+      'Login stops quietly when iOS web initiates signInWithRedirect',
+      (tester) async {
+        tester.view.physicalSize = const Size(780, 1688);
+        tester.view.devicePixelRatio = 2.0;
+        addTearDown(tester.view.resetPhysicalSize);
+        addTearDown(tester.view.resetDevicePixelRatio);
+
+        SharedPreferences.setMockInitialValues({
+          SessionStorage.keyOnboardingCompleted: true,
+        });
+        final repo = FakeAuthRepository(
+          onGoogleSignIn: (_) async =>
+              throw const AuthGoogleRedirectStartedException(),
+        );
+        final container =
+            ProviderContainer(overrides: buildTestOverrides(authRepo: repo));
+        addTearDown(container.dispose);
+        await container.read(authProvider.notifier).initializeSession();
+        appRouter.go(AppRoutes.login);
+
+        await tester.pumpWidget(
+          UncontrolledProviderScope(
+            container: container,
+            child: const RentiqProviderApp(),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        final googleBtn = find.byType(OutlinedPillButton);
+        await tester.ensureVisible(googleBtn);
+        await tester.tap(googleBtn);
+        await tester.pumpAndSettle();
+
+        expect(find.byType(SnackBar), findsNothing);
+        expect(container.read(authProvider).isGoogleLoading, isFalse);
+      },
+    );
   });
 }

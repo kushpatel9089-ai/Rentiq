@@ -27,6 +27,9 @@ Future<void> runGoogleSignInFlow({
   } on AuthGoogleCancelledException {
     // User dismissed the account chooser; stop silently with no error Banner/SnackBar.
     return;
+  } on AuthGoogleRedirectStartedException {
+    // iOS / standalone web initiated signInWithRedirect; browser navigates cleanly.
+    return;
   } on AuthLinkAccountException catch (e) {
     if (!context.mounted) return;
     final confirmedEmail = await showGoogleAccountLinkDialog(
