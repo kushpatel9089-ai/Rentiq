@@ -1,0 +1,11 @@
+{
+  "name": "rentiq-web-qa",
+  "private": true,
+  "version": "1.0.0",
+  "scripts": {
+    "test:ios": "playwright test --config=playwright.config.mjs"
+  },
+  "devDependencies": {
+    "@playwright/test": "^1.66.0"
+  }
+}

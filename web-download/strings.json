@@ -21,8 +21,8 @@
   "androidStepsTitle": "How to install on Android",
   "androidSteps": [
     "Tap Download Rentiq for Android above and wait for app-release.apk to finish downloading.",
-    "Open the downloaded file. If prompted, tap Settings -> Allow install from unknown sources.",
-    "If Google Play Protect asks about an unknown app, tap More details -> Install anyway."
+    "Open the downloaded file. If prompted, tap Settings \u2192 Allow install from unknown sources.",
+    "If Google Play Protect asks about an unknown app, tap More details \u2192 Install anyway."
   ],
   "desktopNote": "Android phone nearby? Download the APK or scan the QR code. On iPhone or iPad, install Rentiq straight to your Home Screen via Safari.",
   "qrTitle": "Scan on Your Phone",
@@ -59,7 +59,7 @@
       "steps": [
         { "icon": "safari", "text": "This iOS version requires Safari for Home Screen install (iOS 16.4+ needed for other browsers)." },
         { "icon": "copy", "text": "Open this link in Safari by tapping \"Copy link\" below and pasting it into Safari." },
-        { "icon": "add", "text": "In Safari, tap Share -> choose \"Add to Home Screen\" -> tap \"Add\"." },
+        { "icon": "add", "text": "In Safari, tap Share \u2192 choose \"Add to Home Screen\" \u2192 tap \"Add\"." },
         { "icon": "home", "text": "Open Rentiq from your home screen." }
       ]
     },
@@ -70,7 +70,7 @@
       "steps": [
         { "icon": "dots", "text": "In-app browsers block installing apps. Tap the three dots menu (•••) or Share button." },
         { "icon": "safari", "text": "Choose \"Open in Safari\" or \"Open in Chrome\" (or tap \"Copy link\" below)." },
-        { "icon": "add", "text": "Tap Share -> \"Add to Home Screen\" -> \"Add\"." },
+        { "icon": "add", "text": "Tap Share \u2192 \"Add to Home Screen\" \u2192 \"Add\"." },
         { "icon": "home", "text": "Open Rentiq from your home screen." }
       ]
     }
