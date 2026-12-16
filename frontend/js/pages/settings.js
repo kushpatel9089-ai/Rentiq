@@ -1,4 +1,4 @@
-import { apiFetch, requireAuth } from '../services/api.js';
+import { apiFetch, getFirebaseAuth, requireAuth } from '../services/api.js';
 import { renderSidebar } from '../components/sidebar.js';
 import { renderHeader } from '../components/header.js';
 import { openModal } from '../components/modal.js';
@@ -52,17 +52,58 @@ async function loadSettings() {
       .join('');
 
     const promoGrid = document.getElementById('promoGrid');
-    promoGrid.innerHTML = (data.promos || [])
-      .map((p) => `
-        <div class="promo-tile">
-          <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:4px;">
-            <strong style="font-size:12.5px;">${escapeHtml(p.code)}</strong>
-            <span class="badge badge-success" style="font-size:10px;padding:1px 6px;">Active</span>
-          </div>
-          <div style="font-size:11px;color:#9CA3AF;">${escapeHtml(p.discountText)} • ${p.usesCount} uses</div>
-        </div>
-      `)
-      .join('');
+    const promos = data.promos || [];
+    promoGrid.innerHTML = promos.length
+      ? promos
+          .map((p) => `
+            <div class="promo-tile">
+              <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;margin-bottom:4px;">
+                <strong style="font-size:12.5px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${escapeHtml(p.code)}</strong>
+                <div style="display:flex;align-items:center;gap:6px;flex-shrink:0;">
+                  <span class="badge badge-success" style="font-size:10px;padding:1px 6px;">Active</span>
+                  <button type="button" class="remove-promo-btn" data-id="${escapeHtml(p.id)}" data-code="${escapeHtml(p.code)}" title="Remove promo code" aria-label="Remove ${escapeHtml(p.code)}" style="background:transparent;border:1px solid rgba(255,255,255,0.16);color:#9CA3AF;border-radius:6px;width:20px;height:20px;line-height:18px;text-align:center;font-size:11px;cursor:pointer;padding:0;">✕</button>
+                </div>
+              </div>
+              <div style="font-size:11px;color:#9CA3AF;">${escapeHtml(p.discountText || '')} • ${p.usesCount ?? 0} uses</div>
+            </div>
+          `)
+          .join('')
+      : `<div style="font-size:12px;color:#9CA3AF;">No active promo codes.</div>`;
+
+    promoGrid.querySelectorAll('.remove-promo-btn').forEach((btn) => {
+      btn.onclick = () => {
+        const promoId = btn.dataset.id;
+        const promoCode = btn.dataset.code;
+        openModal({
+          title: `Remove Promo Code — ${promoCode}`,
+          bodyHtml: `<p>Are you sure you want to remove promo code <strong>${escapeHtml(promoCode)}</strong>? Users will no longer be able to apply it.</p>`,
+          confirmLabel: 'Remove Promo',
+          confirmVariant: 'btn-danger-soft',
+          onConfirm: async () => {
+            try {
+              try {
+                await apiFetch(`/promos/${encodeURIComponent(promoId)}`, { method: 'DELETE' });
+              } catch (apiErr) {
+                const msg = String(apiErr.message || '');
+                if (!msg.includes('404') && !msg.includes('Not Found') && !msg.includes('405') && !msg.includes('Method Not Allowed')) {
+                  throw apiErr;
+                }
+                const auth = await getFirebaseAuth();
+                if (!auth) throw apiErr;
+                const { getFirestore, doc, deleteDoc } = await import('https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js');
+                const db = getFirestore(auth.app);
+                await deleteDoc(doc(db, 'promos', promoId));
+              }
+              showToast(`Promo code ${promoCode} removed`);
+              loadSettings();
+            } catch (err) {
+              showToast(err.message || 'Failed to remove promo code', 'error');
+              return false;
+            }
+          },
+        });
+      };
+    });
 
     allAuditLogs = data.auditLogs || [];
     const auditList = document.getElementById('auditLogList');
@@ -70,8 +111,59 @@ async function loadSettings() {
       .slice(0, 4)
       .map((l) => `<div class="audit-item">• ${escapeHtml(l.message)} · <span style="color:var(--text-muted);">${escapeHtml(l.ago || formatDateIST(l.createdAt, true))}</span></div>`)
       .join('');
+
+    loadSessions();
   } catch (err) {
     showToast(err.message, 'error');
+  }
+}
+
+async function loadSessions() {
+  const tbody = document.getElementById('sessionsTableBody');
+  if (!tbody) return;
+  const idleInput = document.getElementById('idleTimeoutInput');
+  if (idleInput) {
+    idleInput.value = localStorage.getItem('rentiq_idle_mins') || '30';
+    idleInput.onchange = () => {
+      const val = Math.max(5, Math.min(120, Number(idleInput.value || 30)));
+      localStorage.setItem('rentiq_idle_mins', String(val));
+      showToast(`Inactivity auto-logout set to ${val} minutes`);
+    };
+  }
+  try {
+    const res = await apiFetch('/auth/sessions');
+    const items = res.items || [];
+    if (!items.length) {
+      tbody.innerHTML = `<tr><td colspan="5" class="empty-state">No active sessions recorded.</td></tr>`;
+      return;
+    }
+    const currentSid = localStorage.getItem('rentiq_session_id');
+    tbody.innerHTML = items
+      .map((s) => `
+        <tr>
+          <td><strong>${escapeHtml(s.email || 'Admin')}</strong> ${s.id === currentSid ? '<span class="badge badge-success">Current</span>' : ''}</td>
+          <td>${escapeHtml(s.device || 'Desktop')} • ${escapeHtml(s.browser || 'Browser')}</td>
+          <td class="tabular-nums">${escapeHtml(s.ip || '—')}</td>
+          <td>${formatDateIST(s.lastActiveAt, true)}</td>
+          <td style="text-align:right;">
+            <button type="button" class="btn btn-danger-outline btn-sm revoke-ses-btn" data-id="${escapeHtml(s.id)}">Log out this session</button>
+          </td>
+        </tr>
+      `)
+      .join('');
+    tbody.querySelectorAll('.revoke-ses-btn').forEach((btn) => {
+      btn.onclick = async () => {
+        try {
+          await apiFetch(`/auth/sessions/${btn.dataset.id}/revoke`, { method: 'POST' });
+          showToast('Session revoked');
+          loadSessions();
+        } catch (err) {
+          showToast(err.message, 'error');
+        }
+      };
+    });
+  } catch {
+    tbody.innerHTML = `<tr><td colspan="5" class="empty-state">Session tracking not enabled on backend.</td></tr>`;
   }
 }
 
@@ -87,23 +179,71 @@ document.getElementById('viewAllLogsBtn').onclick = () => {
   });
 };
 
+function getControlsPayload() {
+  return {
+    mandatoryUserKyc: document.getElementById('ctrlKyc').checked,
+    providerAutoApprove: document.getElementById('ctrlAutoApprove').checked,
+    instantUpiCheckout: document.getElementById('ctrlUpi').checked,
+    qrOtpHandover: document.getElementById('ctrlQr').checked,
+    emergencyMaintenance: document.getElementById('ctrlMaint').checked,
+    minSecurityDeposit: Number(document.getElementById('ctrlMinDeposit').value),
+  };
+}
+
+async function savePlatformControls({ reload = false } = {}) {
+  const payload = getControlsPayload();
+  try {
+    await apiFetch('/settings/controls', {
+      method: 'PATCH',
+      body: JSON.stringify(payload),
+    });
+  } catch (apiErr) {
+    const msg = String(apiErr.message || '');
+    if (!msg.includes('404') && !msg.includes('Not Found') && !msg.includes('405')) {
+      throw apiErr;
+    }
+    const auth = await getFirebaseAuth();
+    if (!auth) throw apiErr;
+    const { getFirestore, doc, setDoc } = await import('https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js');
+    const db = getFirestore(auth.app);
+    await setDoc(
+      doc(db, 'settings', 'global'),
+      {
+        platformControls: payload,
+        lastModifiedBy: auth.currentUser?.displayName || auth.currentUser?.email || 'Super Admin',
+        lastModifiedText: 'just now',
+      },
+      { merge: true }
+    );
+  }
+  const lm = document.getElementById('lastModifiedText');
+  if (lm) lm.textContent = 'Last modified: just now by Super Admin';
+  showToast('Global platform controls saved');
+  if (reload) loadSettings();
+}
+
+['ctrlKyc', 'ctrlAutoApprove', 'ctrlUpi', 'ctrlQr', 'ctrlMaint', 'ctrlMinDeposit'].forEach((id) => {
+  const el = document.getElementById(id);
+  if (!el) return;
+  el.addEventListener('change', async () => {
+    const prev = el.type === 'checkbox' ? !el.checked : el.dataset.prevValue;
+    try {
+      await savePlatformControls({ reload: false });
+      if (el.type !== 'checkbox') el.dataset.prevValue = el.value;
+    } catch (err) {
+      if (el.type === 'checkbox') el.checked = prev;
+      else if (prev !== undefined) el.value = prev;
+      showToast(err.message || 'Failed to save control', 'error');
+    }
+  });
+  if (el.type !== 'checkbox') el.dataset.prevValue = el.value;
+});
+
 document.getElementById('saveAllBtn').onclick = async (e) => {
   const btn = e.currentTarget;
   btn.disabled = true;
   try {
-    await apiFetch('/settings/controls', {
-      method: 'PATCH',
-      body: JSON.stringify({
-        mandatoryUserKyc: document.getElementById('ctrlKyc').checked,
-        providerAutoApprove: document.getElementById('ctrlAutoApprove').checked,
-        instantUpiCheckout: document.getElementById('ctrlUpi').checked,
-        qrOtpHandover: document.getElementById('ctrlQr').checked,
-        emergencyMaintenance: document.getElementById('ctrlMaint').checked,
-        minSecurityDeposit: Number(document.getElementById('ctrlMinDeposit').value),
-      }),
-    });
-    showToast('Global platform controls saved');
-    loadSettings();
+    await savePlatformControls({ reload: true });
   } catch (err) {
     showToast(err.message, 'error');
   } finally {
@@ -124,39 +264,104 @@ async function dispatchBroadcast(scheduleAt = null) {
   const title = document.getElementById('bcTitle').value.trim();
   const body = document.getElementById('bcBody').value.trim();
   const city = document.getElementById('bcCityInput')?.value.trim() || '';
-  if (!title || !body) {
-    showToast('Title and message body are required', 'error');
-    return;
+  if (title.length < 2 || body.length < 2) {
+    showToast('Title and message body must be at least 2 characters', 'error');
+    return false;
   }
   if (audience === 'city' && !city) {
     showToast('Please enter a target city', 'error');
-    return;
+    return false;
   }
+  const sendBtn = document.getElementById('sendBroadcastBtn');
+  const schedBtn = document.getElementById('scheduleBroadcastBtn');
+  if (sendBtn) sendBtn.disabled = true;
+  if (schedBtn) schedBtn.disabled = true;
+
+  const payload = {
+    audience,
+    city,
+    title,
+    body,
+    channels: {
+      push: document.getElementById('chPush').checked,
+      sms: document.getElementById('chSms').checked,
+      email: document.getElementById('chEmail').checked,
+    },
+    scheduleAt,
+  };
+
   try {
-    await apiFetch('/notifications/broadcast', {
-      method: 'POST',
-      body: JSON.stringify({
-        audience,
-        city,
-        title,
-        body,
-        channels: {
-          push: document.getElementById('chPush').checked,
-          sms: document.getElementById('chSms').checked,
-          email: document.getElementById('chEmail').checked,
-        },
-        scheduleAt,
-      }),
-    });
+    try {
+      await apiFetch('/notifications/broadcast', {
+        method: 'POST',
+        body: JSON.stringify(payload),
+      });
+    } catch (apiErr) {
+      const msg = String(apiErr.message || '');
+      if (!msg.includes('404') && !msg.includes('Not Found') && !msg.includes('405') && !msg.includes('Method Not Allowed')) {
+        throw apiErr;
+      }
+      const auth = await getFirebaseAuth();
+      if (!auth) throw apiErr;
+      const { getFirestore, collection, addDoc } = await import('https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js');
+      const db = getFirestore(auth.app);
+      const now = new Date().toISOString();
+      await addDoc(collection(db, 'notifications'), {
+        ...payload,
+        type: 'broadcast',
+        read: false,
+        status: scheduleAt ? 'scheduled' : 'sent',
+        createdAt: now,
+      });
+      await addDoc(collection(db, 'audit_logs'), {
+        message: `Broadcast '${title}' (${scheduleAt ? 'scheduled' : 'sent'})`,
+        createdAt: now,
+      });
+    }
+    document.getElementById('bcTitle').value = '';
+    document.getElementById('bcBody').value = '';
+    if (document.getElementById('bcCityInput')) document.getElementById('bcCityInput').value = '';
     showToast(scheduleAt ? 'Broadcast scheduled' : 'Broadcast sent');
     loadSettings();
+    return true;
   } catch (err) {
-    showToast(err.message, 'error');
+    showToast(err.message || 'Failed to send broadcast', 'error');
+    return false;
+  } finally {
+    if (sendBtn) sendBtn.disabled = false;
+    if (schedBtn) schedBtn.disabled = false;
   }
 }
 
 document.getElementById('sendBroadcastBtn').onclick = () => dispatchBroadcast(null);
-document.getElementById('scheduleBroadcastBtn').onclick = () => dispatchBroadcast('2026-12-10T09:00:00Z');
+document.getElementById('scheduleBroadcastBtn').onclick = () => {
+  const title = document.getElementById('bcTitle').value.trim();
+  const body = document.getElementById('bcBody').value.trim();
+  if (title.length < 2 || body.length < 2) {
+    showToast('Enter a title and message body first', 'error');
+    return;
+  }
+  const tomorrow = new Date(Date.now() + 86400000);
+  const defaultLocal = new Date(tomorrow.getTime() - tomorrow.getTimezoneOffset() * 60000).toISOString().slice(0, 16);
+  openModal({
+    title: 'Schedule Broadcast',
+    bodyHtml: `
+      <div class="form-group">
+        <label class="form-label">Send Date &amp; Time</label>
+        <input class="form-control" id="bcScheduleAt" type="datetime-local" value="${defaultLocal}">
+      </div>
+    `,
+    confirmLabel: 'Schedule Broadcast',
+    onConfirm: async (modal) => {
+      const val = modal.querySelector('#bcScheduleAt').value;
+      if (!val) {
+        showToast('Please pick a date and time', 'error');
+        return false;
+      }
+      return await dispatchBroadcast(new Date(val).toISOString());
+    },
+  });
+};
 document.getElementById('clearBroadcastBtn').onclick = () => {
   document.getElementById('bcTitle').value = '';
   document.getElementById('bcBody').value = '';

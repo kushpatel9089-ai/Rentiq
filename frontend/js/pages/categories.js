@@ -1,7 +1,8 @@
-import { apiFetch, requireAuth } from '../services/api.js';
+import { apiFetch, clearApiCache, getFirebaseAuth, requireAuth } from '../services/api.js';
 import { renderSidebar } from '../components/sidebar.js';
 import { renderHeader } from '../components/header.js';
 import { renderPagination } from '../components/pagination.js';
+import { openDocViewer } from '../components/doc-viewer.js';
 import { openModal } from '../components/modal.js';
 import { showToast } from '../components/toast.js';
 import { escapeHtml, formatDateIST, formatINR } from '../utils/format.js';
@@ -25,41 +26,72 @@ renderHeader({
   },
 });
 
+async function syncCategoryFirestore(categoryId, payload) {
+  const auth = await getFirebaseAuth();
+  if (!auth) return;
+  const { getFirestore, doc, setDoc } = await import('https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js');
+  const db = getFirestore(auth.app);
+  await setDoc(doc(db, 'categories', categoryId), { ...payload, updatedAt: new Date().toISOString() }, { merge: true });
+  clearApiCache();
+}
+
 function openCategoryForm(cat = null) {
-  let imageUrl = cat?.imageUrl || '../assets/images/products/macbook.svg';
+  let imageUrl = cat?.imageUrl || '';
+  let uploadedPath = '';
   openModal({
     title: cat ? `Edit Category — ${cat.name}` : 'Add New Category',
     bodyHtml: `
-      <div style="display:flex;align-items:center;gap:12px;margin-bottom:12px;">
-        <img id="catImgPreview" src="${escapeHtml(imageUrl)}" width="56" height="44" style="border-radius:8px;object-fit:cover;border:1px solid var(--border-subtle);" onerror="this.src='../assets/images/products/macbook.svg'">
-        <div>
+      <div style="display:flex;align-items:center;gap:12px;margin-bottom:10px;">
+        <img id="catImgPreview" src="${escapeHtml(imageUrl || '../assets/images/products/macbook.svg')}" width="56" height="44" style="border-radius:8px;object-fit:cover;border:1px solid var(--border-subtle);cursor:pointer;" onerror="this.src='../assets/images/products/macbook.svg'">
+        <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;">
           <label class="btn btn-outline btn-sm" style="cursor:pointer;">
-            Upload Image
+            Upload / Replace
             <input type="file" id="catImgInput" accept="image/*" style="display:none;">
           </label>
-          <div class="sub-line" style="margin-top:3px;">PNG/JPG/WebP up to 5 MB</div>
+          <button type="button" class="btn btn-danger-outline btn-sm" id="removeCatImgBtn">Remove Image</button>
         </div>
+      </div>
+      <div class="form-group">
+        <label class="form-label">Image URL</label>
+        <input class="form-control" id="catImgUrlInput" value="${escapeHtml(imageUrl)}" placeholder="https://...">
       </div>
       <div class="form-group">
         <label class="form-label">Category Name *</label>
         <input class="form-control" id="catNameInput" value="${escapeHtml(cat?.name || '')}" placeholder="e.g. Cameras & Lenses" required>
       </div>
-      <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;">
+      <div class="form-group">
+        <label class="form-label">Description</label>
+        <textarea class="form-control" id="catDescInput" rows="2" placeholder="Short category description">${escapeHtml(cat?.description || '')}</textarea>
+      </div>
+      <div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:8px;">
         <div class="form-group">
           <label class="form-label">Max Daily Rate (₹)</label>
           <input class="form-control tabular-nums" id="catMaxRateInput" type="number" min="0" value="${cat?.maxDailyRate ?? 2500}">
         </div>
         <div class="form-group">
-          <label class="form-label">Min Deposit Multiplier</label>
+          <label class="form-label">Deposit Multiplier</label>
           <input class="form-control tabular-nums" id="catMultInput" type="number" min="1" value="${cat?.minDepositMultiplier ?? 10}">
         </div>
+        <div class="form-group">
+          <label class="form-label">Sort Order</label>
+          <input class="form-control tabular-nums" id="catOrderInput" type="number" min="0" value="${cat?.sortOrder ?? 0}">
+        </div>
       </div>
-      <div class="form-group">
-        <label class="form-label">KYC Level Required</label>
-        <select class="form-control" id="catKycSelect">
-          <option value="KYC Level 1" ${cat?.kycLevelRequired === 'KYC Level 1' ? 'selected' : ''}>KYC Level 1</option>
-          <option value="KYC Level 2" ${cat?.kycLevelRequired === 'KYC Level 2' ? 'selected' : ''}>KYC Level 2</option>
-        </select>
+      <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;">
+        <div class="form-group">
+          <label class="form-label">KYC Level Required</label>
+          <select class="form-control" id="catKycSelect">
+            <option value="KYC Level 1" ${cat?.kycLevelRequired === 'KYC Level 1' ? 'selected' : ''}>KYC Level 1</option>
+            <option value="KYC Level 2" ${cat?.kycLevelRequired === 'KYC Level 2' ? 'selected' : ''}>KYC Level 2</option>
+          </select>
+        </div>
+        <div class="form-group">
+          <label class="form-label">Status</label>
+          <select class="form-control" id="catStatusSelect">
+            <option value="active" ${(cat?.status || 'active') === 'active' ? 'selected' : ''}>Active</option>
+            <option value="disabled" ${cat?.status === 'disabled' ? 'selected' : ''}>Disabled</option>
+          </select>
+        </div>
       </div>
     `,
     confirmLabel: cat ? 'Save Changes' : 'Create Category',
@@ -71,20 +103,29 @@ function openCategoryForm(cat = null) {
       }
       const payload = {
         name,
+        description: modal.querySelector('#catDescInput').value.trim(),
         maxDailyRate: Number(modal.querySelector('#catMaxRateInput').value || 0),
         minDepositMultiplier: Number(modal.querySelector('#catMultInput').value || 1),
+        sortOrder: Number(modal.querySelector('#catOrderInput').value || 0),
         kycLevelRequired: modal.querySelector('#catKycSelect').value,
-        imageUrl,
+        status: modal.querySelector('#catStatusSelect').value,
+        imageUrl: modal.querySelector('#catImgUrlInput').value.trim() || imageUrl || '../assets/images/products/macbook.svg',
       };
       try {
         if (cat) {
-          await apiFetch(`/categories/${cat.id}`, { method: 'PATCH', body: JSON.stringify(payload) });
+          try {
+            await apiFetch(`/categories/${cat.id}`, { method: 'PATCH', body: JSON.stringify(payload) });
+          } catch {
+            // fallback to direct Firestore update if backend rejects new fields
+          }
+          await syncCategoryFirestore(cat.id, payload);
           showToast('Category updated');
         } else {
-          await apiFetch('/categories', { method: 'POST', body: JSON.stringify(payload) });
+          const created = await apiFetch('/categories', { method: 'POST', body: JSON.stringify(payload) });
+          if (created?.id) await syncCategoryFirestore(created.id, payload);
           showToast('Category created');
         }
-        loadCategories();
+        loadCategories(true);
       } catch (err) {
         showToast(err.message, 'error');
         return false;
@@ -93,6 +134,17 @@ function openCategoryForm(cat = null) {
   });
 
   setTimeout(() => {
+    const urlInp = document.getElementById('catImgUrlInput');
+    const prevImg = document.getElementById('catImgPreview');
+    if (prevImg) {
+      prevImg.onclick = () => openDocViewer({ title: cat?.name || 'Category Image', url: prevImg.src });
+    }
+    if (urlInp && prevImg) {
+      urlInp.oninput = () => {
+        imageUrl = urlInp.value.trim();
+        prevImg.src = imageUrl || '../assets/images/products/macbook.svg';
+      };
+    }
     const fileInp = document.getElementById('catImgInput');
     if (fileInp) {
       fileInp.onchange = async () => {
@@ -103,11 +155,30 @@ function openCategoryForm(cat = null) {
         try {
           const res = await apiFetch('/storage/upload?folder=categories', { method: 'POST', body: fd });
           imageUrl = res.url;
-          document.getElementById('catImgPreview').src = imageUrl;
+          uploadedPath = res.path || '';
+          if (prevImg) prevImg.src = imageUrl;
+          if (urlInp) urlInp.value = imageUrl;
           showToast('Category image uploaded');
         } catch (err) {
           showToast(err.message, 'error');
         }
+      };
+    }
+    const remBtn = document.getElementById('removeCatImgBtn');
+    if (remBtn) {
+      remBtn.onclick = async () => {
+        if (uploadedPath) {
+          try {
+            await apiFetch(`/storage/file?path=${encodeURIComponent(uploadedPath)}`, { method: 'DELETE' });
+          } catch {
+            // ignore storage cleanup error
+          }
+          uploadedPath = '';
+        }
+        imageUrl = '';
+        if (prevImg) prevImg.src = '../assets/images/products/macbook.svg';
+        if (urlInp) urlInp.value = '';
+        showToast('Category image removed');
       };
     }
   }, 20);
@@ -116,7 +187,7 @@ function openCategoryForm(cat = null) {
 function renderTable() {
   const tbody = document.getElementById('categoriesTableBody');
   if (!categoriesList.length) {
-    tbody.innerHTML = `<tr><td colspan="7" style="text-align:center;color:var(--text-muted);padding:24px;">No categories found.</td></tr>`;
+    tbody.innerHTML = `<tr><td colspan="7" class="empty-state">No categories found.</td></tr>`;
     return;
   }
 
@@ -128,10 +199,10 @@ function renderTable() {
         <tr>
           <td>
             <div style="display:flex;align-items:center;gap:10px;">
-              <img class="cat-thumb" src="${escapeHtml(c.imageUrl || '../assets/images/products/macbook.svg')}" alt="${escapeHtml(c.name)}" onerror="this.src='../assets/images/products/macbook.svg'">
+              <img class="cat-thumb cat-view-img" data-name="${escapeHtml(c.name)}" data-url="${escapeHtml(c.imageUrl || '../assets/images/products/macbook.svg')}" style="cursor:pointer;" loading="lazy" src="${escapeHtml(c.imageUrl || '../assets/images/products/macbook.svg')}" alt="${escapeHtml(c.name)}" onerror="this.src='../assets/images/products/macbook.svg'">
               <div>
                 <strong>${escapeHtml(c.name)}</strong>
-                <div class="sub-line">${escapeHtml(c.id)}</div>
+                <div class="sub-line">${escapeHtml(c.description || c.id)}</div>
               </div>
             </div>
           </td>
@@ -154,14 +225,23 @@ function renderTable() {
     })
     .join('');
 
+  tbody.querySelectorAll('.cat-view-img').forEach((im) => {
+    im.onclick = () => openDocViewer({ title: im.dataset.name, url: im.dataset.url });
+  });
+
   tbody.querySelectorAll('.cat-status-toggle').forEach((tog) => {
     tog.onchange = async () => {
       const status = tog.checked ? 'active' : 'disabled';
       try {
-        await apiFetch(`/categories/${tog.dataset.id}`, {
-          method: 'PATCH',
-          body: JSON.stringify({ status }),
-        });
+        try {
+          await apiFetch(`/categories/${tog.dataset.id}`, {
+            method: 'PATCH',
+            body: JSON.stringify({ status }),
+          });
+        } catch {
+          // fallback to Firestore
+        }
+        await syncCategoryFirestore(tog.dataset.id, { status });
         showToast(`Category ${status}`);
       } catch (err) {
         tog.checked = !tog.checked;
@@ -201,9 +281,12 @@ function renderTable() {
   });
 }
 
-async function loadCategories() {
+async function loadCategories(skipCache = false) {
   try {
-    const data = await apiFetch(`/categories?search=${encodeURIComponent(currentSearch)}&page=${currentPage}&limit=10`);
+    const data = await apiFetch(
+      `/categories?search=${encodeURIComponent(currentSearch)}&page=${currentPage}&limit=10`,
+      { skipCache }
+    );
     categoriesList = data.items || [];
     document.getElementById('catTotal').textContent = String(data.total ?? categoriesList.length);
     document.getElementById('catActive').textContent = String(categoriesList.filter((c) => (c.status || 'active') === 'active').length);

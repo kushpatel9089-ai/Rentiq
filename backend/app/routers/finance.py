@@ -151,5 +151,5 @@ def download_gst_report(
     return StreamingResponse(
         iter([buf.getvalue()]),
         media_type="text/csv",
-        headers={"Content-Disposition": f"attachment; filename=rentlux_gst_report_{month}.csv"},
+        headers={"Content-Disposition": f"attachment; filename=rentiq_gst_report_{month}.csv"},
     )

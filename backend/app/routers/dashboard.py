@@ -98,7 +98,7 @@ def get_dashboard_summary(
     month: str = Query(default="all"),
     _admin: Dict = Depends(verify_admin_token),
 ):
-    cols = store.list_collections_parallel(["users", "providers", "bookings", "products", "disputes", "transactions"])
+    cols = store.list_collections_parallel(["users", "providers", "bookings", "products", "disputes", "transactions", "payments", "payouts"])
     settings_doc = store.get_doc("settings", "global") or {}
     commission_pct = float(settings_doc.get("financialRules", {}).get("defaultCommission", 12))
 
@@ -108,15 +108,24 @@ def get_dashboard_summary(
     products = filter_by_month(cols["products"], month)
     disputes = filter_by_month(cols["disputes"], month)
     txs = filter_by_month(cols["transactions"], month)
+    payments = filter_by_month(cols["payments"], month)
+    payouts = filter_by_month(cols["payouts"], month)
 
-    total_revenue = sum(int(b.get("totalAmount", 0)) for b in bookings)
-    escrow_held = sum(int(b.get("escrowAmount", 0)) for b in bookings)
+    # Compute Revenue from payments if present, else bookings
+    total_revenue = sum(int(p.get("amount", p.get("totalAmount", 0)) or 0) for p in payments) if payments else sum(int(b.get("totalAmount", 0) or 0) for b in bookings)
+    # Escrow Held = deposits/payments held for bookings not yet completed/cancelled/released
+    escrow_held = sum(
+        int(b.get("escrowAmount", 0) or 0)
+        for b in bookings
+        if str(b.get("stage", "")).lower() not in ("completed", "cancelled", "returned")
+    )
     active_rentals = sum(1 for b in bookings if b.get("stage") in ("in_use", "out_for_delivery", "qr_verified", "overdue"))
     verified_providers = sum(1 for p in providers if p.get("status") == "live")
-    pending_kyc_providers = sum(1 for p in providers if p.get("kycStatus") in ("kyc_pending", "under_review"))
+    pending_kyc_providers = sum(1 for p in providers if p.get("kycStatus") in ("kyc_pending", "under_review", "pending"))
     flagged_listings = sum(1 for p in products if p.get("status") == "flagged")
     open_disputes = sum(1 for d in disputes if d.get("status") != "resolved")
-    payout_batch_total = sum(int(t.get("netAmount", 0)) for t in txs if t.get("status") == "ready")
+    payout_source = payouts if payouts else [t for t in txs if t.get("type") == "provider_payout"]
+    payout_batch_total = sum(int(t.get("netAmount", t.get("amount", 0)) or 0) for t in payout_source if t.get("status") in ("ready", "pending"))
 
     return {
         "kpis": {

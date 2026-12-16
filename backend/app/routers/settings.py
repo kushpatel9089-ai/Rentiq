@@ -109,26 +109,100 @@ def create_promo(payload: PromoCreate, _admin: Dict = Depends(require_roles(["su
     return promo
 
 
+@router.delete("/promos/{promo_id}")
+def delete_promo(promo_id: str, admin: Dict = Depends(require_roles(["super_admin"]))):
+    if not store.delete_doc("promos", promo_id):
+        raise HTTPException(status_code=404, detail="Promo code not found")
+    store.add_audit(f"{admin.get('email', 'admin')} removed promo code {promo_id}")
+    return {"deleted": True, "id": promo_id}
+
+
 @router.post("/notifications/broadcast")
 def send_broadcast(payload: BroadcastRequest, _admin: Dict = Depends(verify_admin_token)):
     settings = get_settings()
     notif = store.create_doc("notifications", {
         **payload.model_dump(),
+        "type": "broadcast",
+        "read": False,
         "status": "scheduled" if payload.scheduleAt else "sent",
-        "sentCount": 42150,
     })
 
-    # Send FCM topic push when running with live Firebase
+    # Send FCM topic push (and device tokens if stored) when running with live Firebase
     if not settings.demo_mode and payload.channels.get("push") and not payload.scheduleAt:
+        messaging = get_messaging()
+        topics = (
+            ["all_users", "all_providers"]
+            if payload.audience == "both"
+            else (["all_providers"] if payload.audience == "all_providers" else ["all_users"])
+        )
+        for topic in topics:
+            try:
+                msg = messaging.Message(
+                    notification=messaging.Notification(title=payload.title, body=payload.body),
+                    data={"type": "broadcast", "audience": payload.audience, "notifId": notif["id"]},
+                    topic=topic,
+                )
+                messaging.send(msg)
+            except Exception:
+                pass
+
+        # Also send to stored fcmToken fields on users/providers for apps not subscribed to topics
         try:
-            topic = "all_users" if payload.audience == "all_users" else "all_providers"
-            msg = get_messaging().Message(
-                notification=get_messaging().Notification(title=payload.title, body=payload.body),
-                topic=topic,
-            )
-            get_messaging().send(msg)
+            tokens = []
+            if payload.audience in ("all_users", "both", "city"):
+                for u in store.list_collection("users"):
+                    if payload.audience == "city" and payload.city and payload.city.lower() not in str(u.get("city", "")).lower():
+                        continue
+                    tok = u.get("fcmToken") or u.get("deviceToken")
+                    if tok:
+                        tokens.append(tok)
+            if payload.audience in ("all_providers", "both"):
+                for p in store.list_collection("providers"):
+                    tok = p.get("fcmToken") or p.get("deviceToken")
+                    if tok:
+                        tokens.append(tok)
+            unique_tokens = list(dict.fromkeys(tokens))[:500]
+            if unique_tokens:
+                multi = messaging.MulticastMessage(
+                    notification=messaging.Notification(title=payload.title, body=payload.body),
+                    data={"type": "broadcast", "audience": payload.audience, "notifId": notif["id"]},
+                    tokens=unique_tokens,
+                )
+                messaging.send_each_for_multicast(multi)
         except Exception:
             pass
 
     store.add_audit(f"Broadcast '{payload.title}' ({notif['status']})")
     return notif
+
+
+@router.get("/banners")
+def list_banners(_admin: Dict = Depends(verify_admin_token)):
+    items = store.list_collection("banners")
+    items.sort(key=lambda x: int(x.get("sortOrder", 0)))
+    return {"items": items}
+
+
+@router.post("/banners")
+def create_banner(payload: Dict, admin: Dict = Depends(require_roles(["super_admin"]))):
+    bid = payload.get("id") or None
+    banner = store.create_doc("banners", payload, doc_id=bid)
+    store.add_audit(f"{admin.get('email', 'admin')} created carousel banner {banner.get('title', banner['id'])}")
+    return banner
+
+
+@router.patch("/banners/{banner_id}")
+def update_banner(banner_id: str, payload: Dict, admin: Dict = Depends(require_roles(["super_admin"]))):
+    updated = store.update_doc("banners", banner_id, payload)
+    if not updated:
+        raise HTTPException(status_code=404, detail="Banner not found")
+    store.add_audit(f"{admin.get('email', 'admin')} updated carousel banner {banner_id}")
+    return updated
+
+
+@router.delete("/banners/{banner_id}")
+def delete_banner(banner_id: str, admin: Dict = Depends(require_roles(["super_admin"]))):
+    if not store.delete_doc("banners", banner_id):
+        raise HTTPException(status_code=404, detail="Banner not found")
+    store.add_audit(f"{admin.get('email', 'admin')} deleted carousel banner {banner_id}")
+    return {"deleted": True, "id": banner_id}

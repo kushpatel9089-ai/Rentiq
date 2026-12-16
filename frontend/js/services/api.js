@@ -13,34 +13,105 @@ export async function getFirebaseAuth() {
 }
 
 export function getAuthToken() {
-  return localStorage.getItem('rentlux_token') || '';
+  return localStorage.getItem('rentiq_token') || '';
 }
 
 export function getAdminProfile() {
   try {
-    return JSON.parse(localStorage.getItem('rentlux_admin') || 'null');
+    return JSON.parse(localStorage.getItem('rentiq_admin') || 'null');
   } catch {
     return null;
   }
 }
 
 export function setSession(token, admin) {
-  localStorage.setItem('rentlux_token', token);
-  localStorage.setItem('rentlux_admin', JSON.stringify(admin));
+  localStorage.setItem('rentiq_token', token);
+  localStorage.setItem('rentiq_admin', JSON.stringify(admin));
 }
 
-export function clearSession() {
-  localStorage.removeItem('rentlux_token');
-  localStorage.removeItem('rentlux_admin');
+export function clearSession(reason = '') {
+  localStorage.removeItem('rentiq_token');
+  localStorage.removeItem('rentiq_admin');
+  localStorage.removeItem('rentiq_session_id');
+  localStorage.setItem('rentiq_logout_sync', String(Date.now()));
+  responseCache.clear();
+  if (reason) {
+    sessionStorage.setItem('rentiq_logout_reason', reason);
+  }
+}
+
+function redirectToLogin(reason = '') {
+  const inPages = window.location.pathname.includes('/pages/');
+  const base = inPages ? '../index.html' : 'index.html';
+  window.location.href = reason ? `${base}?reason=${encodeURIComponent(reason)}` : base;
+}
+
+let idleWatcherInitialized = false;
+
+function initSessionGuards() {
+  if (idleWatcherInitialized || !window.location.pathname.includes('/pages/')) return;
+  idleWatcherInitialized = true;
+
+  // Cross-tab logout sync
+  const onStorage = (e) => {
+    if ((e.key === 'rentiq_token' && !e.newValue) || e.key === 'rentiq_logout_sync') {
+      redirectToLogin('session_expired');
+    }
+  };
+  window.addEventListener('storage', onStorage);
+
+  // Configurable inactivity auto-logout (default 30 min, warning 1 min prior)
+  const idleMinutes = Math.max(2, Number(localStorage.getItem('rentiq_idle_mins') || 30));
+  const warnMs = (idleMinutes - 1) * 60 * 1000;
+  const logoutMs = idleMinutes * 60 * 1000;
+  let lastActivity = Date.now();
+  let warned = false;
+
+  const bumpActivity = () => {
+    lastActivity = Date.now();
+    warned = false;
+  };
+  ['mousemove', 'keydown', 'click', 'scroll'].forEach((evt) =>
+    window.addEventListener(evt, bumpActivity, { passive: true })
+  );
+
+  const timer = setInterval(async () => {
+    const idle = Date.now() - lastActivity;
+    if (idle >= logoutMs) {
+      clearInterval(timer);
+      clearSession('inactivity');
+      redirectToLogin('inactivity');
+    } else if (idle >= warnMs && !warned) {
+      warned = true;
+      try {
+        const { openModal } = await import('../components/modal.js');
+        openModal({
+          title: 'Session Expiring Soon',
+          bodyHtml: '<p>You will be automatically logged out in <strong>1 minute</strong> due to inactivity.</p>',
+          confirmLabel: 'Stay Signed In',
+          onConfirm: () => {
+            bumpActivity();
+          },
+        });
+      } catch {
+        // ignore if modal not available
+      }
+    }
+  }, 15000);
+
+  window.addEventListener('pagehide', () => {
+    clearInterval(timer);
+    window.removeEventListener('storage', onStorage);
+  });
 }
 
 export function requireAuth() {
   const token = getAuthToken();
   if (!token) {
-    const inPages = window.location.pathname.includes('/pages/');
-    window.location.href = inPages ? '../index.html' : 'index.html';
+    redirectToLogin();
     return false;
   }
+  initSessionGuards();
   return true;
 }
 
@@ -54,7 +125,7 @@ async function getFreshToken() {
       if (auth.currentUser) {
         const fresh = await auth.currentUser.getIdToken();
         if (fresh) {
-          localStorage.setItem('rentlux_token', fresh);
+          localStorage.setItem('rentiq_token', fresh);
           return fresh;
         }
       }
@@ -95,6 +166,7 @@ export async function apiFetch(path, options = {}) {
   }
 
   const token = await getFreshToken();
+  const sid = localStorage.getItem('rentiq_session_id') || '';
   const headers = { ...(options.headers || {}) };
   if (!(options.body instanceof FormData) && !headers['Content-Type']) {
     headers['Content-Type'] = 'application/json';
@@ -102,17 +174,20 @@ export async function apiFetch(path, options = {}) {
   if (token) {
     headers.Authorization = `Bearer ${token}`;
   }
+  if (sid) {
+    headers['X-Session-Id'] = sid;
+  }
 
   const res = await fetch(`${APP_CONFIG.apiBaseUrl}${path}`, {
     ...options,
     headers,
   });
 
-  if (res.status === 401) {
-    clearSession();
-    const inPages = window.location.pathname.includes('/pages/');
-    window.location.href = inPages ? '../index.html' : 'index.html';
-    throw new Error('Session expired. Please sign in again.');
+  if (res.status === 401 || res.status === 403) {
+    const reason = res.status === 403 ? 'unauthorized' : 'session_expired';
+    clearSession(reason);
+    redirectToLogin(reason);
+    throw new Error(res.status === 403 ? 'Admin access required.' : 'Session expired. Please sign in again.');
   }
 
   if (!res.ok) {

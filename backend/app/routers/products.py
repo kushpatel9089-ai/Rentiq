@@ -17,6 +17,7 @@ router = APIRouter(tags=["Listings & Categories"])
 @router.get("/products")
 def list_products(
     category: str = Query(default="all"),
+    provider: str = Query(default="all"),
     status: str = Query(default="all"),
     search: str = Query(default=""),
     sort: str = Query(default="recent"),
@@ -24,15 +25,29 @@ def list_products(
     limit: int = Query(default=12, ge=1, le=50),
     _admin: Dict = Depends(verify_admin_token),
 ):
-    cols = store.list_collections_parallel(["products", "categories"])
+    cols = store.list_collections_parallel(["products", "categories", "providers"])
     all_products = cols["products"]
     categories = cols["categories"]
-    items = list(all_products)
+    providers_map = {p.get("id"): p for p in cols["providers"]}
+
+    # Enrich each product with provider details in one batched lookup (no N+1)
+    items = []
+    for p in all_products:
+        prov = providers_map.get(p.get("providerId"), {})
+        items.append({
+            **p,
+            "providerName": p.get("providerName") or prov.get("businessName", "Unknown Provider"),
+            "providerEmail": prov.get("email", ""),
+            "providerPhone": prov.get("phone", ""),
+        })
+
     if category != "all":
         items = [
             p for p in items
             if p.get("categoryName", "").lower() == category.lower() or p.get("categoryId") == category
         ]
+    if provider != "all":
+        items = [p for p in items if p.get("providerId") == provider]
     if status != "all":
         items = [p for p in items if p.get("status") == status]
     if search:
@@ -63,6 +78,7 @@ def list_products(
     return {
         **paged,
         "categories": categories,
+        "providers": [{"id": p.get("id"), "businessName": p.get("businessName")} for p in cols["providers"]],
         "stats": {
             "totalActive": len(live_products),
             "totalAll": len(all_products),

@@ -1,7 +1,9 @@
-import { apiFetch, createRequestController, requireAuth } from '../services/api.js';
+import { apiFetch, createRequestController, getFirebaseAuth, requireAuth } from '../services/api.js';
 import { renderSidebar } from '../components/sidebar.js';
 import { renderHeader } from '../components/header.js';
 import { renderPagination } from '../components/pagination.js';
+import { openDocViewer } from '../components/doc-viewer.js';
+import { openModal } from '../components/modal.js';
 import { showToast } from '../components/toast.js';
 import { escapeHtml, formatINR, getLastNMonths } from '../utils/format.js';
 
@@ -41,6 +43,29 @@ let chartInstance = null;
 
 function renderChart(chartData) {
   if (!window.Chart) return;
+  const chartBox = document.querySelector('.chart-box');
+  const totalSum = [...(chartData.userRevenue || []), ...(chartData.providerPayouts || []), ...(chartData.escrowHeld || [])]
+    .reduce((a, b) => a + Number(b || 0), 0);
+
+  let emptyEl = document.getElementById('chartEmptyState');
+  if (totalSum === 0) {
+    if (chartInstance) {
+      chartInstance.destroy();
+      chartInstance = null;
+    }
+    if (!emptyEl && chartBox) {
+      emptyEl = document.createElement('div');
+      emptyEl.id = 'chartEmptyState';
+      emptyEl.className = 'empty-state';
+      emptyEl.style.paddingTop = '85px';
+      emptyEl.textContent = 'No data yet for this period.';
+      chartBox.appendChild(emptyEl);
+    }
+    if (emptyEl) emptyEl.style.display = 'block';
+    return;
+  }
+  if (emptyEl) emptyEl.style.display = 'none';
+
   const ctx = document.getElementById('revenueChart').getContext('2d');
   if (chartInstance) {
     chartInstance.data.labels = chartData.labels;
@@ -222,3 +247,213 @@ document.getElementById('activityTabs').addEventListener('click', (e) => {
 
 loadSummary();
 loadActivity();
+loadCarouselBanners();
+
+let carouselBanners = [];
+
+async function getBannersCollection() {
+  const auth = await getFirebaseAuth();
+  if (!auth) return null;
+  await auth.authStateReady();
+  const mod = await import('https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js');
+  return { db: mod.getFirestore(auth.app), ...mod };
+}
+
+async function loadCarouselBanners() {
+  const tbody = document.getElementById('carouselTableBody');
+  if (!tbody) return;
+  try {
+    const fs = await getBannersCollection();
+    if (fs) {
+      const snap = await fs.getDocs(fs.collection(fs.db, 'banners'));
+      carouselBanners = snap.docs.map((d) => ({ id: d.id, ...d.data() }));
+    } else {
+      const res = await apiFetch('/banners', { skipCache: true });
+      carouselBanners = res.items || [];
+    }
+    carouselBanners.sort((a, b) => Number(a.sortOrder ?? 0) - Number(b.sortOrder ?? 0));
+    renderCarouselTable();
+  } catch (err) {
+    tbody.innerHTML = `<tr><td colspan="6" class="empty-state">Failed to load carousel: ${escapeHtml(err.message)}</td></tr>`;
+  }
+}
+
+function renderCarouselTable() {
+  const tbody = document.getElementById('carouselTableBody');
+  if (!tbody) return;
+  if (!carouselBanners.length) {
+    tbody.innerHTML = `<tr><td colspan="6" class="empty-state">No carousel slides yet. Click "+ Add Slide" to create one.</td></tr>`;
+    return;
+  }
+
+  tbody.innerHTML = carouselBanners
+    .map((b) => `
+      <tr>
+        <td>
+          <div style="display:flex;align-items:center;gap:10px;">
+            <img src="${escapeHtml(b.imageUrl || '../assets/images/products/hero-camera.svg')}" data-title="${escapeHtml(b.title)}" data-url="${escapeHtml(b.imageUrl || '')}" class="bnr-zoom-img" loading="lazy" width="60" height="38" style="border-radius:8px;object-fit:cover;cursor:pointer;border:1px solid var(--border-subtle);" onerror="this.src='../assets/images/products/hero-camera.svg'">
+            <div>
+              <strong>${escapeHtml(b.title)}</strong>
+              <div style="font-size:11px;color:var(--text-muted);">${escapeHtml(b.subtitle || '')}</div>
+            </div>
+          </div>
+        </td>
+        <td>
+          <span class="badge badge-neutral">${escapeHtml(b.ctaLabel || 'Explore')}</span>
+          <div style="font-size:11px;color:var(--text-muted);margin-top:3px;">${escapeHtml(b.pricePerDayLabel || '')}</div>
+        </td>
+        <td>
+          <div>${escapeHtml(b.targetCategoryName || b.categoryId || '—')}</div>
+          <div style="font-size:11px;color:var(--text-muted);">${escapeHtml(b.productId || '')}</div>
+        </td>
+        <td class="tabular-nums"><strong>${b.sortOrder ?? 0}</strong></td>
+        <td>
+          <label class="toggle">
+            <input type="checkbox" class="bnr-active-toggle" data-id="${escapeHtml(b.id)}" ${b.active !== false ? 'checked' : ''}>
+            <span class="toggle-slider"></span>
+          </label>
+        </td>
+        <td style="text-align:right;">
+          <button type="button" class="btn btn-outline btn-sm bnr-edit-btn" data-id="${escapeHtml(b.id)}">Edit</button>
+          <button type="button" class="btn btn-danger-outline btn-sm bnr-del-btn" data-id="${escapeHtml(b.id)}">Delete</button>
+        </td>
+      </tr>
+    `)
+    .join('');
+
+  tbody.querySelectorAll('.bnr-zoom-img').forEach((im) => {
+    im.onclick = () => {
+      if (im.dataset.url) openDocViewer({ title: im.dataset.title, url: im.dataset.url });
+    };
+  });
+
+  tbody.querySelectorAll('.bnr-active-toggle').forEach((tog) => {
+    tog.onchange = async () => {
+      try {
+        const fs = await getBannersCollection();
+        if (fs) {
+          await fs.updateDoc(fs.doc(fs.db, 'banners', tog.dataset.id), { active: tog.checked });
+        } else {
+          await apiFetch(`/banners/${tog.dataset.id}`, { method: 'PATCH', body: JSON.stringify({ active: tog.checked }) });
+        }
+        showToast(`Slide ${tog.checked ? 'activated' : 'hidden'}`);
+      } catch (err) {
+        tog.checked = !tog.checked;
+        showToast(err.message, 'error');
+      }
+    };
+  });
+
+  tbody.querySelectorAll('.bnr-edit-btn').forEach((btn) => {
+    btn.onclick = () => {
+      const b = carouselBanners.find((x) => x.id === btn.dataset.id);
+      if (b) openBannerModal(b);
+    };
+  });
+
+  tbody.querySelectorAll('.bnr-del-btn').forEach((btn) => {
+    btn.onclick = () => {
+      const b = carouselBanners.find((x) => x.id === btn.dataset.id);
+      if (!b) return;
+      openModal({
+        title: `Delete Slide — ${b.title}`,
+        bodyHtml: `<p>Remove <strong>${escapeHtml(b.title)}</strong> from the mobile app carousel?</p>`,
+        confirmLabel: 'Delete Slide',
+        confirmVariant: 'btn-danger-soft',
+        onConfirm: async () => {
+          const fs = await getBannersCollection();
+          if (fs) await fs.deleteDoc(fs.doc(fs.db, 'banners', b.id));
+          else await apiFetch(`/banners/${b.id}`, { method: 'DELETE' });
+          showToast('Carousel slide deleted');
+          loadCarouselBanners();
+        },
+      });
+    };
+  });
+}
+
+function openBannerModal(banner = null) {
+  openModal({
+    title: banner ? `Edit Slide — ${banner.title}` : 'Add Carousel Slide',
+    bodyHtml: `
+      <div class="form-group">
+        <label class="form-label">Slide Title *</label>
+        <input class="form-control" id="bnrTitle" value="${escapeHtml(banner?.title || '')}" placeholder="e.g. Rent Pro Tech From ₹399/day" required>
+      </div>
+      <div class="form-group">
+        <label class="form-label">Subtitle</label>
+        <input class="form-control" id="bnrSub" value="${escapeHtml(banner?.subtitle || '')}" placeholder="MacBooks, iPhones & Creator Kits">
+      </div>
+      <div class="form-group">
+        <label class="form-label">Banner Image URL *</label>
+        <input class="form-control" id="bnrImg" value="${escapeHtml(banner?.imageUrl || '')}" placeholder="https://images.unsplash.com/..." required>
+      </div>
+      <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;">
+        <div class="form-group">
+          <label class="form-label">CTA Button Label</label>
+          <input class="form-control" id="bnrCta" value="${escapeHtml(banner?.ctaLabel || 'Explore Deals')}">
+        </div>
+        <div class="form-group">
+          <label class="form-label">Price Label</label>
+          <input class="form-control" id="bnrPrice" value="${escapeHtml(banner?.pricePerDayLabel || '')}" placeholder="From ₹399/day">
+        </div>
+      </div>
+      <div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:8px;">
+        <div class="form-group">
+          <label class="form-label">Category Name</label>
+          <input class="form-control" id="bnrCatName" value="${escapeHtml(banner?.targetCategoryName || '')}" placeholder="Electronics">
+        </div>
+        <div class="form-group">
+          <label class="form-label">Product ID</label>
+          <input class="form-control" id="bnrProdId" value="${escapeHtml(banner?.productId || '')}" placeholder="PRD-MBP-M3">
+        </div>
+        <div class="form-group">
+          <label class="form-label">Sort Order</label>
+          <input class="form-control tabular-nums" id="bnrOrder" type="number" min="0" value="${banner?.sortOrder ?? carouselBanners.length}">
+        </div>
+      </div>
+    `,
+    confirmLabel: banner ? 'Save Slide' : 'Create Slide',
+    onConfirm: async (modal) => {
+      const title = modal.querySelector('#bnrTitle').value.trim();
+      const imageUrl = modal.querySelector('#bnrImg').value.trim();
+      if (!title || !imageUrl) {
+        showToast('Title and Banner Image URL are required', 'error');
+        return false;
+      }
+      const payload = {
+        title,
+        subtitle: modal.querySelector('#bnrSub').value.trim(),
+        imageUrl,
+        ctaLabel: modal.querySelector('#bnrCta').value.trim() || 'Explore',
+        pricePerDayLabel: modal.querySelector('#bnrPrice').value.trim(),
+        targetCategoryName: modal.querySelector('#bnrCatName').value.trim(),
+        productId: modal.querySelector('#bnrProdId').value.trim(),
+        sortOrder: Number(modal.querySelector('#bnrOrder').value || 0),
+        active: banner ? banner.active !== false : true,
+      };
+      try {
+        const fs = await getBannersCollection();
+        if (fs) {
+          const id = banner?.id || `BNR-${String(Date.now()).slice(-4)}`;
+          await fs.setDoc(fs.doc(fs.db, 'banners', id), {
+            ...payload,
+            id,
+            createdAt: banner?.createdAt || new Date().toISOString(),
+          }, { merge: true });
+        } else if (banner) {
+          await apiFetch(`/banners/${banner.id}`, { method: 'PATCH', body: JSON.stringify(payload) });
+        } else {
+          await apiFetch('/banners', { method: 'POST', body: JSON.stringify(payload) });
+        }
+        showToast(banner ? 'Carousel slide updated' : 'Carousel slide created');
+        loadCarouselBanners();
+      } catch (err) {
+        showToast(err.message, 'error');
+        return false;
+      }
+    },
+  });
+}
+
+document.getElementById('addBannerBtn')?.addEventListener('click', () => openBannerModal(null));

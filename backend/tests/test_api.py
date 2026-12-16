@@ -221,3 +221,41 @@ def test_1000_records_pagination_and_speed():
     finally:
         store._memory["users"] = orig_users
         store._memory["bookings"] = orig_bookings
+
+
+def test_suspend_unsuspend_force_logout_and_sessions():
+    # Suspend + Unsuspend + Force Logout user
+    s = client.post("/api/v1/users/USR-90412/suspend", headers=AUTH_HEADERS, json={"status": "suspended", "reason": "Test"})
+    assert s.status_code == 200
+    assert s.json()["status"] == "suspended"
+
+    u = client.post("/api/v1/users/USR-90412/unsuspend", headers=AUTH_HEADERS, json={"status": "active", "reason": "Cleared"})
+    assert u.status_code == 200
+    assert u.json()["status"] == "active"
+
+    fl = client.post("/api/v1/users/USR-90412/force-logout", headers=AUTH_HEADERS)
+    assert fl.status_code == 200
+    assert fl.json()["forcedLogout"] is True
+
+    # Suspend + Unsuspend provider
+    ps = client.post("/api/v1/providers/PRV-001/suspend", headers=AUTH_HEADERS, json={"status": "suspended", "reason": "Audit"})
+    assert ps.status_code == 200
+    assert ps.json()["status"] == "suspended"
+    pu = client.post("/api/v1/providers/PRV-001/unsuspend", headers=AUTH_HEADERS, json={"status": "active", "reason": "OK"})
+    assert pu.status_code == 200
+    assert pu.json()["status"] == "live"
+
+    # Admin sessions register, list, revoke
+    reg = client.post("/api/v1/auth/sessions/register", headers=AUTH_HEADERS)
+    assert reg.status_code == 200
+    sid = reg.json()["id"]
+    lst = client.get("/api/v1/auth/sessions", headers=AUTH_HEADERS)
+    assert lst.status_code == 200
+    assert any(x["id"] == sid for x in lst.json()["items"])
+    rev = client.post(f"/api/v1/auth/sessions/{sid}/revoke", headers=AUTH_HEADERS)
+    assert rev.status_code == 200
+
+    # Products provider enrichment & filter
+    prods = client.get("/api/v1/products?provider=PRV-001", headers=AUTH_HEADERS)
+    assert prods.status_code == 200
+    assert "providers" in prods.json()

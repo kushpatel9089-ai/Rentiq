@@ -4,9 +4,11 @@ from typing import Dict, Optional
 from fastapi import APIRouter, Depends, HTTPException, Query
 from fastapi.responses import StreamingResponse
 
+from app.core.config import get_settings
+from app.core.firebase import get_auth
 from app.core.security import require_roles, verify_admin_token
-from app.models.schemas import DepositAdjustRequest, UserCreate, UserUpdate
-from app.services.store import paginate_items, store
+from app.models.schemas import DepositAdjustRequest, StatusActionRequest, UserCreate, UserUpdate
+from app.services.store import now_iso, paginate_items, store
 
 router = APIRouter(prefix="/users", tags=["Users"])
 
@@ -75,7 +77,7 @@ def export_users_csv(_admin: Dict = Depends(verify_admin_token)):
     return StreamingResponse(
         iter([buf.getvalue()]),
         media_type="text/csv",
-        headers={"Content-Disposition": "attachment; filename=rentlux_users.csv"},
+        headers={"Content-Disposition": "attachment; filename=rentiq_users.csv"},
     )
 
 
@@ -96,30 +98,164 @@ def create_user(payload: UserCreate, _admin: Dict = Depends(require_roles(["kyc_
 
 
 @router.patch("/{user_id}")
-def update_user(user_id: str, payload: UserUpdate, _admin: Dict = Depends(require_roles(["kyc_officer", "support_lead"]))):
-    updates = {k: v for k, v in payload.model_dump().items() if v is not None}
-    updated = store.update_doc("users", user_id, updates)
-    if not updated:
+def update_user(user_id: str, payload: UserUpdate, admin: Dict = Depends(require_roles(["kyc_officer", "support_lead"]))):
+    existing = store.get_doc("users", user_id)
+    if not existing:
         raise HTTPException(status_code=404, detail="User not found")
-    store.add_audit(f"Updated user {user_id}")
+
+    updates = {k: v for k, v in payload.model_dump().items() if v is not None}
+    # Duplicate email / phone check across users
+    if "email" in updates or "phone" in updates:
+        all_users = store.list_collection("users")
+        for u in all_users:
+            if u.get("id") == user_id:
+                continue
+            if "email" in updates and str(u.get("email", "")).lower() == str(updates["email"]).lower():
+                raise HTTPException(status_code=409, detail="Email is already in use by another user")
+            if "phone" in updates and str(u.get("phone", "")).replace(" ", "") == str(updates["phone"]).replace(" ", ""):
+                raise HTTPException(status_code=409, detail="Mobile number is already in use by another user")
+
+    if not get_settings().demo_mode and any(k in updates for k in ("name", "email", "phone")):
+        try:
+            fb_kw: Dict = {}
+            if "name" in updates:
+                fb_kw["display_name"] = updates["name"]
+            if "email" in updates:
+                fb_kw["email"] = updates["email"]
+            if "phone" in updates and str(updates["phone"]).startswith("+"):
+                fb_kw["phone_number"] = updates["phone"].replace(" ", "")
+            if fb_kw:
+                get_auth().update_user(user_id, **fb_kw)
+        except Exception as exc:
+            raise HTTPException(status_code=400, detail=f"Firebase Auth update failed: {exc}") from exc
+
+    updates["updatedAt"] = now_iso()
+    updated = store.update_doc("users", user_id, updates)
+    actor = admin.get("email") or admin.get("uid", "admin")
+    store.add_audit(f"{actor} updated user {user_id} ({', '.join(updates.keys())})")
     return updated
 
 
 @router.post("/{user_id}/deposit-adjust")
-def adjust_user_deposit(user_id: str, payload: DepositAdjustRequest, _admin: Dict = Depends(require_roles(["finance_ops"]))):
+def adjust_user_deposit(user_id: str, payload: DepositAdjustRequest, admin: Dict = Depends(require_roles(["finance_ops"]))):
     user = store.get_doc("users", user_id)
     if not user:
         raise HTTPException(status_code=404, detail="User not found")
     new_amount = 0 if payload.action == "refund" else payload.amount
-    updated = store.update_doc("users", user_id, {"depositHeld": new_amount})
-    store.add_audit(f"Deposit {payload.action} for {user['name']} (₹{new_amount:,})")
+    updated = store.update_doc("users", user_id, {"depositHeld": new_amount, "updatedAt": now_iso()})
+    store.add_audit(f"{admin.get('email', 'admin')} deposit {payload.action} for {user['name']} (₹{new_amount:,})")
     return updated
 
 
 @router.post("/{user_id}/suspend")
-def suspend_user(user_id: str, _admin: Dict = Depends(require_roles(["kyc_officer", "support_lead"]))):
-    updated = store.update_doc("users", user_id, {"status": "suspended", "kycStatus": "suspended"})
+def suspend_user(
+    user_id: str,
+    payload: Optional[StatusActionRequest] = None,
+    admin: Dict = Depends(require_roles(["kyc_officer", "support_lead"])),
+):
+    target_status = payload.status if payload and payload.status in ("suspended", "banned") else "suspended"
+    reason = (payload.reason if payload else "") or f"Account {target_status} by admin"
+    actor = admin.get("email") or admin.get("uid", "admin")
+    ts = now_iso()
+
+    updated = store.update_doc("users", user_id, {
+        "status": target_status,
+        "statusReason": reason,
+        "actedBy": actor,
+        "actedAt": ts,
+        "updatedAt": ts,
+    })
     if not updated:
         raise HTTPException(status_code=404, detail="User not found")
-    store.add_audit(f"Suspended user {user_id}")
+
+    if not get_settings().demo_mode:
+        try:
+            get_auth().update_user(user_id, disabled=True)
+            get_auth().revoke_refresh_tokens(user_id)
+        except Exception:
+            pass
+
+    store.add_audit(f"{actor} {target_status} user {user_id}: {reason}")
     return updated
+
+
+@router.post("/{user_id}/unsuspend")
+def unsuspend_user(
+    user_id: str,
+    payload: Optional[StatusActionRequest] = None,
+    admin: Dict = Depends(require_roles(["kyc_officer", "support_lead"])),
+):
+    reason = (payload.reason if payload else "") or "Account reinstated by admin"
+    actor = admin.get("email") or admin.get("uid", "admin")
+    ts = now_iso()
+
+    updated = store.update_doc("users", user_id, {
+        "status": "active",
+        "statusReason": reason,
+        "actedBy": actor,
+        "actedAt": ts,
+        "updatedAt": ts,
+    })
+    if not updated:
+        raise HTTPException(status_code=404, detail="User not found")
+
+    if not get_settings().demo_mode:
+        try:
+            get_auth().update_user(user_id, disabled=False)
+        except Exception:
+            pass
+
+    store.add_audit(f"{actor} unsuspended user {user_id}: {reason}")
+    return updated
+
+
+@router.post("/{user_id}/force-logout")
+def force_logout_user(user_id: str, admin: Dict = Depends(require_roles(["kyc_officer", "support_lead"]))):
+    actor = admin.get("email") or admin.get("uid", "admin")
+    ts = now_iso()
+    updated = store.update_doc("users", user_id, {"forceLogoutAt": ts, "actedBy": actor, "actedAt": ts})
+    if not updated:
+        raise HTTPException(status_code=404, detail="User not found")
+
+    if not get_settings().demo_mode:
+        try:
+            get_auth().revoke_refresh_tokens(user_id)
+        except Exception:
+            pass
+
+    store.add_audit(f"{actor} forced logout for user {user_id}")
+    return {"forcedLogout": True, "forceLogoutAt": ts, "id": user_id}
+
+
+@router.delete("/{user_id}")
+def delete_user_and_account(user_id: str, _admin: Dict = Depends(require_roles(["super_admin"]))):
+    """Permanently delete a user's Firestore profile and Firebase Auth account."""
+    deleted = store.delete_doc("users", user_id)
+    if not deleted:
+        raise HTTPException(status_code=404, detail="User not found")
+
+    from app.core.config import get_settings
+    from app.core.firebase import get_auth
+
+    if not get_settings().demo_mode:
+        try:
+            get_auth().delete_user(user_id)
+        except Exception:
+            pass
+
+    store.add_audit(f"Deleted user and account {user_id}")
+    return {"deleted": True, "id": user_id}
+
+
+@router.get("/{user_id}/kyc-docs")
+def get_user_kyc_docs(user_id: str, _admin: Dict = Depends(verify_admin_token)):
+    user = store.get_doc("users", user_id)
+    if not user:
+        raise HTTPException(status_code=404, detail="User not found")
+    docs = user.get("kycDocs") or {
+        "aadhaarFront": user.get("aadhaarFront", ""),
+        "panCard": user.get("panCard", ""),
+        "selfie": user.get("selfie", ""),
+        "docNumber": user.get("kycDocId", "Pending submission"),
+    }
+    return {"userId": user_id, "kycStatus": user.get("kycStatus", "pending"), "docs": docs}

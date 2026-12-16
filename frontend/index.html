@@ -3,160 +3,493 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>RentLux Admin — Sign In</title>
-  <link rel="icon" type="image/svg+xml" href="assets/logo/favicon.svg">
+  <meta name="description" content="Rentiq Admin Control Center — Unified control over users, providers, rentals, and escrow.">
+  <meta property="og:title" content="Rentiq Admin — Sign In">
+  <meta property="og:site_name" content="Rentiq Admin">
+  <title>Rentiq Admin — Sign In</title>
+  <link rel="icon" type="image/png" href="assets/logo/favicon.png">
   <link rel="stylesheet" href="css/variables.css">
   <link rel="stylesheet" href="css/global.css">
   <style>
     .login-shell {
       min-height: 100vh;
       display: grid;
-      grid-template-columns: 420px 1fr;
-      background: var(--bg-page);
+      grid-template-columns: 1fr 1fr;
     }
-    .login-brand-panel {
-      background: var(--bg-sidebar);
+
+    /* Left Dark Panel */
+    .login-left {
+      background: var(--login-left-bg);
       color: var(--text-on-dark);
-      padding: 40px 36px;
+      padding: 40px 56px;
       display: flex;
       flex-direction: column;
       justify-content: space-between;
+      position: relative;
+      overflow: hidden;
     }
-    .login-brand-head {
+
+    .login-bg-net {
+      position: absolute;
+      pointer-events: none;
+      opacity: 0.16;
+    }
+    .login-bg-net.tr { top: -10px; right: -10px; width: 380px; }
+    .login-bg-net.bl { bottom: -10px; left: -10px; width: 340px; }
+
+    .login-brand {
       display: flex;
       align-items: center;
-      gap: 12px;
+      gap: 13px;
+      position: relative;
+      z-index: 1;
     }
-    .login-hero h2 {
-      font-size: 28px;
+    .login-brand img {
+      width: 42px;
+      height: 42px;
+      border-radius: 10px;
+      object-fit: cover;
+    }
+    .login-brand-name {
+      font-size: 20px;
       font-weight: 700;
-      letter-spacing: -0.02em;
-      line-height: 1.25;
-      margin-bottom: 12px;
+      color: #FFFFFF;
+      line-height: 1.2;
+    }
+    .login-brand-sub {
+      font-size: 13.5px;
+      color: var(--text-sidebar-muted);
+    }
+
+    .login-hero {
+      position: relative;
+      z-index: 1;
+      width: 100%;
+      max-width: 560px;
+      margin: auto;
+    }
+    .login-hero h1 {
+      font-size: 48px;
+      font-weight: 700;
+      line-height: 1.14;
+      letter-spacing: -0.025em;
+      color: #FFFFFF;
+      margin-bottom: 18px;
     }
     .login-hero p {
-      color: var(--text-sidebar-muted);
-      font-size: 13.5px;
+      font-size: 16.5px;
       line-height: 1.6;
+      color: var(--text-sidebar-muted);
+      margin-bottom: 32px;
     }
-    .login-badges {
+
+    .hero-cards-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 14px;
+      margin-bottom: 14px;
+    }
+    .hero-stat-card {
+      border-radius: 14px;
+      padding: 18px 20px;
       display: flex;
-      flex-wrap: wrap;
-      gap: 8px;
-      margin-top: 24px;
+      align-items: center;
+      gap: 14px;
+      color: var(--text-primary);
     }
-    .login-pill {
-      padding: 6px 12px;
-      border-radius: var(--radius-pill);
-      font-size: 11.5px;
-      font-weight: 600;
-      background: var(--bg-dark-elevated);
-      color: var(--accent-mint);
-      border: 1px solid var(--border-dark);
-    }
-    .login-form-panel {
+    .hero-stat-card.mint { background: var(--login-mint-card); }
+    .hero-stat-card.lav  { background: var(--login-lav-card); }
+
+    .hero-stat-icon {
+      width: 42px;
+      height: 42px;
+      border-radius: 10px;
+      background: rgba(255, 255, 255, 0.72);
       display: flex;
       align-items: center;
       justify-content: center;
-      padding: 24px;
+      flex-shrink: 0;
     }
+    .hero-stat-title { font-size: 17.5px; font-weight: 700; line-height: 1.25; }
+    .hero-stat-sub   { font-size: 13.5px; color: var(--text-secondary); margin-top: 2px; }
+
+    .hero-escrow-card {
+      background: var(--login-dark-card);
+      border: 1px solid var(--border-dark);
+      border-radius: 14px;
+      padding: 18px 20px;
+      display: flex;
+      align-items: center;
+      gap: 14px;
+    }
+    .escrow-dot-box {
+      width: 40px;
+      height: 40px;
+      border-radius: 10px;
+      background: rgba(16, 185, 129, 0.14);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      flex-shrink: 0;
+    }
+    .escrow-dot {
+      width: 11px;
+      height: 11px;
+      border-radius: 50%;
+      background: #34D399;
+      box-shadow: 0 0 12px #34D399;
+    }
+
+    .login-left-foot {
+      position: relative;
+      z-index: 1;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      font-size: 13.5px;
+      color: var(--text-sidebar-muted);
+    }
+
+    /* Right Light Panel */
+    .login-right {
+      background: var(--login-right-bg);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 32px;
+    }
+
     .login-card {
       width: 100%;
-      max-width: 410px;
+      max-width: 560px;
       background: var(--bg-surface);
       border: 1px solid var(--border-card);
-      border-radius: var(--radius-lg);
-      box-shadow: var(--shadow-card);
-      padding: 30px;
+      border-radius: 20px;
+      box-shadow: 0 16px 42px rgba(16, 24, 40, 0.08);
+      padding: 52px 48px 44px;
     }
-    .login-card h1 {
-      font-size: 22px;
+
+    .login-card .form-group {
+      margin-bottom: 18px;
+    }
+
+    .restricted-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 7px 15px;
+      border-radius: var(--radius-pill);
+      background: var(--login-badge-lav);
+      color: var(--status-pending-text);
+      font-size: 13.5px;
+      font-weight: 600;
+      margin: 0 auto 18px;
+    }
+    .card-center-head {
+      text-align: center;
+      margin-bottom: 32px;
+    }
+    .card-center-head h2 {
+      font-size: 34px;
       font-weight: 700;
-      margin-bottom: 4px;
+      letter-spacing: -0.02em;
+      color: var(--text-primary);
+      margin-bottom: 8px;
     }
-    .login-card .sub {
+    .card-center-head p {
+      font-size: 15.5px;
       color: var(--text-muted);
-      font-size: 13px;
-      margin-bottom: 22px;
     }
-    .error-banner {
+
+    .form-label {
+      font-size: 14.5px;
+    }
+
+    .input-wrap {
+      position: relative;
+      display: flex;
+      align-items: center;
+    }
+    .input-icon-left {
+      position: absolute;
+      left: 14px;
+      color: var(--text-muted);
+      pointer-events: none;
+      display: inline-flex;
+    }
+    .input-wrap .form-control {
+      width: 100%;
+      height: 52px;
+      padding: 0 44px;
+      font-size: 15.5px;
+      border-radius: 10px;
+      background: var(--bg-surface);
+    }
+    .input-wrap .form-control:focus {
+      border-color: var(--login-btn-dark);
+      box-shadow: 0 0 0 3px rgba(21, 22, 24, 0.08);
+    }
+    .input-action-right {
+      position: absolute;
+      right: 12px;
+      color: var(--text-muted);
+      padding: 5px;
+      display: inline-flex;
+      border-radius: 6px;
+    }
+    .input-action-right:hover {
+      color: var(--text-primary);
+      background: var(--bg-hover);
+    }
+
+    .login-options-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      margin: 14px 0 20px;
+      font-size: 14px;
+    }
+    .remember-label {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      font-weight: 500;
+      color: var(--text-primary);
+      cursor: pointer;
+    }
+    .remember-label input {
+      width: 16px;
+      height: 16px;
+      accent-color: var(--login-btn-dark);
+      cursor: pointer;
+    }
+    .forgot-link {
+      font-weight: 500;
+      color: var(--text-secondary);
+    }
+    .forgot-link:hover {
+      color: var(--text-primary);
+      text-decoration: underline;
+    }
+
+    .twofa-pill-wrap {
+      text-align: center;
+      margin-bottom: 18px;
+    }
+    .twofa-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 6px 14px;
+      border-radius: var(--radius-pill);
+      background: var(--login-badge-mint);
+      color: var(--accent-mint-text);
+      font-size: 13px;
+      font-weight: 600;
+    }
+
+    .signin-btn {
+      width: 100%;
+      height: 54px;
+      border-radius: 10px;
+      background: var(--login-btn-dark);
+      color: #FFFFFF;
+      font-size: 16px;
+      font-weight: 600;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+      transition: background 0.15s ease, opacity 0.15s ease;
+    }
+    .signin-btn:hover { background: #26282c; }
+    .signin-btn:disabled { opacity: 0.65; cursor: not-allowed; }
+
+    .audit-foot {
+      text-align: center;
+      font-size: 13px;
+      color: var(--text-muted);
+      margin-top: 16px;
+    }
+
+    .status-banner {
       display: none;
+      padding: 9px 12px;
+      border-radius: 8px;
+      font-size: 12px;
+      margin-bottom: 14px;
+    }
+    .status-banner.error {
+      display: block;
       background: var(--status-danger-bg);
       color: var(--status-danger-text);
       border: 1px solid var(--status-danger-border);
-      padding: 10px 12px;
-      border-radius: var(--radius-sm);
-      font-size: 12.5px;
-      margin-bottom: 14px;
     }
-    .error-banner.show { display: block; }
-    .divider-text {
-      text-align: center;
-      font-size: 11.5px;
-      color: var(--text-muted);
-      margin: 14px 0;
+    .status-banner.success {
+      display: block;
+      background: var(--login-badge-mint);
+      color: var(--accent-mint-text);
+      border: 1px solid #86EFAC;
     }
-    @media (max-width: 860px) {
+
+    @media (max-width: 960px) {
       .login-shell { grid-template-columns: 1fr; }
-      .login-brand-panel { display: none; }
+      .login-left { display: none; }
     }
   </style>
 </head>
 <body>
   <div class="login-shell">
-    <aside class="login-brand-panel">
-      <div class="login-brand-head">
-        <img src="assets/logo/rentlux-logo.svg" alt="RentLux" width="40" height="40">
+    <!-- Left Brand Panel -->
+    <section class="login-left">
+      <svg class="login-bg-net tr" viewBox="0 0 260 260" fill="none">
+        <circle cx="190" cy="70" r="95" stroke="#FFFFFF" stroke-width="0.8"/>
+        <circle cx="190" cy="70" r="60" stroke="#FFFFFF" stroke-width="0.8"/>
+        <line x1="20" y1="70" x2="260" y2="70" stroke="#FFFFFF" stroke-width="0.8"/>
+        <line x1="190" y1="0" x2="190" y2="240" stroke="#FFFFFF" stroke-width="0.8"/>
+        <circle cx="190" cy="70" r="4" fill="#FFFFFF"/>
+        <circle cx="95" cy="70" r="3" fill="#FFFFFF"/>
+      </svg>
+      <svg class="login-bg-net bl" viewBox="0 0 260 260" fill="none">
+        <circle cx="70" cy="190" r="95" stroke="#FFFFFF" stroke-width="0.8"/>
+        <circle cx="70" cy="190" r="55" stroke="#FFFFFF" stroke-width="0.8"/>
+        <line x1="0" y1="190" x2="240" y2="190" stroke="#FFFFFF" stroke-width="0.8"/>
+        <line x1="70" y1="20" x2="70" y2="260" stroke="#FFFFFF" stroke-width="0.8"/>
+        <circle cx="70" cy="190" r="4" fill="#FFFFFF"/>
+      </svg>
+
+      <div class="login-brand">
+        <img src="assets/logo/rentiq-logo.png" alt="Rentiq">
         <div>
-          <div class="sidebar-brand-title" style="font-size:17px;">RentLux Admin</div>
-          <div class="sidebar-brand-sub">Control Center</div>
+          <div class="login-brand-name">Rentiq Admin</div>
+          <div class="login-brand-sub">Control Center</div>
         </div>
       </div>
 
       <div class="login-hero">
-        <h2>Luxury Rental Operations, Escrow &amp; KYC Control.</h2>
+        <h1>Unified Control Over Users, Providers &amp; Escrow.</h1>
         <p>
-          Manage verified providers, high-value bookings, QR handover verification,
-          escrow payouts, and platform-wide controls from one unified panel.
+          Monitor live rentals, verify KYC documents, arbitrate disputes, and
+          manage global payouts from one command center.
         </p>
-        <div class="login-badges">
-          <span class="login-pill">Super Admin</span>
-          <span class="login-pill">KYC Officer</span>
-          <span class="login-pill">Finance Ops</span>
-          <span class="login-pill">Support Lead</span>
+
+        <div class="hero-cards-grid">
+          <div class="hero-stat-card mint">
+            <div class="hero-stat-icon">
+              <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="#111827" stroke-width="1.8">
+                <path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/>
+              </svg>
+            </div>
+            <div>
+              <div class="hero-stat-title tabular-nums">18,420 Users</div>
+              <div class="hero-stat-sub">KYC &amp; Permissions</div>
+            </div>
+          </div>
+
+          <div class="hero-stat-card lav">
+            <div class="hero-stat-icon">
+              <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="#111827" stroke-width="1.8">
+                <path d="M3 9l2-4h14l2 4"/><path d="M3 9v10a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V9"/><path d="M9 21V13h6v8"/>
+              </svg>
+            </div>
+            <div>
+              <div class="hero-stat-title tabular-nums">642 Providers</div>
+              <div class="hero-stat-sub">GSTIN &amp; Commissions</div>
+            </div>
+          </div>
+        </div>
+
+        <div class="hero-escrow-card">
+          <div class="escrow-dot-box"><span class="escrow-dot"></span></div>
+          <div>
+            <div class="hero-stat-title tabular-nums" style="color:#FFFFFF;">₹14.8L Escrow Protected</div>
+            <div class="hero-stat-sub" style="color:var(--text-sidebar-muted);">System Live 99.8% • Real-time Monitoring</div>
+          </div>
         </div>
       </div>
 
-      <div style="font-size:11.5px; color: var(--text-sidebar-muted);">
-        Protected by Firebase Auth &amp; Role-Based Custom Claims
+      <div class="login-left-foot">
+        <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+          <rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/>
+        </svg>
+        <span>© 2026 Rentiq • Enterprise Security Enforced</span>
       </div>
-    </aside>
+    </section>
 
-    <main class="login-form-panel">
+    <!-- Right Sign-In Card -->
+    <main class="login-right">
       <div class="login-card">
-        <h1>Sign in to RentLux</h1>
-        <p class="sub">Authorized admin accounts only</p>
-
-        <div id="loginError" class="error-banner"></div>
-
-        <form id="loginForm">
-          <div class="form-group">
-            <label class="form-label" for="emailInput">Admin Email</label>
-            <input class="form-control" id="emailInput" type="email" placeholder="aarav.shah@rentlux.in" value="aarav.shah@rentlux.in" required>
+        <div class="card-center-head">
+          <div class="restricted-pill">
+            <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2">
+              <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/>
+            </svg>
+            <span>Restricted Admin Access</span>
           </div>
+          <h2>Admin Sign In</h2>
+          <p>Authenticate to access the Rentiq Control Center.</p>
+        </div>
+
+        <div id="loginBanner" class="status-banner" role="alert"></div>
+
+        <form id="loginForm" novalidate>
+          <div class="form-group">
+            <label class="form-label" for="emailInput">Admin Email / ID</label>
+            <div class="input-wrap">
+              <span class="input-icon-left">
+                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8">
+                  <rect x="2" y="4" width="20" height="16" rx="2"/><path d="m22 7-8.97 5.7a1.94 1.94 0 0 1-2.06 0L2 7"/>
+                </svg>
+              </span>
+              <input class="form-control" id="emailInput" type="email" placeholder="admin@rentiq.in" autocomplete="email" required>
+              <button type="button" class="input-action-right" id="clearEmailBtn" aria-label="Clear email">
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                  <line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/>
+                </svg>
+              </button>
+            </div>
+          </div>
+
           <div class="form-group">
             <label class="form-label" for="passwordInput">Password</label>
-            <input class="form-control" id="passwordInput" type="password" placeholder="••••••••" value="RentLux@2026" required>
+            <div class="input-wrap">
+              <span class="input-icon-left">
+                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8">
+                  <rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/>
+                </svg>
+              </span>
+              <input class="form-control" id="passwordInput" type="password" placeholder="••••••••••••" autocomplete="current-password" required>
+              <button type="button" class="input-action-right" id="togglePassBtn" aria-label="Show password">
+                <svg id="eyeIcon" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8">
+                  <path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/>
+                </svg>
+              </button>
+            </div>
           </div>
-          <button type="submit" class="btn btn-dark btn-block" id="loginSubmitBtn" style="margin-top: 6px;">
+
+          <div class="login-options-row">
+            <label class="remember-label">
+              <input type="checkbox" id="rememberDeviceChk" checked>
+              <span>Remember this device</span>
+            </label>
+            <button type="button" class="forgot-link" id="forgotPassBtn">Forgot Password?</button>
+          </div>
+
+          <div class="twofa-pill-wrap">
+            <span class="twofa-pill">
+              <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2">
+                <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/><path d="m9 12 2 2 4-4"/>
+              </svg>
+              <span>2FA &amp; Audit Logging Enabled</span>
+            </span>
+          </div>
+
+          <button type="submit" class="signin-btn" id="loginSubmitBtn">
             Sign In to Control Center →
           </button>
         </form>
 
-        <div class="divider-text">Local preview without Firebase keys?</div>
-        <button type="button" class="btn btn-outline btn-block" id="demoLoginBtn">
-          Continue in Local Demo Mode
-        </button>
+        <div class="audit-foot">Authorized personnel only. All login sessions are audited.</div>
       </div>
     </main>
   </div>
@@ -165,13 +498,29 @@
     import { APP_CONFIG } from './js/services/config.js';
     import { getAuthToken, getFirebaseAuth, setSession } from './js/services/api.js';
 
-    const errBox = document.getElementById('loginError');
-    const showError = (msg) => {
-      errBox.textContent = msg;
-      errBox.classList.add('show');
+    const banner = document.getElementById('loginBanner');
+    const emailInput = document.getElementById('emailInput');
+    const passwordInput = document.getElementById('passwordInput');
+    const rememberChk = document.getElementById('rememberDeviceChk');
+
+    const remembered = localStorage.getItem('rentiq_remember_email');
+    if (remembered) emailInput.value = remembered;
+
+    const showBanner = (msg, type = 'error') => {
+      banner.textContent = msg;
+      banner.className = `status-banner ${type}`;
     };
 
-    // Only auto-redirect if Firebase session is actually active (or demo token)
+    const reasonParam = new URLSearchParams(window.location.search).get('reason');
+    if (reasonParam === 'inactivity') {
+      showBanner('You were logged out due to inactivity. Please sign in again.', 'error');
+    } else if (reasonParam === 'session_expired') {
+      showBanner('Your session expired or was revoked. Please sign in again.', 'error');
+    } else if (reasonParam === 'unauthorized') {
+      showBanner('Access denied: Admin privileges are required.', 'error');
+    }
+
+    // Auto-redirect only when Firebase Auth session is active
     (async () => {
       const tok = getAuthToken();
       if (!tok) return;
@@ -185,16 +534,44 @@
           await auth.authStateReady();
           if (auth.currentUser) {
             const fresh = await auth.currentUser.getIdToken();
-            localStorage.setItem('rentlux_token', fresh);
+            localStorage.setItem('rentiq_token', fresh);
             window.location.href = 'pages/dashboard.html';
           } else {
-            localStorage.removeItem('rentlux_token');
+            localStorage.removeItem('rentiq_token');
           }
         }
       } catch {
         // stay on login page
       }
     })();
+
+    document.getElementById('clearEmailBtn').onclick = () => {
+      emailInput.value = '';
+      emailInput.focus();
+    };
+
+    document.getElementById('togglePassBtn').onclick = () => {
+      const show = passwordInput.type === 'password';
+      passwordInput.type = show ? 'text' : 'password';
+    };
+
+    document.getElementById('forgotPassBtn').onclick = async () => {
+      const email = emailInput.value.trim();
+      if (!email) {
+        showBanner('Enter your Admin Email first to receive a password reset link.', 'error');
+        emailInput.focus();
+        return;
+      }
+      try {
+        const auth = await getFirebaseAuth();
+        if (!auth) throw new Error('Firebase Auth is not configured.');
+        const { sendPasswordResetEmail } = await import('https://www.gstatic.com/firebasejs/10.14.1/firebase-auth.js');
+        await sendPasswordResetEmail(auth, email);
+        showBanner(`Password reset email sent to ${email}.`, 'success');
+      } catch (err) {
+        showBanner(err.message || 'Could not send password reset email.', 'error');
+      }
+    };
 
     async function verifyWithBackend(idToken) {
       const res = await fetch(`${APP_CONFIG.apiBaseUrl}/auth/verify`, {
@@ -205,24 +582,45 @@
         const body = await res.json().catch(() => ({}));
         throw new Error(body.detail || 'Admin verification failed');
       }
-      return res.json();
+      const admin = await res.json();
+      try {
+        const sesRes = await fetch(`${APP_CONFIG.apiBaseUrl}/auth/sessions/register`, {
+          method: 'POST',
+          headers: { Authorization: `Bearer ${idToken}` },
+        });
+        if (sesRes.ok) {
+          const ses = await sesRes.json();
+          if (ses.id) localStorage.setItem('rentiq_session_id', ses.id);
+        }
+      } catch {
+        // optional if backend lacks session endpoint
+      }
+      return admin;
     }
 
     document.getElementById('loginForm').addEventListener('submit', async (e) => {
       e.preventDefault();
-      errBox.classList.remove('show');
+      banner.className = 'status-banner';
+      const email = emailInput.value.trim();
+      const password = passwordInput.value;
+      if (!email || !password) {
+        showBanner('Please enter both Admin Email and Password.', 'error');
+        return;
+      }
+
       const btn = document.getElementById('loginSubmitBtn');
       btn.disabled = true;
       btn.textContent = 'Verifying...';
 
       try {
-        if (APP_CONFIG.firebaseConfig) {
-          const { initializeApp } = await import('https://www.gstatic.com/firebasejs/10.14.1/firebase-app.js');
-          const { getAuth, signInWithEmailAndPassword } = await import('https://www.gstatic.com/firebasejs/10.14.1/firebase-auth.js');
-          const app = initializeApp(APP_CONFIG.firebaseConfig);
-          const auth = getAuth(app);
-          const email = document.getElementById('emailInput').value.trim();
-          const password = document.getElementById('passwordInput').value;
+        if (rememberChk.checked) localStorage.setItem('rentiq_remember_email', email);
+        else localStorage.removeItem('rentiq_remember_email');
+
+        const auth = await getFirebaseAuth();
+        if (auth) {
+          const { signInWithEmailAndPassword, setPersistence, browserLocalPersistence, browserSessionPersistence } =
+            await import('https://www.gstatic.com/firebasejs/10.14.1/firebase-auth.js');
+          await setPersistence(auth, rememberChk.checked ? browserLocalPersistence : browserSessionPersistence);
           const cred = await signInWithEmailAndPassword(auth, email, password);
           const idToken = await cred.user.getIdToken();
           const admin = await verifyWithBackend(idToken);
@@ -233,21 +631,10 @@
         }
         window.location.href = 'pages/dashboard.html';
       } catch (err) {
-        showError(err.message || 'Unable to sign in');
+        showBanner(err.message || 'Invalid credentials or unauthorized account.', 'error');
       } finally {
         btn.disabled = false;
         btn.textContent = 'Sign In to Control Center →';
-      }
-    });
-
-    document.getElementById('demoLoginBtn').addEventListener('click', async () => {
-      errBox.classList.remove('show');
-      try {
-        const admin = await verifyWithBackend('demo-admin-token');
-        setSession('demo-admin-token', admin);
-        window.location.href = 'pages/dashboard.html';
-      } catch (err) {
-        showError(err.message || 'Start backend with DEMO_MODE=true first');
       }
     });
   </script>

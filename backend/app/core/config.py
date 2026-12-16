@@ -6,7 +6,7 @@ from pydantic_settings import BaseSettings, SettingsConfigDict
 class Settings(BaseSettings):
     """Application configuration loaded from environment variables."""
 
-    app_name: str = "RentLux Admin API"
+    app_name: str = "Rentiq Admin API"
     api_v1_prefix: str = "/api/v1"
     app_env: str = "development"
     demo_mode: bool = False

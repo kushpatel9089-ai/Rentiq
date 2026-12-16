@@ -1,13 +1,14 @@
-// Runtime configuration for RentLux Admin Frontend
+// Runtime configuration for Rentiq Admin Frontend
 const isLocalhost = ['localhost', '127.0.0.1'].includes(window.location.hostname);
 
 export const APP_CONFIG = {
-  // Replace the production URL with your live Render Web Service URL after deploy
+  // Production Render backend URL
   apiBaseUrl:
+    window.RENTIQ_API_URL ||
     window.RENTLUX_API_URL ||
     (isLocalhost
       ? 'http://127.0.0.1:8000/api/v1'
-      : 'https://rentlux-admin-api.onrender.com/api/v1'),
+      : 'https://rentiq-api-0j75.onrender.com/api/v1'),
 
   firebaseConfig: {
     apiKey: 'AIzaSyBjJpRX-fzlD62hdtp4ArmwCQ1yK8cQS8I',

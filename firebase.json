@@ -8,7 +8,16 @@
     ],
     "headers": [
       {
-        "source": "**/*.@(css|js|svg|png|jpg|webp)",
+        "source": "**/*.@(html|js|css)",
+        "headers": [
+          {
+            "key": "Cache-Control",
+            "value": "no-store, no-cache, must-revalidate, max-age=0"
+          }
+        ]
+      },
+      {
+        "source": "**/*.@(svg|png|jpg|webp)",
         "headers": [
           {
             "key": "Cache-Control",

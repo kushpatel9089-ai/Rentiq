@@ -1,9 +1,11 @@
-from typing import Dict
+from typing import Dict, Optional
 from fastapi import APIRouter, Depends, HTTPException, Query
 
+from app.core.config import get_settings
+from app.core.firebase import get_auth
 from app.core.security import require_roles, verify_admin_token
-from app.models.schemas import ProviderControlsUpdate, ProviderCreate
-from app.services.store import paginate_items, store
+from app.models.schemas import ProviderControlsUpdate, ProviderCreate, StatusActionRequest
+from app.services.store import now_iso, paginate_items, store
 
 router = APIRouter(prefix="/providers", tags=["Providers"])
 
@@ -68,13 +70,112 @@ def onboard_provider(payload: ProviderCreate, _admin: Dict = Depends(require_rol
 def update_provider_controls(
     provider_id: str,
     payload: ProviderControlsUpdate,
-    _admin: Dict = Depends(require_roles(["kyc_officer", "finance_ops"])),
+    admin: Dict = Depends(require_roles(["kyc_officer", "finance_ops"])),
 ):
-    updates = {k: v for k, v in payload.model_dump().items() if v is not None}
-    updated = store.update_doc("providers", provider_id, updates)
-    if not updated:
+    existing = store.get_doc("providers", provider_id)
+    if not existing:
         raise HTTPException(status_code=404, detail="Provider not found")
-    store.add_audit(f"Updated controls for {updated['businessName']}")
+
+    updates = {k: v for k, v in payload.model_dump().items() if v is not None}
+    if "email" in updates:
+        for p in store.list_collection("providers"):
+            if p.get("id") != provider_id and str(p.get("email", "")).lower() == str(updates["email"]).lower():
+                raise HTTPException(status_code=409, detail="Email is already used by another provider")
+        uid = existing.get("uid") or existing.get("userId")
+        if uid and not get_settings().demo_mode:
+            try:
+                get_auth().update_user(uid, email=updates["email"])
+            except Exception as exc:
+                raise HTTPException(status_code=400, detail=f"Firebase Auth email update failed: {exc}") from exc
+
+    updates["updatedAt"] = now_iso()
+    updated = store.update_doc("providers", provider_id, updates)
+    actor = admin.get("email") or admin.get("uid", "admin")
+    store.add_audit(f"{actor} updated provider {updated['businessName']}")
+    return updated
+
+
+def _sync_provider_products_status(provider_id: str, provider_status: str) -> None:
+    for prod in store.list_collection("products"):
+        if prod.get("providerId") == provider_id:
+            store.update_doc("products", prod["id"], {"providerStatus": provider_status})
+
+
+@router.post("/{provider_id}/suspend")
+def suspend_provider(
+    provider_id: str,
+    payload: Optional[StatusActionRequest] = None,
+    admin: Dict = Depends(require_roles(["kyc_officer", "finance_ops"])),
+):
+    existing = store.get_doc("providers", provider_id)
+    if not existing:
+        raise HTTPException(status_code=404, detail="Provider not found")
+    target_status = payload.status if payload and payload.status in ("suspended", "banned") else "suspended"
+    reason = (payload.reason if payload else "") or f"Provider {target_status} by admin"
+    actor = admin.get("email") or admin.get("uid", "admin")
+    ts = now_iso()
+
+    controls = dict(existing.get("controls", {}))
+    controls["storefrontLive"] = False
+    controls["payoutsEnabled"] = False
+
+    updated = store.update_doc("providers", provider_id, {
+        "status": target_status,
+        "statusReason": reason,
+        "actedBy": actor,
+        "actedAt": ts,
+        "controls": controls,
+        "updatedAt": ts,
+    })
+    _sync_provider_products_status(provider_id, target_status)
+
+    uid = existing.get("uid") or existing.get("userId")
+    if uid and not get_settings().demo_mode:
+        try:
+            get_auth().update_user(uid, disabled=True)
+            get_auth().revoke_refresh_tokens(uid)
+        except Exception:
+            pass
+
+    store.add_audit(f"{actor} {target_status} provider {existing['businessName']}: {reason}")
+    return updated
+
+
+@router.post("/{provider_id}/unsuspend")
+def unsuspend_provider(
+    provider_id: str,
+    payload: Optional[StatusActionRequest] = None,
+    admin: Dict = Depends(require_roles(["kyc_officer", "finance_ops"])),
+):
+    existing = store.get_doc("providers", provider_id)
+    if not existing:
+        raise HTTPException(status_code=404, detail="Provider not found")
+    reason = (payload.reason if payload else "") or "Provider reinstated by admin"
+    actor = admin.get("email") or admin.get("uid", "admin")
+    ts = now_iso()
+
+    controls = dict(existing.get("controls", {}))
+    controls["storefrontLive"] = True
+    controls["payoutsEnabled"] = True
+
+    updated = store.update_doc("providers", provider_id, {
+        "status": "live",
+        "statusReason": reason,
+        "actedBy": actor,
+        "actedAt": ts,
+        "controls": controls,
+        "updatedAt": ts,
+    })
+    _sync_provider_products_status(provider_id, "live")
+
+    uid = existing.get("uid") or existing.get("userId")
+    if uid and not get_settings().demo_mode:
+        try:
+            get_auth().update_user(uid, disabled=False)
+        except Exception:
+            pass
+
+    store.add_audit(f"{actor} unsuspended provider {existing['businessName']}: {reason}")
     return updated
 
 
@@ -90,3 +191,12 @@ def approve_provider_kyc(provider_id: str, _admin: Dict = Depends(require_roles(
         raise HTTPException(status_code=404, detail="Provider not found")
     store.add_audit(f"Admin approved {updated['businessName']} GSTIN")
     return updated
+
+
+@router.delete("/{provider_id}")
+def delete_provider(provider_id: str, _admin: Dict = Depends(require_roles(["super_admin"]))):
+    deleted = store.delete_doc("providers", provider_id)
+    if not deleted:
+        raise HTTPException(status_code=404, detail="Provider not found")
+    store.add_audit(f"Deleted provider {provider_id}")
+    return {"deleted": True, "id": provider_id}

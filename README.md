@@ -1,6 +1,6 @@
-# RentLux Admin Panel
+# Rentiq Admin Panel
 
-Full-stack web admin panel for **RentLux**, built with **HTML5 / CSS3 / Vanilla ES Modules** on the frontend and **Python FastAPI + Firebase Admin SDK** on the backend.
+Full-stack web admin panel for **Rentiq**, built with **HTML5 / CSS3 / Vanilla ES Modules** on the frontend and **Python FastAPI + Firebase Admin SDK** on the backend.
 
 ## Project Structure
 

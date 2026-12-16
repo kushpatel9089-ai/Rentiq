@@ -3,8 +3,8 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>RentLux Admin — System Control, Roles &amp; Campaigns</title>
-  <link rel="icon" type="image/svg+xml" href="../assets/logo/favicon.svg">
+  <title>Rentiq Admin — System Control, Roles &amp; Campaigns</title>
+  <link rel="icon" type="image/png" href="../assets/logo/favicon.png">
   <link rel="stylesheet" href="../css/variables.css">
   <link rel="stylesheet" href="../css/global.css">
   <style>
@@ -176,6 +176,34 @@
             </div>
           </section>
         </div>
+
+        <!-- Active Admin Sessions -->
+        <section class="card" style="margin-top:4px;">
+          <div class="card-header">
+            <div>
+              <h2 class="card-title">🖥️ Active Admin Sessions</h2>
+              <div class="card-subtitle">Monitor active admin devices and revoke sessions remotely</div>
+            </div>
+            <div style="display:flex;align-items:center;gap:8px;">
+              <label style="font-size:12px;color:var(--text-muted);">Auto-logout (min):</label>
+              <input class="form-control tabular-nums" id="idleTimeoutInput" type="number" min="5" max="120" value="30" style="width:76px;height:32px;font-size:12px;">
+            </div>
+          </div>
+          <div class="table-wrap">
+            <table class="data-table">
+              <thead>
+                <tr>
+                  <th>Admin</th>
+                  <th>Device &amp; Browser</th>
+                  <th>IP Address</th>
+                  <th>Last Active (IST)</th>
+                  <th style="text-align:right;">Action</th>
+                </tr>
+              </thead>
+              <tbody id="sessionsTableBody"></tbody>
+            </table>
+          </div>
+        </section>
       </main>
     </div>
   </div>

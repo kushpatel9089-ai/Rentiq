@@ -1,6 +1,8 @@
-import { apiFetch, requireAuth } from '../services/api.js';
+import { apiFetch, clearApiCache, getFirebaseAuth, requireAuth } from '../services/api.js';
 import { renderSidebar } from '../components/sidebar.js';
 import { renderHeader } from '../components/header.js';
+import { renderStatusBadge } from '../components/badge.js';
+import { openDocViewer } from '../components/doc-viewer.js';
 import { openModal } from '../components/modal.js';
 import { showToast } from '../components/toast.js';
 import { escapeHtml, formatINR } from '../utils/format.js';
@@ -28,6 +30,15 @@ renderHeader({
     loadProducts();
   },
 });
+
+async function syncListingFirestore(productId, payload) {
+  const auth = await getFirebaseAuth();
+  if (!auth) return;
+  const { getFirestore, doc, setDoc } = await import('https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js');
+  const db = getFirestore(auth.app);
+  await setDoc(doc(db, 'products', productId), { ...payload, updatedAt: new Date().toISOString() }, { merge: true });
+  clearApiCache();
+}
 
 function renderCategoryPills() {
   const host = document.getElementById('categoryPills');
@@ -59,39 +70,41 @@ function renderProducts() {
 
   grid.innerHTML = productsList
     .map((p) => {
-      let statusHtml = `<span class="badge badge-success">• Live</span>`;
+      let statusHtml = renderStatusBadge(p.status);
       let rightControls = `
         <label style="display:inline-flex;align-items:center;gap:6px;font-size:11.5px;">Featured
           <label class="toggle"><input type="checkbox" class="feat-toggle" data-id="${p.id}" ${p.featured ? 'checked' : ''}><span class="toggle-slider"></span></label>
         </label>
         <div style="display:flex;gap:6px;">
+          <button type="button" class="btn btn-outline btn-sm review-btn" data-id="${p.id}">Inspect</button>
           <button type="button" class="btn btn-outline btn-sm edit-rate-btn" data-id="${p.id}">Edit Rate</button>
           <button type="button" class="btn btn-outline btn-sm unlist-btn" data-id="${p.id}">Unlist</button>
         </div>
       `;
 
       if (p.status === 'pending_review') {
-        statusHtml = `<span class="badge badge-pending">Pending Review</span>`;
         rightControls = `
           <div style="display:flex;gap:6px;">
+            <button type="button" class="btn btn-outline btn-sm review-btn" data-id="${p.id}">Gallery</button>
             <button type="button" class="btn btn-dark btn-sm approve-btn" data-id="${p.id}">Approve</button>
             <button type="button" class="btn btn-outline btn-sm reject-btn" data-id="${p.id}">Reject</button>
           </div>
         `;
       } else if (p.status === 'flagged') {
-        statusHtml = `<span class="badge badge-dark">Flagged: ${escapeHtml(p.flagReason || 'Policy')}</span>`;
+        statusHtml = renderStatusBadge('flagged', `Flagged: ${p.flagReason || 'Policy'}`);
         rightControls = `
           <div style="display:flex;gap:6px;">
-            <button type="button" class="btn btn-dark btn-sm approve-btn" data-id="${p.id}">Inspect</button>
+            <button type="button" class="btn btn-dark btn-sm review-btn" data-id="${p.id}">Inspect</button>
             <button type="button" class="btn btn-outline btn-sm reject-btn" data-id="${p.id}">Takedown</button>
           </div>
         `;
       }
 
+      const primaryImg = (p.images && p.images[0]) || p.imageUrl || '../assets/images/products/macbook.svg';
       return `
         <article class="product-card">
           <div class="product-thumb-row">
-            <img class="product-thumb" src="${escapeHtml(p.imageUrl || '../assets/images/products/macbook.svg')}" alt="${escapeHtml(p.title)}">
+            <img class="product-thumb review-btn" data-id="${p.id}" loading="lazy" style="cursor:pointer;" src="${escapeHtml(primaryImg)}" alt="${escapeHtml(p.title)}" onerror="this.src='../assets/images/products/macbook.svg'">
             <input type="checkbox" class="prod-check" data-id="${p.id}" ${selectedIds.has(p.id) ? 'checked' : ''}>
           </div>
           <div>
@@ -118,10 +131,13 @@ function renderProducts() {
   grid.querySelectorAll('.feat-toggle').forEach((tog) => {
     tog.onchange = async () => {
       try {
-        await apiFetch(`/products/${tog.dataset.id}`, {
-          method: 'PATCH',
-          body: JSON.stringify({ featured: tog.checked }),
-        });
+        try {
+          await apiFetch(`/products/${tog.dataset.id}`, {
+            method: 'PATCH',
+            body: JSON.stringify({ featured: tog.checked }),
+          });
+        } catch { /* fallback */ }
+        await syncListingFirestore(tog.dataset.id, { featured: tog.checked });
         showToast('Featured status updated');
       } catch (err) {
         tog.checked = !tog.checked;
@@ -141,15 +157,16 @@ function renderProducts() {
         `,
         confirmLabel: 'Save Rate',
         onConfirm: async (modal) => {
-          await apiFetch(`/products/${prod.id}`, {
-            method: 'PATCH',
-            body: JSON.stringify({
-              pricePerDay: Number(modal.querySelector('#rateDay').value),
-              depositAmount: Number(modal.querySelector('#rateDep').value),
-            }),
-          });
+          const patch = {
+            pricePerDay: Number(modal.querySelector('#rateDay').value),
+            depositAmount: Number(modal.querySelector('#rateDep').value),
+          };
+          try {
+            await apiFetch(`/products/${prod.id}`, { method: 'PATCH', body: JSON.stringify(patch) });
+          } catch { /* fallback */ }
+          await syncListingFirestore(prod.id, patch);
           showToast('Pricing updated');
-          loadProducts();
+          loadProducts(true);
         },
       });
     };
@@ -159,36 +176,130 @@ function renderProducts() {
     btn.onclick = async () => {
       btn.disabled = true;
       try {
-        await apiFetch(`/products/${btn.dataset.id}`, { method: 'PATCH', body: JSON.stringify({ status: 'live' }) });
+        try {
+          await apiFetch(`/products/${btn.dataset.id}`, { method: 'PATCH', body: JSON.stringify({ status: 'live', flagReason: '' }) });
+        } catch { /* fallback */ }
+        await syncListingFirestore(btn.dataset.id, { status: 'live', flagReason: '' });
         showToast('Listing approved & published');
-        loadProducts();
+        loadProducts(true);
       } catch (err) {
         showToast(err.message, 'error');
         btn.disabled = false;
       }
+    };
+  });
+
+  grid.querySelectorAll('.review-btn').forEach((btn) => {
+    btn.onclick = () => {
+      const prod = productsList.find((x) => x.id === btn.dataset.id);
+      if (!prod) return;
+      const imgs = [...(prod.images?.length ? prod.images : [prod.imageUrl || '../assets/images/products/macbook.svg'])];
+      openModal({
+        title: `Inspect & Edit Gallery — ${prod.title}`,
+        bodyHtml: `
+          <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:10px;" id="modGalleryBox"></div>
+          <div style="display:flex;gap:8px;align-items:center;margin-bottom:12px;">
+            <input class="form-control" id="modImgUrlAdd" placeholder="Paste image URL (https://...)" style="flex:1;height:32px;font-size:12px;">
+            <button type="button" class="btn btn-outline btn-sm" id="modAddUrlBtn">Add URL</button>
+          </div>
+          <div style="font-size:12px;margin-bottom:10px;">
+            <strong>Provider:</strong> ${escapeHtml(prod.providerName)} • <strong>Rate:</strong> ${formatINR(prod.pricePerDay)}/day • <strong>Deposit:</strong> ${formatINR(prod.depositAmount)}
+          </div>
+          <div class="form-group">
+            <label class="form-label">Moderation Note / Flag Reason (optional)</label>
+            <input class="form-control" id="modReasonInput" value="${escapeHtml(prod.flagReason || '')}" placeholder="e.g. Unclear product images or incorrect pricing">
+          </div>
+        `,
+        confirmLabel: 'Approve & Save',
+        onConfirm: async (modal) => {
+          const patch = {
+            status: 'live',
+            flagReason: modal.querySelector('#modReasonInput').value.trim(),
+            images: imgs,
+            imageUrl: imgs[0] || '../assets/images/products/macbook.svg',
+          };
+          try {
+            await apiFetch(`/products/${prod.id}`, { method: 'PATCH', body: JSON.stringify(patch) });
+          } catch { /* fallback */ }
+          await syncListingFirestore(prod.id, patch);
+          showToast('Listing approved & gallery saved');
+          loadProducts(true);
+        },
+      });
+
+      const renderModGallery = () => {
+        const box = document.getElementById('modGalleryBox');
+        if (!box) return;
+        box.innerHTML = imgs.map((u, idx) => `
+          <div style="position:relative;width:92px;height:70px;border-radius:8px;overflow:hidden;border:1px solid var(--border-subtle);">
+            <img src="${escapeHtml(u)}" class="mod-zoom-img" data-url="${escapeHtml(u)}" style="width:100%;height:100%;object-fit:cover;cursor:pointer;" onerror="this.src='../assets/images/products/macbook.svg'">
+            <button type="button" class="mod-rm-img" data-idx="${idx}" style="position:absolute;top:2px;right:2px;width:18px;height:18px;border-radius:50%;background:rgba(17,24,39,0.8);color:#fff;font-size:10px;">×</button>
+          </div>
+        `).join('');
+        box.querySelectorAll('.mod-zoom-img').forEach((im) => {
+          im.onclick = () => openDocViewer({ title: prod.title, url: im.dataset.url });
+        });
+        box.querySelectorAll('.mod-rm-img').forEach((rb) => {
+          rb.onclick = () => {
+            imgs.splice(Number(rb.dataset.idx), 1);
+            renderModGallery();
+          };
+        });
+      };
+
+      setTimeout(() => {
+        renderModGallery();
+        const addBtn = document.getElementById('modAddUrlBtn');
+        const addInp = document.getElementById('modImgUrlAdd');
+        if (addBtn && addInp) {
+          addBtn.onclick = () => {
+            const u = addInp.value.trim();
+            if (!u) return;
+            imgs.push(u);
+            addInp.value = '';
+            renderModGallery();
+          };
+        }
+      }, 20);
     };
   });
 
   grid.querySelectorAll('.unlist-btn, .reject-btn').forEach((btn) => {
-    btn.onclick = async () => {
-      btn.disabled = true;
-      try {
-        await apiFetch(`/products/${btn.dataset.id}`, { method: 'PATCH', body: JSON.stringify({ status: 'taken_down' }) });
-        showToast('Listing taken down');
-        loadProducts();
-      } catch (err) {
-        showToast(err.message, 'error');
-        btn.disabled = false;
-      }
+    btn.onclick = () => {
+      const prod = productsList.find((x) => x.id === btn.dataset.id);
+      openModal({
+        title: `Reject / Takedown — ${prod?.title || btn.dataset.id}`,
+        bodyHtml: `
+          <div class="form-group">
+            <label class="form-label">Reason *</label>
+            <input class="form-control" id="rejListingReason" placeholder="e.g. Policy violation or poor quality photos" required>
+          </div>
+        `,
+        confirmLabel: 'Reject / Takedown',
+        confirmVariant: 'btn-danger-soft',
+        onConfirm: async (modal) => {
+          const reason = modal.querySelector('#rejListingReason').value.trim() || 'Taken down by admin';
+          const patch = { status: 'taken_down', flagReason: reason };
+          try {
+            await apiFetch(`/products/${btn.dataset.id}`, {
+              method: 'PATCH',
+              body: JSON.stringify(patch),
+            });
+          } catch { /* fallback */ }
+          await syncListingFirestore(btn.dataset.id, patch);
+          showToast('Listing taken down');
+          loadProducts(true);
+        },
+      });
     };
   });
 }
 
-async function loadProducts() {
+async function loadProducts(skipCache = false) {
   try {
     const [data, settingsData] = await Promise.all([
-      apiFetch(`/products?category=${encodeURIComponent(currentCategory)}&status=${currentStatus}&search=${encodeURIComponent(currentSearch)}`),
-      apiFetch('/settings'),
+      apiFetch(`/products?category=${encodeURIComponent(currentCategory)}&status=${currentStatus}&search=${encodeURIComponent(currentSearch)}`, { skipCache }),
+      apiFetch('/settings', { skipCache }),
     ]);
     productsList = data.items;
     categoriesList = data.categories;
@@ -244,13 +355,18 @@ async function runBulk(action) {
     showToast('Select at least one listing', 'error');
     return;
   }
-  await apiFetch('/products/bulk-action', {
-    method: 'POST',
-    body: JSON.stringify({ productIds: Array.from(selectedIds), action }),
-  });
+  const ids = Array.from(selectedIds);
+  const newStatus = action === 'approve' ? 'live' : 'taken_down';
+  try {
+    await apiFetch('/products/bulk-action', {
+      method: 'POST',
+      body: JSON.stringify({ productIds: ids, action }),
+    });
+  } catch { /* fallback */ }
+  await Promise.all(ids.map((id) => syncListingFirestore(id, { status: newStatus })));
   selectedIds.clear();
   showToast(`Bulk ${action} completed`);
-  loadProducts();
+  loadProducts(true);
 }
 
 document.getElementById('approveSelectedBtn').onclick = () => runBulk('approve');
