@@ -27,17 +27,13 @@ final _providerDocStreamProvider = StreamProvider<ProviderProfile?>((ref) {
 
 class ProfileNotifier extends Notifier<ProviderProfile> {
   Uint8List? _localAvatarBytes;
-  bool _userModeSwitch = false;
 
   @override
   ProviderProfile build() {
     final authUser = ref.watch(authProvider.select((s) => s.currentUser));
     final doc = ref.watch(_providerDocStreamProvider).value;
     if (doc != null) {
-      return doc.copyWith(
-        avatarBytes: _localAvatarBytes,
-        userModeSwitch: _userModeSwitch,
-      );
+      return doc.copyWith(avatarBytes: _localAvatarBytes);
     }
     return ProviderProfile(
       id: authUser.id,
@@ -47,13 +43,7 @@ class ProfileNotifier extends Notifier<ProviderProfile> {
       gstinNumber: authUser.gstin ?? '',
       avatarUrl: authUser.avatarPath ?? '',
       avatarBytes: _localAvatarBytes,
-      userModeSwitch: _userModeSwitch,
     );
-  }
-
-  void setUserModeSwitch(bool value) {
-    _userModeSwitch = value;
-    state = state.copyWith(userModeSwitch: value);
   }
 
   Future<void> updateAvatar(Uint8List bytes) async {
