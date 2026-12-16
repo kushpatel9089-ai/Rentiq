@@ -4,18 +4,27 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Rentiq Admin — Live Orders &amp; Delivery Control</title>
-  <link rel="icon" type="image/svg+xml" href="../assets/logo/favicon.svg">
+  <link rel="icon" type="image/png" href="../assets/logo/favicon.png">
   <link rel="stylesheet" href="../css/variables.css">
   <link rel="stylesheet" href="../css/global.css">
   <style>
     .sub-line { font-size: 11px; color: var(--text-muted); }
-    .map-card { position: relative; border-radius: 10px; overflow: hidden; border: 1px solid var(--border-subtle); margin: 10px 0 12px; }
-    .map-card img { width: 100%; display: block; height: 118px; object-fit: cover; }
+    .map-card { position: relative; border-radius: 10px; overflow: hidden; border: 1px solid var(--border-subtle); margin: 10px 0 12px; background: #EEF2F6; cursor: pointer; }
+    .map-card img, .map-card iframe { width: 100%; display: block; height: 132px; border: 0; pointer-events: none; }
+    .map-open-btn {
+      position: absolute; right: 8px; top: 8px;
+      background: rgba(17, 24, 39, 0.88); color: #FFFFFF;
+      border: 0; border-radius: 8px; padding: 4px 9px;
+      font-size: 11px; font-weight: 600; cursor: pointer;
+      box-shadow: 0 2px 6px rgba(0,0,0,0.16);
+    }
+    .map-open-btn:hover { background: #111827; }
     .map-pill {
-      position: absolute; left: 8px; bottom: 8px;
-      background: rgba(255, 255, 255, 0.95); padding: 4px 9px;
+      position: absolute; left: 8px; right: 8px; bottom: 8px;
+      background: rgba(255, 255, 255, 0.96); padding: 5px 9px;
       border-radius: 8px; font-size: 11px; font-weight: 600;
       box-shadow: 0 2px 6px rgba(0,0,0,0.08);
+      white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
     }
     .timeline {
       display: grid; grid-template-columns: repeat(4, 1fr); gap: 4px;

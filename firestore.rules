@@ -18,6 +18,13 @@ service cloud.firestore {
       );
     }
 
+    function isNotSuspended() {
+      return isSignedIn() && (
+        !exists(/databases/$(database)/documents/users/$(request.auth.uid)) ||
+        !(get(/databases/$(database)/documents/users/$(request.auth.uid)).data.status in ['suspended', 'banned'])
+      );
+    }
+
     function isOwner(uid) {
       return isSignedIn() && request.auth.uid == uid;
     }
@@ -52,18 +59,46 @@ service cloud.firestore {
     match /admins/{docId} {
       allow read, write: if isAdmin();
     }
-
+    match /admin_sessions/{docId} {
+      allow read, write: if isAdmin();
+    }
+    match /settings/{docId} {
+      allow read: if isSignedIn() && isNotSuspended();
+      allow write: if isAdmin();
+    }
     match /audit_logs/{docId} {
       allow read, write: if isAdmin();
     }
-
-    match /settings/{docId} {
+    match /transactions/{docId} {
+      allow read: if isAdmin() || (isNotSuspended() && resource.data.userId == request.auth.uid);
+      allow write: if isAdmin();
+    }
+    match /payouts/{docId} {
       allow read, write: if isAdmin();
     }
+    match /payments/{docId} {
+      allow read: if isAdmin() || (isNotSuspended() && resource.data.userId == request.auth.uid);
+      allow write: if isAdmin();
+    }
+    match /promos/{docId} {
+      allow read: if isSignedIn() && isNotSuspended();
+      allow write: if isAdmin();
+    }
+    match /notifications/{docId} {
+      allow read: if isSignedIn() && isNotSuspended();
+      allow write: if isAdmin();
+    }
 
-    // Public client configuration (mirrored from settings/global via backend API)
-    match /app_config/{docId} {
-      allow read: if true;
+    // Shared mobile + admin collections
+    match /users/{uid} {
+      allow read: if isAdmin() || isOwner(uid);
+      allow create: if isOwner(uid) || isAdmin();
+      allow update: if isAdmin() || (isOwner(uid) && isNotSuspended() && !request.resource.data.diff(resource.data).affectedKeys().hasAny(['kycStatus', 'trustScore', 'depositHeld', 'permissions', 'status', 'statusReason', 'actedBy', 'actedAt', 'forceLogoutAt']));
+      allow delete: if isAdmin();
+    }
+
+    match /providers/{providerId} {
+      allow read: if isAdmin() || !(resource.data.status in ['suspended', 'banned', 'frozen']);
       allow write: if isAdmin();
     }
 
@@ -74,51 +109,19 @@ service cloud.firestore {
     }
 
     match /banners/{bannerId} {
-      allow read: if isAdmin() || resource.data.active == true;
-      allow write: if isAdmin();
-    }
-
-    match /sales/{saleId} {
-      allow read: if isAdmin() || resource.data.active == true;
-      allow write: if isAdmin();
-    }
-
-    match /faqs/{faqId} {
-      allow read: if isAdmin() || resource.data.active == true;
-      allow write: if isAdmin();
-    }
-
-    match /promos/{docId} {
-      allow read: if isSignedIn();
+      allow read: if true;
       allow write: if isAdmin();
     }
 
     match /products/{productId} {
-      allow read: if isAdmin()
-        || resource.data.status == 'live'
-        || (isSignedIn() && resource.data.providerId == request.auth.uid);
-      allow create, update, delete: if isAdmin();
+      allow read: if isAdmin() || (resource.data.status == 'live' && !(resource.data.providerStatus in ['suspended', 'banned', 'frozen']));
+      allow write: if isAdmin();
     }
 
-    // Users & user-owned subcollections
-    match /users/{uid} {
-      allow read: if isAdmin() || isOwner(uid);
-      allow create: if isAdmin() || (
-        isOwner(uid)
-        && request.resource.data.get('role', 'user') in ['user', 'provider']
-        && (!request.resource.data.keys().hasAny(['kycStatus', 'trustScore', 'depositHeld', 'permissions', 'status'])
-            || (request.resource.data.get('kycStatus', 'not_submitted') in ['not_submitted', 'not_uploaded', 'pending']
-                && request.resource.data.get('status', 'active') == 'active'
-                && request.resource.data.get('depositHeld', 0) == 0))
-      );
-      allow update: if isAdmin() || (
-        isOwner(uid)
-        && !request.resource.data.diff(resource.data).affectedKeys().hasAny([
-          'kycStatus', 'kycSubmittedAt', 'kycRejectedReason', 'kycPaths', 'aadhaarLast4',
-          'trustScore', 'depositHeld', 'permissions', 'status',
-          'activeRentalsCount', 'activeRentalItems', 'role'
-        ])
-      );
+    match /bookings/{bookingId} {
+      allow read: if isAdmin() || (isNotSuspended() && (resource.data.userId == request.auth.uid || resource.data.providerId == request.auth.uid));
+      allow create: if isNotSuspended();
+      allow update: if isAdmin() || (isNotSuspended() && resource.data.userId == request.auth.uid);
       allow delete: if isAdmin();
 
       match /addresses/{addressId} {
@@ -281,13 +284,8 @@ service cloud.firestore {
     }
 
     match /disputes/{disputeId} {
-      allow read: if isAdmin() || (
-        isSignedIn() && (
-          resource.data.userId == request.auth.uid
-          || resource.data.providerId == request.auth.uid
-        )
-      );
-      allow create: if isSignedIn() && request.resource.data.userId == request.auth.uid;
+      allow read: if isAdmin() || (isNotSuspended() && resource.data.userId == request.auth.uid);
+      allow create: if isNotSuspended();
       allow update, delete: if isAdmin();
     }
 

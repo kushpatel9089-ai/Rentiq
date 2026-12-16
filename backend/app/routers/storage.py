@@ -1,10 +1,13 @@
+from datetime import timedelta
 import re
+import uuid
+from urllib.parse import quote
 from typing import Dict
-
-from fastapi import APIRouter, Depends, HTTPException, UploadFile, File
+from fastapi import APIRouter, Depends, File, HTTPException, Query, UploadFile
 from pydantic import BaseModel, Field
 
-from app.core.security import ALLOWED_ADMIN_ROLES, verify_user_token
+from app.core.config import get_settings
+from app.core.security import ALLOWED_ADMIN_ROLES, verify_admin_token, verify_user_token
 from app.services.cloudinary_service import (
     delete_image,
     extract_public_id_from_url,
@@ -126,3 +129,38 @@ def remove_image(
 
     deleted = delete_image(public_id)
     return {"deleted": deleted, "publicId": public_id}
+
+
+@router.get("/signed-url")
+def get_signed_url(
+    path: str = Query(..., min_length=3),
+    _admin: Dict = Depends(verify_admin_token),
+):
+    """Generate a short-lived (15 min) signed URL for private KYC documents (admin-only)."""
+    settings = get_settings()
+    if settings.demo_mode:
+        return {"url": "../assets/images/products/macbook.svg", "path": path, "expiresInSeconds": 900}
+
+    bucket = get_bucket()
+    blob = bucket.blob(path)
+    if not blob.exists():
+        raise HTTPException(status_code=404, detail="Document file not found in Storage")
+    url = blob.generate_signed_url(version="v4", expiration=timedelta(minutes=15), method="GET")
+    return {"url": url, "path": path, "expiresInSeconds": 900}
+
+
+@router.delete("/file")
+def delete_storage_file(
+    path: str = Query(..., min_length=3),
+    _admin: Dict = Depends(verify_admin_token),
+):
+    """Delete an obsolete file from Firebase Storage (e.g., replaced category/product image)."""
+    settings = get_settings()
+    if settings.demo_mode:
+        return {"deleted": True, "path": path}
+
+    bucket = get_bucket()
+    blob = bucket.blob(path)
+    if blob.exists():
+        blob.delete()
+    return {"deleted": True, "path": path}

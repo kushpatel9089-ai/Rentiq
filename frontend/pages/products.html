@@ -4,7 +4,7 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Rentiq Admin — Manage Products</title>
-  <link rel="icon" type="image/svg+xml" href="../assets/logo/favicon.svg">
+  <link rel="icon" type="image/png" href="../assets/logo/favicon.png">
   <link rel="stylesheet" href="../css/variables.css">
   <link rel="stylesheet" href="../css/global.css">
   <style>
@@ -56,6 +56,9 @@
               <select class="form-control" id="prodCatFilter" style="width:165px;height:34px;font-size:12px;">
                 <option value="all">All Categories</option>
               </select>
+              <select class="form-control" id="prodProviderFilter" style="width:175px;height:34px;font-size:12px;">
+                <option value="all">All Providers</option>
+              </select>
               <select class="form-control" id="prodStatusFilter" style="width:145px;height:34px;font-size:12px;">
                 <option value="all">All Statuses</option>
                 <option value="live">Live</option>
@@ -78,6 +81,7 @@
                 <tr>
                   <th>Product</th>
                   <th>Category</th>
+                  <th>Listed By</th>
                   <th>Day / Week / Month</th>
                   <th>Deposit</th>
                   <th>Stock</th>

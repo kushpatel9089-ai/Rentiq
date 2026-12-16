@@ -1,27 +1,38 @@
-import { apiFetch, requireAuth } from '../services/api.js';
+import { apiFetch, clearApiCache, getFirebaseAuth, requireAuth } from '../services/api.js';
 import { renderSidebar } from '../components/sidebar.js';
 import { renderHeader } from '../components/header.js';
 import { renderPagination } from '../components/pagination.js';
+import { renderStatusBadge } from '../components/badge.js';
+import { openDocViewer } from '../components/doc-viewer.js';
 import { openModal } from '../components/modal.js';
 import { showToast } from '../components/toast.js';
 import { escapeHtml, formatINR } from '../utils/format.js';
 
 if (!requireAuth()) throw new Error('Unauthorized');
 
+const params = new URLSearchParams(window.location.search);
 let currentCategory = 'all';
+let currentProvider = params.get('provider') || 'all';
 let currentStatus = 'all';
 let currentSort = 'recent';
 let currentSearch = '';
 let currentPage = 1;
+let deepLinkProductId = params.get('id') || '';
+const fromOrders = params.get('from') === 'orders';
+
 let productsList = [];
 let categoriesList = [];
+let providersList = [];
 
 renderSidebar('products');
 renderHeader({
   breadcrumb: 'Catalog / Manage Products',
   title: 'Manage Products',
-  searchPlaceholder: 'Search product name, SKU, category...',
-  actionsHtml: `<button type="button" class="btn btn-dark" id="addProductBtn">+ Add Product</button>`,
+  searchPlaceholder: 'Search product name, SKU, category, provider...',
+  actionsHtml: `
+    ${fromOrders ? `<a href="orders.html" class="btn btn-outline">← Back to Live Orders</a>` : ''}
+    <button type="button" class="btn btn-dark" id="addProductBtn">+ Add Product</button>
+  `,
   onSearch: (q) => {
     currentSearch = q;
     currentPage = 1;
@@ -29,11 +40,13 @@ renderHeader({
   },
 });
 
-function statusBadge(s) {
-  if (s === 'live') return `<span class="badge badge-success">Live</span>`;
-  if (s === 'pending_review') return `<span class="badge badge-pending">Pending</span>`;
-  if (s === 'flagged') return `<span class="badge badge-warning">Flagged</span>`;
-  return `<span class="badge badge-neutral">Taken Down</span>`;
+async function syncProductFirestore(productId, payload) {
+  const auth = await getFirebaseAuth();
+  if (!auth) return;
+  const { getFirestore, doc, setDoc } = await import('https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js');
+  const db = getFirestore(auth.app);
+  await setDoc(doc(db, 'products', productId), { ...payload, updatedAt: new Date().toISOString() }, { merge: true });
+  clearApiCache();
 }
 
 function openProductModal(prod = null) {
@@ -43,6 +56,10 @@ function openProductModal(prod = null) {
     .map((c) => `<option value="${escapeHtml(c.id)}" data-name="${escapeHtml(c.name)}" ${(prod?.categoryId === c.id || prod?.categoryName === c.name) ? 'selected' : ''}>${escapeHtml(c.name)}</option>`)
     .join('');
 
+  const provOptions = providersList
+    .map((pr) => `<option value="${escapeHtml(pr.id)}" data-name="${escapeHtml(pr.businessName)}" ${prod?.providerId === pr.id ? 'selected' : ''}>${escapeHtml(pr.businessName)}</option>`)
+    .join('');
+
   openModal({
     title: prod ? `Edit Product — ${prod.title}` : 'Add New Product',
     bodyHtml: `
@@ -50,7 +67,11 @@ function openProductModal(prod = null) {
         <label class="form-label">Product Name *</label>
         <input class="form-control" id="pTitle" value="${escapeHtml(prod?.title || '')}" placeholder="e.g. Sony A7 IV Kit" required>
       </div>
-      <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;">
+      <div class="form-group">
+        <label class="form-label">Description</label>
+        <textarea class="form-control" id="pDesc" rows="2" placeholder="Product condition, included accessories...">${escapeHtml(prod?.description || '')}</textarea>
+      </div>
+      <div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:8px;">
         <div class="form-group">
           <label class="form-label">SKU *</label>
           <input class="form-control" id="pSku" value="${escapeHtml(prod?.sku || '')}" placeholder="RLX-CAM-101" required>
@@ -58,6 +79,10 @@ function openProductModal(prod = null) {
         <div class="form-group">
           <label class="form-label">Category *</label>
           <select class="form-control" id="pCategory">${catOptions}</select>
+        </div>
+        <div class="form-group">
+          <label class="form-label">Provider</label>
+          <select class="form-control" id="pProvider">${provOptions || `<option value="PRV-001" data-name="Apex Luxury Rentals">Apex Luxury Rentals</option>`}</select>
         </div>
       </div>
       <div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:8px;">
@@ -93,21 +118,34 @@ function openProductModal(prod = null) {
         </div>
       </div>
       <div class="form-group">
-        <label class="form-label">Product Images (Multi-upload)</label>
-        <label class="btn btn-outline btn-sm" style="cursor:pointer;width:fit-content;">
-          + Upload Images
-          <input type="file" id="pMultiImages" accept="image/*" multiple style="display:none;">
-        </label>
+        <label class="form-label">Specifications</label>
+        <input class="form-control" id="pSpecs" value="${escapeHtml(prod?.specs || '')}" placeholder="e.g. M3 Pro, 18GB RAM, 512GB SSD">
+      </div>
+      <div class="form-group">
+        <label class="form-label">Product Gallery (Upload, Paste URL, Reorder ←/→, Remove)</label>
+        <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;">
+          <label class="btn btn-outline btn-sm" style="cursor:pointer;width:fit-content;">
+            + Upload Images
+            <input type="file" id="pMultiImages" accept="image/*" multiple style="display:none;">
+          </label>
+          <input class="form-control" id="pImgUrlAdd" placeholder="Paste image URL (https://...)" style="flex:1;min-width:180px;height:32px;font-size:12px;">
+          <button type="button" class="btn btn-outline btn-sm" id="pAddUrlBtn">Add URL</button>
+        </div>
         <div class="multi-img-list" id="multiImgPreview"></div>
       </div>
     `,
     confirmLabel: prod ? 'Save Product' : 'Create Product',
     onConfirm: async (modal) => {
       const title = modal.querySelector('#pTitle').value.trim();
+      const description = modal.querySelector('#pDesc').value.trim();
+      const specs = modal.querySelector('#pSpecs').value.trim();
       const sku = modal.querySelector('#pSku').value.trim();
       const catSel = modal.querySelector('#pCategory');
       const categoryId = catSel.value;
       const categoryName = catSel.options[catSel.selectedIndex]?.dataset?.name || '';
+      const provSel = modal.querySelector('#pProvider');
+      const providerId = provSel.value;
+      const providerName = provSel.options[provSel.selectedIndex]?.dataset?.name || '';
       const pricePerDay = Number(modal.querySelector('#pDay').value || 0);
       const pricePerWeek = Number(modal.querySelector('#pWeek').value || 0);
       const pricePerMonth = Number(modal.querySelector('#pMonth').value || 0);
@@ -122,9 +160,13 @@ function openProductModal(prod = null) {
 
       const payload = {
         title,
+        description,
+        specs,
         sku,
         categoryId,
         categoryName,
+        providerId,
+        providerName,
         pricePerDay,
         pricePerWeek,
         pricePerMonth,
@@ -138,13 +180,19 @@ function openProductModal(prod = null) {
 
       try {
         if (prod) {
-          await apiFetch(`/products/${prod.id}`, { method: 'PATCH', body: JSON.stringify(payload) });
+          try {
+            await apiFetch(`/products/${prod.id}`, { method: 'PATCH', body: JSON.stringify(payload) });
+          } catch {
+            // fallback to direct Firestore sync
+          }
+          await syncProductFirestore(prod.id, payload);
           showToast('Product updated');
         } else {
-          await apiFetch('/products', { method: 'POST', body: JSON.stringify(payload) });
+          const created = await apiFetch('/products', { method: 'POST', body: JSON.stringify(payload) });
+          if (created?.id) await syncProductFirestore(created.id, payload);
           showToast('Product created');
         }
-        loadProducts();
+        loadProducts(true);
       } catch (err) {
         showToast(err.message, 'error');
         return false;
@@ -157,15 +205,26 @@ function openProductModal(prod = null) {
     if (!box) return;
     box.innerHTML = images
       .map((url, idx) => `
-        <div class="multi-img-chip">
-          <img src="${escapeHtml(url)}" alt="img" onerror="this.src='../assets/images/products/macbook.svg'">
+        <div class="multi-img-chip" style="width:74px;height:56px;">
+          <img src="${escapeHtml(url)}" alt="img" class="gallery-zoom-img" data-url="${escapeHtml(url)}" style="cursor:pointer;" onerror="this.src='../assets/images/products/macbook.svg'">
           <button type="button" class="multi-img-remove" data-idx="${idx}" title="Remove">×</button>
+          ${idx > 0 ? `<button type="button" class="img-left" data-idx="${idx}" title="Move left" style="position:absolute;bottom:2px;left:2px;background:rgba(17,24,39,0.75);color:#fff;font-size:10px;border-radius:4px;padding:0 4px;">←</button>` : ''}
         </div>
       `)
       .join('');
+    box.querySelectorAll('.gallery-zoom-img').forEach((im) => {
+      im.onclick = () => openDocViewer({ title: prod?.title || 'Product Image', url: im.dataset.url });
+    });
     box.querySelectorAll('.multi-img-remove').forEach((b) => {
       b.onclick = () => {
         images.splice(Number(b.dataset.idx), 1);
+        renderImgPreviews();
+      };
+    });
+    box.querySelectorAll('.img-left').forEach((b) => {
+      b.onclick = () => {
+        const i = Number(b.dataset.idx);
+        [images[i - 1], images[i]] = [images[i], images[i - 1]];
         renderImgPreviews();
       };
     });
@@ -173,6 +232,17 @@ function openProductModal(prod = null) {
 
   setTimeout(() => {
     renderImgPreviews();
+    const urlAddBtn = document.getElementById('pAddUrlBtn');
+    const urlAddInp = document.getElementById('pImgUrlAdd');
+    if (urlAddBtn && urlAddInp) {
+      urlAddBtn.onclick = () => {
+        const u = urlAddInp.value.trim();
+        if (!u) return;
+        images.push(u);
+        urlAddInp.value = '';
+        renderImgPreviews();
+      };
+    }
     const inp = document.getElementById('pMultiImages');
     if (inp) {
       inp.onchange = async () => {
@@ -196,7 +266,7 @@ function openProductModal(prod = null) {
 function renderTable() {
   const tbody = document.getElementById('productsTableBody');
   if (!productsList.length) {
-    tbody.innerHTML = `<tr><td colspan="9" style="text-align:center;color:var(--text-muted);padding:24px;">No products match your filter.</td></tr>`;
+    tbody.innerHTML = `<tr><td colspan="10" class="empty-state">No products match your filter.</td></tr>`;
     return;
   }
 
@@ -208,7 +278,7 @@ function renderTable() {
         <tr>
           <td>
             <div style="display:flex;align-items:center;gap:10px;">
-              <img class="prod-thumb" src="${escapeHtml(thumb)}" alt="${escapeHtml(p.title)}" onerror="this.src='../assets/images/products/macbook.svg'">
+              <img class="prod-thumb prod-view-img" data-title="${escapeHtml(p.title)}" data-url="${escapeHtml(thumb)}" style="cursor:pointer;" loading="lazy" src="${escapeHtml(thumb)}" alt="${escapeHtml(p.title)}" onerror="this.src='../assets/images/products/macbook.svg'">
               <div>
                 <strong>${escapeHtml(p.title)}</strong>
                 <div class="sub-line">${escapeHtml(p.sku)}</div>
@@ -216,6 +286,12 @@ function renderTable() {
             </div>
           </td>
           <td>${escapeHtml(p.categoryName)}</td>
+          <td>
+            <a href="providers.html?id=${encodeURIComponent(p.providerId || '')}" style="font-weight:600;color:var(--accent-mint-text);text-decoration:underline;">
+              ${escapeHtml(p.providerName || 'Provider')}
+            </a>
+            <div class="sub-line">${escapeHtml(p.providerEmail || p.providerPhone || '')}</div>
+          </td>
           <td class="tabular-nums">
             <strong>${formatINR(p.pricePerDay)}</strong>/d
             <div class="sub-line">${formatINR(p.pricePerWeek || p.pricePerDay * 6)}/w • ${formatINR(p.pricePerMonth || p.pricePerDay * 20)}/m</div>
@@ -229,7 +305,7 @@ function renderTable() {
             </label>
           </td>
           <td class="tabular-nums">${p.rating ?? 4.8} <span style="color:var(--status-star);">★</span></td>
-          <td>${statusBadge(p.status)}</td>
+          <td>${renderStatusBadge(p.status)}</td>
           <td style="text-align:right;">
             <button type="button" class="btn btn-outline btn-sm edit-prod-btn" data-id="${p.id}">Edit</button>
             <button type="button" class="btn btn-danger-outline btn-sm del-prod-btn" data-id="${p.id}">Delete</button>
@@ -239,13 +315,22 @@ function renderTable() {
     })
     .join('');
 
+  tbody.querySelectorAll('.prod-view-img').forEach((im) => {
+    im.onclick = () => openDocViewer({ title: im.dataset.title, url: im.dataset.url });
+  });
+
   tbody.querySelectorAll('.avail-toggle').forEach((tog) => {
     tog.onchange = async () => {
       try {
-        await apiFetch(`/products/${tog.dataset.id}`, {
-          method: 'PATCH',
-          body: JSON.stringify({ available: tog.checked }),
-        });
+        try {
+          await apiFetch(`/products/${tog.dataset.id}`, {
+            method: 'PATCH',
+            body: JSON.stringify({ available: tog.checked }),
+          });
+        } catch {
+          // fallback
+        }
+        await syncProductFirestore(tog.dataset.id, { available: tog.checked });
         showToast(`Availability ${tog.checked ? 'enabled' : 'disabled'}`);
       } catch (err) {
         tog.checked = !tog.checked;
@@ -285,13 +370,15 @@ function renderTable() {
   });
 }
 
-async function loadProducts() {
+async function loadProducts(skipCache = false) {
   try {
     const data = await apiFetch(
-      `/products?category=${encodeURIComponent(currentCategory)}&status=${currentStatus}&sort=${currentSort}&search=${encodeURIComponent(currentSearch)}&page=${currentPage}&limit=10`
+      `/products?category=${encodeURIComponent(currentCategory)}&provider=${encodeURIComponent(currentProvider)}&status=${currentStatus}&sort=${currentSort}&search=${encodeURIComponent(currentSearch)}&page=${currentPage}&limit=10`,
+      { skipCache }
     );
     productsList = data.items || [];
     categoriesList = data.categories || [];
+    providersList = data.providers || [];
 
     const catSel = document.getElementById('prodCatFilter');
     const prevCat = catSel.value;
@@ -299,6 +386,14 @@ async function loadProducts() {
       .map((c) => `<option value="${escapeHtml(c.id)}">${escapeHtml(c.name)}</option>`)
       .join('');
     catSel.value = prevCat || 'all';
+
+    const provSel = document.getElementById('prodProviderFilter');
+    if (provSel) {
+      provSel.innerHTML = `<option value="all">All Providers</option>` + providersList
+        .map((pr) => `<option value="${escapeHtml(pr.id)}">${escapeHtml(pr.businessName)}</option>`)
+        .join('');
+      provSel.value = currentProvider || 'all';
+    }
 
     const stats = data.stats || {};
     document.getElementById('prodTotal').textContent = String(stats.totalAll ?? data.total ?? productsList.length);
@@ -317,6 +412,14 @@ async function loadProducts() {
         loadProducts();
       },
     });
+
+    if (deepLinkProductId) {
+      const targetId = deepLinkProductId;
+      deepLinkProductId = '';
+      const found = productsList.find((p) => p.id === targetId);
+      if (found) openProductModal(found);
+      else showToast(`Product '${targetId}' was deleted or not found`, 'error');
+    }
   } catch (err) {
     showToast(err.message, 'error');
   }
@@ -324,6 +427,11 @@ async function loadProducts() {
 
 document.getElementById('prodCatFilter').onchange = (e) => {
   currentCategory = e.target.value;
+  currentPage = 1;
+  loadProducts();
+};
+document.getElementById('prodProviderFilter').onchange = (e) => {
+  currentProvider = e.target.value;
   currentPage = 1;
   loadProducts();
 };

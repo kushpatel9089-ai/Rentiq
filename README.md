@@ -1,6 +1,6 @@
-# Rentiq Platform — Flutter Marketplace + FastAPI Backend + Admin Panel
+# Rentiq Admin Panel
 
-Rentiq is a full-stack multi-role rental marketplace (**Renter**, **Provider**, and **Admin Panel**) powered by Firebase (`rentiq-8220f`) and a Python FastAPI service on Render.
+Full-stack web admin panel for **Rentiq**, built with **HTML5 / CSS3 / Vanilla ES Modules** on the frontend and **Python FastAPI + Firebase Admin SDK** on the backend.
 
 ---
 

@@ -4,7 +4,7 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Rentiq Admin — Executive Overview Dashboard</title>
-  <link rel="icon" type="image/svg+xml" href="../assets/logo/favicon.svg">
+  <link rel="icon" type="image/png" href="../assets/logo/favicon.png">
   <link rel="stylesheet" href="../css/variables.css">
   <link rel="stylesheet" href="../css/global.css">
   <script defer src="https://cdn.jsdelivr.net/npm/chart.js@4.4.7/dist/chart.umd.min.js"></script>
@@ -181,10 +181,38 @@
             </div>
           </div>
         </section>
+
+        <!-- App Carousel / Banners Control -->
+        <section class="card">
+          <div class="card-header">
+            <div>
+              <h2 class="card-title">App Carousel &amp; Hero Banners</h2>
+              <div class="card-subtitle">Control slides displayed in the mobile app home carousel (Firestore: banners)</div>
+            </div>
+            <button type="button" class="btn btn-dark btn-sm" id="addBannerBtn">+ Add Slide</button>
+          </div>
+          <div class="table-wrap">
+            <table class="data-table">
+              <thead>
+                <tr>
+                  <th>Slide</th>
+                  <th>CTA &amp; Price Tag</th>
+                  <th>Target Category / Product</th>
+                  <th>Order</th>
+                  <th>Active</th>
+                  <th style="text-align:right;">Actions</th>
+                </tr>
+              </thead>
+              <tbody id="carouselTableBody">
+                <tr><td colspan="6" class="empty-state">Loading carousel slides...</td></tr>
+              </tbody>
+            </table>
+          </div>
+        </section>
       </main>
     </div>
   </div>
 
-  <script type="module" src="../js/pages/dashboard.js"></script>
+  <script type="module" src="../js/pages/dashboard.js?v=20261215"></script>
 </body>
 </html>

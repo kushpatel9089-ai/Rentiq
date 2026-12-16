@@ -11,10 +11,20 @@ class UserCreate(BaseModel):
 
 
 class UserUpdate(BaseModel):
+    name: Optional[str] = Field(default=None, min_length=2, max_length=120)
+    email: Optional[EmailStr] = None
+    phone: Optional[str] = Field(default=None, min_length=10, max_length=20)
+    city: Optional[str] = Field(default=None, min_length=2, max_length=80)
     kycStatus: Optional[str] = None
     status: Optional[str] = None
+    statusReason: Optional[str] = None
     trustScore: Optional[int] = Field(default=None, ge=0, le=100)
     permissions: Optional[Dict[str, bool]] = None
+
+
+class StatusActionRequest(BaseModel):
+    status: str = Field(default="suspended", pattern="^(active|suspended|banned)$")
+    reason: Optional[str] = ""
 
 
 class DepositAdjustRequest(BaseModel):
@@ -26,15 +36,29 @@ class DepositAdjustRequest(BaseModel):
 class ProviderCreate(BaseModel):
     businessName: str = Field(..., min_length=2, max_length=140)
     ownerName: str = Field(..., min_length=2, max_length=120)
+    email: Optional[EmailStr] = None
+    phone: Optional[str] = None
     category: str
     gstin: str = Field(..., min_length=10, max_length=20)
     commissionRate: int = Field(default=12, ge=0, le=50)
 
 
 class ProviderControlsUpdate(BaseModel):
+    businessName: Optional[str] = Field(default=None, min_length=2, max_length=140)
+    ownerName: Optional[str] = Field(default=None, min_length=2, max_length=120)
+    email: Optional[EmailStr] = None
+    phone: Optional[str] = None
+    category: Optional[str] = None
+    address: Optional[str] = None
+    city: Optional[str] = None
+    gstin: Optional[str] = None
+    pan: Optional[str] = None
+    bankDetails: Optional[Dict[str, Any]] = None
     commissionRate: Optional[int] = Field(default=None, ge=0, le=50)
     status: Optional[str] = None
+    statusReason: Optional[str] = None
     kycStatus: Optional[str] = None
+    kycRejectedReason: Optional[str] = None
     controls: Optional[Dict[str, bool]] = None
 
 
@@ -45,6 +69,7 @@ class AdminProfileUpdate(BaseModel):
 
 class ProductCreate(BaseModel):
     title: str = Field(..., min_length=2, max_length=140)
+    description: Optional[str] = ""
     sku: str = Field(..., min_length=2, max_length=40)
     providerId: str = "PRV-001"
     providerName: str = "Apex Luxury Rentals"
@@ -56,6 +81,7 @@ class ProductCreate(BaseModel):
     depositAmount: int = Field(..., ge=0)
     stock: int = Field(default=1, ge=0)
     available: bool = True
+    specs: Optional[str] = ""
     imageUrl: Optional[str] = ""
     images: List[str] = Field(default_factory=list)
     status: str = "live"
@@ -65,6 +91,7 @@ class ProductCreate(BaseModel):
 
 class ProductUpdate(BaseModel):
     title: Optional[str] = None
+    description: Optional[str] = None
     sku: Optional[str] = None
     categoryId: Optional[str] = None
     categoryName: Optional[str] = None
@@ -76,6 +103,7 @@ class ProductUpdate(BaseModel):
     depositAmount: Optional[int] = Field(default=None, ge=0)
     stock: Optional[int] = Field(default=None, ge=0)
     available: Optional[bool] = None
+    specs: Optional[str] = None
     imageUrl: Optional[str] = None
     images: Optional[List[str]] = None
     status: Optional[str] = None
@@ -91,6 +119,8 @@ class BulkProductAction(BaseModel):
 
 class CategoryCreate(BaseModel):
     name: str = Field(..., min_length=2, max_length=80)
+    description: Optional[str] = ""
+    sortOrder: int = Field(default=0, ge=0)
     maxDailyRate: int = Field(default=2500, ge=0)
     minDepositMultiplier: int = Field(default=10, ge=1)
     kycLevelRequired: str = "KYC Level 1"
@@ -101,6 +131,8 @@ class CategoryCreate(BaseModel):
 
 class CategoryUpdate(BaseModel):
     name: Optional[str] = Field(default=None, min_length=2, max_length=80)
+    description: Optional[str] = None
+    sortOrder: Optional[int] = Field(default=None, ge=0)
     maxDailyRate: Optional[int] = Field(default=None, ge=0)
     minDepositMultiplier: Optional[int] = Field(default=None, ge=1)
     kycLevelRequired: Optional[str] = None

@@ -1,7 +1,17 @@
-/* RentLux Admin Design Tokens — Extracted directly from design screens */
+/* Rentiq Admin Design Tokens — Extracted directly from design screens */
 :root {
   /* Typography */
   --font-sans: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+
+  /* Login Screen Tokens (from login-new design) */
+  --login-left-bg: #161719;
+  --login-right-bg: #F7F7F9;
+  --login-dark-card: #1E1C21;
+  --login-mint-card: #DDF7EC;
+  --login-lav-card: #EDECFE;
+  --login-btn-dark: #151618;
+  --login-badge-lav: #E6DFFF;
+  --login-badge-mint: #C5F5DF;
 
   /* Surfaces */
   --bg-sidebar: #17181A;
@@ -38,17 +48,28 @@
   --border-card: #EAECF0;
   --border-dark: #2E3034;
 
-  /* Semantic & Status */
-  --status-success-bg: #DCFCE7;
-  --status-success-text: #15803D;
-  --status-pending-bg: #EDE9FE;
-  --status-pending-text: #5B21B6;
-  --status-warning-bg: #FEF3C7;
-  --status-warning-text: #B45309;
+  /* Semantic & Status (Issue 10: consistent KYC & status tokens) */
+  --status-pending: #F59E0B;
+  --status-pending-bg: #FEF3C7;
+  --status-pending-text: #B45309;
+  --status-verified: #10B981;
+  --status-verified-bg: #DCFCE7;
+  --status-verified-text: #15803D;
+  --status-not-uploaded: #F97316;
+  --status-not-uploaded-bg: #FFEDD5;
+  --status-not-uploaded-text: #C2410C;
+  --status-rejected: #EF4444;
+  --status-rejected-bg: #FEE2E2;
+  --status-rejected-text: #B91C1C;
+
+  --status-success-bg: var(--status-verified-bg);
+  --status-success-text: var(--status-verified-text);
+  --status-warning-bg: var(--status-pending-bg);
+  --status-warning-text: var(--status-pending-text);
   --status-star: #F59E0B;
-  --status-danger-bg: #FFD5CF;
+  --status-danger-bg: var(--status-rejected-bg);
   --status-danger-border: #FCA5A5;
-  --status-danger-text: #B91C1C;
+  --status-danger-text: var(--status-rejected-text);
   --status-neutral-bg: #F3F4F6;
   --status-neutral-text: #374151;
   --status-dark-bg: #1F2937;

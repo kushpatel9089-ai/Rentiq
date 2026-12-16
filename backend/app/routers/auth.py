@@ -5,7 +5,6 @@ import secrets
 from datetime import datetime, timedelta, timezone
 from typing import Any, Dict
 import uuid
-
 from fastapi import APIRouter, Depends, HTTPException, Request, status
 from slowapi import Limiter
 from slowapi.util import get_remote_address
@@ -509,3 +508,49 @@ def update_profile(payload: AdminProfileUpdate, admin: Dict = Depends(verify_adm
 
     store.add_audit(f"Admin {admin.get('email')} updated profile")
     return get_me(admin)
+
+
+@router.post("/sessions/register")
+def register_session(request: Request, admin: Dict = Depends(verify_admin_token)):
+    """Record or heartbeat an active admin browser session."""
+    ua = request.headers.get("user-agent", "Unknown")
+    browser = "Chrome" if "Chrome" in ua else "Edge" if "Edg" in ua else "Firefox" if "Firefox" in ua else "Safari" if "Safari" in ua else "Browser"
+    device = "Mobile" if "Mobile" in ua else "Windows" if "Windows" in ua else "macOS" if "Mac" in ua else "Desktop"
+    ip = request.headers.get("x-forwarded-for", request.client.host if request.client else "127.0.0.1").split(",")[0].strip()
+    sid = request.headers.get("x-session-id") or f"SES-{uuid.uuid4().hex[:8].upper()}"
+
+    existing = store.get_doc("admin_sessions", sid)
+    if existing and existing.get("revoked"):
+        raise HTTPException(status_code=401, detail="This admin session was revoked")
+
+    session_doc = {
+        "id": sid,
+        "uid": admin.get("uid", ""),
+        "email": admin.get("email", ""),
+        "device": device,
+        "browser": browser,
+        "ip": ip,
+        "lastActiveAt": now_iso(),
+        "revoked": False,
+    }
+    if existing:
+        store.update_doc("admin_sessions", sid, {"lastActiveAt": session_doc["lastActiveAt"], "ip": ip})
+    else:
+        store.create_doc("admin_sessions", session_doc, doc_id=sid)
+    return session_doc
+
+
+@router.get("/sessions")
+def list_sessions(_admin: Dict = Depends(verify_admin_token)):
+    items = [s for s in store.list_collection("admin_sessions") if not s.get("revoked")]
+    items.sort(key=lambda x: str(x.get("lastActiveAt", "")), reverse=True)
+    return {"items": items}
+
+
+@router.post("/sessions/{session_id}/revoke")
+def revoke_session(session_id: str, admin: Dict = Depends(verify_admin_token)):
+    updated = store.update_doc("admin_sessions", session_id, {"revoked": True, "revokedAt": now_iso()})
+    if not updated:
+        raise HTTPException(status_code=404, detail="Session not found")
+    store.add_audit(f"{admin.get('email', 'admin')} revoked session {session_id}")
+    return {"revoked": True, "id": session_id}

@@ -673,9 +673,9 @@ def override_booking(
         updates["days"] = int(booking.get("days", 1)) + extra
         store.add_audit(f"Extended {booking['orderCode']} by {extra} days")
     elif payload.action == "force_cancel":
-        updates["stage"] = "cancelled"
-        updates["trackingSteps"] = _build_tracking_steps("cancelled", "just now")
-        _release_product_dates(booking)
+        if "cancelled" not in timeline:
+            timeline.append("cancelled")
+        updates.update({"stage": "cancelled", "timeline": timeline})
         store.add_audit(f"Force cancelled & refunded {booking['orderCode']}")
 
     return store.update_doc("bookings", booking_id, updates)

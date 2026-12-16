@@ -6,7 +6,7 @@
       "ignore": ["firebase.json", "**/.*", "**/node_modules/**"],
       "headers": [
         {
-          "source": "**/*.@(css|js|svg|png|jpg|webp)",
+          "source": "**/*.@(svg|png|jpg|webp)",
           "headers": [
             {
               "key": "Cache-Control",
@@ -15,11 +15,20 @@
           ]
         },
         {
+          "source": "**/*.@(html|js|css)",
+          "headers": [
+            {
+              "key": "Cache-Control",
+              "value": "no-store, no-cache, must-revalidate, max-age=0"
+            }
+          ]
+        },
+        {
           "source": "{/,index.html,manifest.json}",
           "headers": [
             {
               "key": "Cache-Control",
-              "value": "no-cache, no-store, must-revalidate"
+              "value": "no-store, no-cache, must-revalidate, max-age=0"
             }
           ]
         }
