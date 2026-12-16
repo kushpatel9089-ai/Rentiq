@@ -26,8 +26,8 @@ class OnboardingPageIndicator extends StatelessWidget {
           child: Padding(
             padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 6),
             child: AnimatedContainer(
-              duration: const Duration(milliseconds: 220),
-              curve: Curves.easeInOut,
+              duration: const Duration(milliseconds: 350),
+              curve: Curves.easeInOutCubic,
               width: isActive ? 22 : 7,
               height: 7,
               decoration: BoxDecoration(

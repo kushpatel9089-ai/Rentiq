@@ -8,6 +8,7 @@ abstract final class AppConstants {
   static const Duration otpExpiryDuration = Duration(minutes: 5);
 
   // Dashboard & Promotions
+  static const Duration onboardingAutoAdvanceDuration = Duration(seconds: 3);
   static const Duration carouselAutoAdvanceDuration = Duration(seconds: 3);
   static const Duration saleCountdownDuration = Duration(
     hours: 4,
