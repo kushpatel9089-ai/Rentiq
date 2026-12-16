@@ -1,0 +1,16 @@
+{
+  "name": "Rentiq Admin",
+  "short_name": "Rentiq",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "background_color": "#FFFFFF",
+  "theme_color": "#1B1C20",
+  "icons": [
+    {
+      "src": "assets/logo/favicon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml"
+    }
+  ]
+}

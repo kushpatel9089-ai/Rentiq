@@ -2,9 +2,16 @@
 <html lang="en">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Download Rentiq for Android</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-title" content="Rentiq" />
+  <meta name="theme-color" content="#1B1C20" />
+  <title>Rentiq</title>
   <link rel="icon" type="image/png" href="rentiq-logo.png" />
+  <link rel="apple-touch-icon" sizes="180x180" href="icons/apple-touch-icon-180.png" />
+  <link rel="manifest" href="manifest.json" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet" />
@@ -13,23 +20,48 @@
       --bg: #F8F9FA;
       --card: #FFFFFF;
       --dark: #1B1C20;
+      --on-dark: #FFFFFF;
+      --dark-muted: #C6C9D1;
       --mint-bg: #D8F2E9;
       --mint-text: #356157;
       --text: #1A1B1E;
       --muted: #686868;
       --border: #EAEAEA;
+      --surface-subtle: #F3F4F6;
+      --overlay: rgba(17, 18, 22, 0.55);
+      --shadow-card: rgba(17, 18, 22, 0.08);
+      --focus-ring: rgba(53, 97, 87, 0.35);
     }
-    * { box-sizing: border-box; margin: 0; padding: 0; }
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+
+    html {
+      height: 100%;
+    }
+
     body {
       font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
       background: var(--bg);
       color: var(--text);
-      min-height: 100vh;
+      min-height: 100dvh;
       display: flex;
       align-items: center;
       justify-content: center;
-      padding: 24px 16px;
+      padding:
+        max(20px, env(safe-area-inset-top))
+        max(16px, env(safe-area-inset-right))
+        max(20px, env(safe-area-inset-bottom))
+        max(16px, env(safe-area-inset-left));
     }
+
+    input, textarea, select {
+      font-size: 16px;
+    }
+
     .shell {
       width: 100%;
       max-width: 780px;
@@ -37,33 +69,54 @@
       border: 1px solid var(--border);
       border-radius: 24px;
       overflow: hidden;
-      box-shadow: 0 18px 48px rgba(17, 18, 22, 0.08);
+      box-shadow: 0 18px 48px var(--shadow-card);
       display: grid;
       grid-template-columns: 1.25fr 0.85fr;
     }
-    @media (max-width: 720px) {
-      .shell { grid-template-columns: 1fr; }
+
+    .shell.shell-single {
+      grid-template-columns: 1fr;
+      max-width: 520px;
     }
+
+    @media (max-width: 720px) {
+      .shell {
+        grid-template-columns: 1fr;
+      }
+      .main {
+        padding: 26px 20px;
+      }
+      .side {
+        padding: 28px 20px;
+      }
+    }
+
     .main {
       padding: 36px 32px;
       display: flex;
       flex-direction: column;
-      gap: 18px;
+      gap: 16px;
+      min-width: 0;
     }
+
     .brand {
       display: flex;
       align-items: center;
       gap: 14px;
+      min-width: 0;
     }
+
     .brand img {
       width: 56px;
       height: 56px;
+      flex-shrink: 0;
       border-radius: 14px;
       object-fit: contain;
       border: 1px solid var(--border);
-      background: #FFF;
+      background: var(--card);
       padding: 4px;
     }
+
     .badge {
       display: inline-block;
       background: var(--mint-bg);
@@ -72,43 +125,134 @@
       font-weight: 600;
       padding: 5px 12px;
       border-radius: 999px;
+      max-width: 100%;
     }
-    h1 { font-size: 28px; letter-spacing: -0.02em; }
-    .sub { color: var(--muted); font-size: 14.5px; line-height: 1.55; }
+
+    h1 {
+      font-size: 28px;
+      letter-spacing: -0.02em;
+    }
+
+    .sub {
+      color: var(--muted);
+      font-size: 14.5px;
+      line-height: 1.55;
+    }
+
+    .install-section {
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+    }
+
+    .honest-note {
+      background: var(--surface-subtle);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 12px 14px;
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+    }
+
+    .honest-note strong {
+      font-size: 13.5px;
+      color: var(--text);
+    }
+
+    .honest-note p {
+      font-size: 12.5px;
+      line-height: 1.45;
+      color: var(--muted);
+    }
+
+    .cta-stack {
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+
     .download-btn {
+      width: 100%;
+      min-height: 48px;
       display: inline-flex;
       align-items: center;
       justify-content: center;
       gap: 10px;
       background: var(--dark);
-      color: #FFF;
+      color: var(--on-dark);
       text-decoration: none;
+      border: 1px solid var(--dark);
+      font-family: inherit;
       font-weight: 600;
-      font-size: 16px;
-      padding: 15px 24px;
+      font-size: 15.5px;
+      padding: 14px 20px;
       border-radius: 999px;
+      cursor: pointer;
       transition: opacity 0.15s ease;
     }
-    .download-btn:hover { opacity: 0.9; }
+
+    .download-btn:hover {
+      opacity: 0.9;
+    }
+
+    .secondary-btn {
+      width: 100%;
+      min-height: 48px;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+      background: var(--card);
+      color: var(--text);
+      text-decoration: none;
+      border: 1.5px solid var(--border);
+      font-family: inherit;
+      font-weight: 600;
+      font-size: 15px;
+      padding: 12px 20px;
+      border-radius: 999px;
+      cursor: pointer;
+      transition: background 0.15s ease;
+    }
+
+    .secondary-btn:hover {
+      background: var(--surface-subtle);
+    }
+
+    .download-btn:focus-visible,
+    .secondary-btn:focus-visible,
+    .icon-close-btn:focus-visible {
+      outline: 3px solid var(--focus-ring);
+      outline-offset: 2px;
+    }
+
     .secondary-links {
       display: flex;
       flex-wrap: wrap;
       gap: 14px;
       font-size: 13px;
     }
+
     .secondary-links a {
       color: var(--mint-text);
       font-weight: 600;
       text-decoration: none;
     }
+
     .steps {
-      margin-top: 6px;
+      margin-top: 2px;
       background: var(--bg);
       border: 1px solid var(--border);
       border-radius: 16px;
       padding: 16px 18px;
     }
-    .steps h2 { font-size: 14px; margin-bottom: 10px; }
+
+    .steps h2 {
+      font-size: 14px;
+      margin-bottom: 10px;
+    }
+
     .steps ol {
       padding-left: 18px;
       display: flex;
@@ -118,9 +262,10 @@
       font-size: 13px;
       line-height: 1.45;
     }
+
     .side {
       background: var(--dark);
-      color: #FFF;
+      color: var(--on-dark);
       padding: 36px 28px;
       display: flex;
       flex-direction: column;
@@ -129,8 +274,9 @@
       text-align: center;
       gap: 16px;
     }
+
     .qr-card {
-      background: #FFF;
+      background: var(--card);
       padding: 14px;
       border-radius: 18px;
       width: 210px;
@@ -139,51 +285,554 @@
       align-items: center;
       justify-content: center;
     }
-    .qr-card img { width: 100%; height: 100%; display: block; }
-    .side p { font-size: 13px; color: #C6C9D1; line-height: 1.5; max-width: 230px; }
+
+    .qr-card img {
+      width: 100%;
+      height: 100%;
+      display: block;
+    }
+
+    .side p {
+      font-size: 13px;
+      color: var(--dark-muted);
+      line-height: 1.5;
+      max-width: 230px;
+    }
+
+    .modal-backdrop {
+      position: fixed;
+      inset: 0;
+      z-index: 50;
+      background: var(--overlay);
+      display: flex;
+      align-items: flex-end;
+      justify-content: center;
+      padding:
+        16px
+        16px
+        max(16px, env(safe-area-inset-bottom))
+        16px;
+    }
+
+    .modal-backdrop[hidden] {
+      display: none;
+    }
+
+    @media (min-width: 600px) {
+      .modal-backdrop {
+        align-items: center;
+      }
+    }
+
+    .modal-sheet {
+      width: 100%;
+      max-width: 440px;
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 24px;
+      padding: 22px 20px;
+      box-shadow: 0 18px 48px var(--shadow-card);
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+      max-height: 88dvh;
+      overflow-y: auto;
+    }
+
+    .modal-header {
+      display: flex;
+      align-items: flex-start;
+      justify-content: space-between;
+      gap: 12px;
+    }
+
+    .modal-header h2 {
+      font-size: 19px;
+      line-height: 1.25;
+      margin-top: 6px;
+    }
+
+    .icon-close-btn {
+      min-width: 40px;
+      min-height: 40px;
+      border-radius: 999px;
+      border: 1px solid var(--border);
+      background: var(--surface-subtle);
+      color: var(--text);
+      font-size: 18px;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      flex-shrink: 0;
+    }
+
+    .guide-list {
+      list-style: none;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+
+    .guide-item {
+      display: flex;
+      align-items: flex-start;
+      gap: 12px;
+      padding: 10px 12px;
+      background: var(--bg);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+    }
+
+    .guide-icon {
+      width: 34px;
+      height: 34px;
+      border-radius: 10px;
+      background: var(--mint-bg);
+      color: var(--mint-text);
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      flex-shrink: 0;
+    }
+
+    .guide-icon svg {
+      width: 18px;
+      height: 18px;
+    }
+
+    .guide-text {
+      font-size: 13.5px;
+      line-height: 1.45;
+      color: var(--text);
+      padding-top: 2px;
+    }
+
+    .modal-actions {
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+
+    .sw-toast {
+      position: fixed;
+      left: 50%;
+      bottom: max(16px, env(safe-area-inset-bottom));
+      transform: translateX(-50%);
+      z-index: 60;
+      background: var(--dark);
+      color: var(--on-dark);
+      border: 1px solid var(--border);
+      border-radius: 999px;
+      padding: 12px 18px;
+      font-size: 13.5px;
+      font-weight: 600;
+      box-shadow: 0 12px 32px var(--shadow-card);
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      gap: 10px;
+      white-space: nowrap;
+    }
+
+    .sw-toast[hidden] {
+      display: none;
+    }
   </style>
 </head>
 <body>
-  <div class="shell">
+  <div id="app-shell" class="shell">
     <main class="main">
       <div class="brand">
         <img src="rentiq-logo.png" alt="Rentiq Logo" />
         <div>
-          <h1>Rentiq</h1>
-          <span class="badge">Android v1.0.7+8 • Signed Release APK</span>
+          <h1 id="app-title">Rentiq</h1>
+          <span id="platform-badge" class="badge"></span>
         </div>
       </div>
 
-      <p class="sub">
-        Rent flagship cameras, MacBooks, gaming consoles, bikes, and gear for a day, week, or month — or list your items as a verified Provider.
-      </p>
+      <p id="app-subtitle" class="sub"></p>
 
-      <a class="download-btn" href="https://github.com/kushpatel9089-ai/Rentiq/releases/latest/download/app-release.apk">
-        Download APK (Android) &rarr;
-      </a>
-
-      <div class="secondary-links">
-        <a href="https://github.com/kushpatel9089-ai/Rentiq/releases" target="_blank" rel="noopener">View All Releases</a>
-        <a href="https://rentiq-app-8220f.web.app" target="_blank" rel="noopener">Open Web App Version</a>
+      <div id="install-section" class="install-section">
+        <div id="honest-note-box" class="honest-note" hidden></div>
+        <div id="cta-container" class="cta-stack"></div>
+        <div id="secondary-links" class="secondary-links"></div>
+        <div id="inline-steps" class="steps" hidden></div>
       </div>
 
-      <div class="steps">
-        <h2>How to install on Android</h2>
-        <ol>
-          <li>Tap <strong>Download APK (Android)</strong> above and wait for <code>app-release.apk</code> to finish downloading.</li>
-          <li>Open the downloaded file. If prompted, tap <strong>Settings → Allow install from unknown sources</strong> for your browser/Files app.</li>
-          <li>If Google Play Protect shows an "Unknown app" prompt (for direct APK installs outside Play Store), tap <strong>More details → Install anyway</strong>.</li>
-        </ol>
-      </div>
+      <div id="standalone-section" class="cta-stack" hidden></div>
     </main>
 
-    <aside class="side">
+    <aside id="qr-panel" class="side">
       <div class="qr-card">
         <img src="qr-download.svg" alt="QR Code to Rentiq Download Page" />
       </div>
-      <div style="font-weight:600; font-size:15px;">Scan on Your Phone</div>
-      <p>Point your phone camera at this QR code to open <strong>rentiq-download-8220f.web.app</strong> and install Rentiq.</p>
+      <div id="qr-title" style="font-weight:600; font-size:15px;"></div>
+      <p id="qr-caption"></p>
     </aside>
   </div>
+
+  <div id="ios-install-modal" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="modal-title" hidden>
+    <div class="modal-sheet">
+      <div class="modal-header">
+        <div>
+          <span id="modal-browser-badge" class="badge"></span>
+          <h2 id="modal-title"></h2>
+        </div>
+        <button id="modal-close-btn" type="button" class="icon-close-btn" aria-label="Close">×</button>
+      </div>
+      <div id="modal-honest-note" class="honest-note"></div>
+      <ol id="modal-steps" class="guide-list"></ol>
+      <div id="modal-actions" class="modal-actions"></div>
+    </div>
+  </div>
+
+  <button id="sw-update-toast" type="button" class="sw-toast" hidden></button>
+
+  <script>
+    (function () {
+      const ICONS = {
+        share: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 16V4"/><path d="m7 9 5-5 5 5"/><path d="M5 14v5a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-5"/></svg>',
+        add: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="4"/><path d="M12 8v8"/><path d="M8 12h8"/></svg>',
+        check: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg>',
+        home: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 10.5 12 3l9 7.5"/><path d="M5 10v10h14V10"/><path d="M9 20v-6h6v6"/></svg>',
+        dots: '<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><circle cx="5" cy="12" r="2"/><circle cx="12" cy="12" r="2"/><circle cx="19" cy="12" r="2"/></svg>',
+        safari: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><polygon points="10 10 16 8 14 14 8 16 10 10"/></svg>',
+        copy: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="9" width="12" height="12" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>'
+      };
+
+      function detectDevice(uaString, maxTouchPoints, platformName, standaloneMode) {
+        const ua = String(uaString || '');
+        const plat = String(platformName || '');
+        const isIPhoneIPad = /iPhone|iPad|iPod/i.test(ua);
+        const isIPadDesktop = (/Macintosh/i.test(ua) || plat === 'MacIntel') && Number(maxTouchPoints || 0) > 1;
+        const isIOS = isIPhoneIPad || isIPadDesktop;
+        const isAndroid = !isIOS && /Android/i.test(ua);
+        const platform = isIOS ? 'ios' : (isAndroid ? 'android' : 'desktop');
+
+        const isInApp = /WhatsApp|Instagram|FBAN|FBAV|FB_IAB|FBIOS|Telegram|Snapchat|LinkedInApp/i.test(ua);
+        let browser = 'other';
+        if (isInApp) {
+          browser = 'inApp';
+        } else if (/EdgiOS/i.test(ua)) {
+          browser = 'edge';
+        } else if (/CriOS/i.test(ua)) {
+          browser = 'chrome';
+        } else if (/FxiOS/i.test(ua)) {
+          browser = 'firefox';
+        } else if (isIOS && /Safari/i.test(ua)) {
+          browser = 'safari';
+        }
+
+        let iosVersion = null;
+        const match = ua.match(/OS (\d+)[_.](\d+)/i);
+        if (match) {
+          iosVersion = parseInt(match[1], 10) + parseInt(match[2], 10) / 100;
+        }
+
+        let guideKey = 'safari';
+        if (browser === 'inApp') {
+          guideKey = 'inApp';
+        } else if (browser === 'chrome' || browser === 'edge' || browser === 'firefox') {
+          guideKey = iosVersion !== null && iosVersion < 16.4 ? 'iosThirdPartyLegacy' : 'iosThirdPartyModern';
+        }
+
+        return {
+          platform,
+          browser,
+          iosVersion,
+          guideKey,
+          isStandalone: Boolean(standaloneMode)
+        };
+      }
+
+      function isStandaloneRuntime() {
+        const mediaStandalone =
+          typeof window.matchMedia === 'function' &&
+          window.matchMedia('(display-mode: standalone)').matches;
+        return window.navigator.standalone === true || mediaStandalone;
+      }
+
+      async function copyCurrentUrl(btn, strings) {
+        const targetUrl = strings.webAppUrl || window.location.href;
+        try {
+          if (navigator.clipboard && navigator.clipboard.writeText) {
+            await navigator.clipboard.writeText(targetUrl);
+          } else {
+            const tmp = document.createElement('textarea');
+            tmp.value = targetUrl;
+            tmp.setAttribute('readonly', '');
+            tmp.style.position = 'absolute';
+            tmp.style.left = '-9999px';
+            document.body.appendChild(tmp);
+            tmp.select();
+            document.execCommand('copy');
+            tmp.remove();
+          }
+          btn.textContent = strings.copiedLabel;
+          setTimeout(() => {
+            btn.textContent = strings.copyLinkLabel;
+          }, 2500);
+        } catch (_) {
+          btn.textContent = targetUrl;
+        }
+      }
+
+      function buildGuideItem(step) {
+        const li = document.createElement('li');
+        li.className = 'guide-item';
+
+        const iconBox = document.createElement('span');
+        iconBox.className = 'guide-icon';
+        iconBox.innerHTML = ICONS[step.icon] || ICONS.share;
+
+        const textSpan = document.createElement('span');
+        textSpan.className = 'guide-text';
+        textSpan.textContent = step.text;
+
+        li.appendChild(iconBox);
+        li.appendChild(textSpan);
+        return li;
+      }
+
+      function createAndroidButton(strings) {
+        const a = document.createElement('a');
+        a.id = 'android-download-btn';
+        a.className = 'download-btn';
+        a.href = strings.apkDownloadUrl;
+        a.setAttribute('download', 'app-release.apk');
+        a.type = 'application/vnd.android.package-archive';
+        a.textContent = strings.androidButtonLabel;
+        return a;
+      }
+
+      function createOpenWebButton(strings, className) {
+        const a = document.createElement('a');
+        a.id = 'open-webapp-btn';
+        a.className = className;
+        a.href = strings.webAppUrl;
+        a.textContent = strings.openWebAppLabel;
+        return a;
+      }
+
+      function createIosInstallButton(strings, onClick) {
+        const btn = document.createElement('button');
+        btn.id = 'ios-install-btn';
+        btn.type = 'button';
+        btn.className = 'download-btn';
+        btn.textContent = strings.iosInstallButtonLabel;
+        btn.addEventListener('click', onClick);
+        return btn;
+      }
+
+      function populateModal(strings, env) {
+        const guide = (strings.guides && strings.guides[env.guideKey]) || strings.guides.safari;
+        document.getElementById('modal-browser-badge').textContent = guide.browserLabel;
+        document.getElementById('modal-title').textContent = guide.title;
+
+        const noteEl = document.getElementById('modal-honest-note');
+        noteEl.innerHTML = '';
+        const strong = document.createElement('strong');
+        strong.textContent = strings.iosHonestTitle;
+        const p = document.createElement('p');
+        p.textContent = strings.iosHonestBody;
+        noteEl.appendChild(strong);
+        noteEl.appendChild(p);
+
+        const list = document.getElementById('modal-steps');
+        list.innerHTML = '';
+        guide.steps.forEach((step) => list.appendChild(buildGuideItem(step)));
+
+        const actions = document.getElementById('modal-actions');
+        actions.innerHTML = '';
+        if (guide.requiresCopy) {
+          const copyBtn = document.createElement('button');
+          copyBtn.id = 'copy-link-btn';
+          copyBtn.type = 'button';
+          copyBtn.className = 'download-btn';
+          copyBtn.textContent = strings.copyLinkLabel;
+          copyBtn.addEventListener('click', () => copyCurrentUrl(copyBtn, strings));
+          actions.appendChild(copyBtn);
+        }
+
+        const openWeb = document.createElement('a');
+        openWeb.id = 'modal-open-webapp-btn';
+        openWeb.className = guide.requiresCopy ? 'secondary-btn' : 'download-btn';
+        openWeb.href = strings.webAppUrl;
+        openWeb.textContent = strings.openWebAppLabel;
+        actions.appendChild(openWeb);
+      }
+
+      function renderApp(strings) {
+        const env = detectDevice(
+          navigator.userAgent,
+          navigator.maxTouchPoints,
+          navigator.platform,
+          isStandaloneRuntime()
+        );
+        window.__RENTIQ_ENV__ = env;
+
+        document.getElementById('app-title').textContent = strings.appName;
+        document.getElementById('app-subtitle').textContent = strings.subtitle;
+        document.getElementById('qr-title').textContent = strings.qrTitle;
+        document.getElementById('qr-caption').textContent = strings.qrCaption;
+        document.getElementById('modal-close-btn').setAttribute('aria-label', strings.closeLabel);
+
+        const shell = document.getElementById('app-shell');
+        const badge = document.getElementById('platform-badge');
+        const installSection = document.getElementById('install-section');
+        const standaloneSection = document.getElementById('standalone-section');
+        const ctaContainer = document.getElementById('cta-container');
+        const honestNote = document.getElementById('honest-note-box');
+        const secondaryLinks = document.getElementById('secondary-links');
+        const inlineSteps = document.getElementById('inline-steps');
+        const qrPanel = document.getElementById('qr-panel');
+        const modal = document.getElementById('ios-install-modal');
+
+        function openModal() {
+          populateModal(strings, env);
+          modal.hidden = false;
+        }
+
+        function closeModal() {
+          modal.hidden = true;
+        }
+
+        document.getElementById('modal-close-btn').addEventListener('click', closeModal);
+        modal.addEventListener('click', (event) => {
+          if (event.target === modal) closeModal();
+        });
+        document.addEventListener('keydown', (event) => {
+          if (event.key === 'Escape' && !modal.hidden) closeModal();
+        });
+
+        ctaContainer.innerHTML = '';
+        secondaryLinks.innerHTML = '';
+        inlineSteps.innerHTML = '';
+        honestNote.innerHTML = '';
+
+        // If launched already from the Home Screen (standalone mode), hide the install section cleanly.
+        if (env.isStandalone) {
+          badge.textContent = strings.badge;
+          installSection.hidden = true;
+          installSection.remove();
+          modal.remove();
+          qrPanel.hidden = true;
+          shell.classList.add('shell-single');
+          standaloneSection.hidden = false;
+          standaloneSection.appendChild(createOpenWebButton(strings, 'download-btn'));
+          return;
+        }
+
+        if (env.platform === 'ios') {
+          badge.textContent = strings.badgeIos;
+          qrPanel.hidden = true;
+          shell.classList.add('shell-single');
+
+          honestNote.hidden = false;
+          const strong = document.createElement('strong');
+          strong.textContent = strings.iosHonestTitle;
+          const p = document.createElement('p');
+          p.textContent = strings.iosHonestBody;
+          honestNote.appendChild(strong);
+          honestNote.appendChild(p);
+
+          // On iOS/iPadOS, never render any APK anchor or download attribute in the DOM.
+          ctaContainer.appendChild(createIosInstallButton(strings, openModal));
+          ctaContainer.appendChild(createOpenWebButton(strings, 'secondary-btn'));
+
+          inlineSteps.hidden = true;
+          return;
+        }
+
+        if (env.platform === 'android') {
+          badge.textContent = strings.badgeAndroid;
+          ctaContainer.appendChild(createAndroidButton(strings));
+          ctaContainer.appendChild(createOpenWebButton(strings, 'secondary-btn'));
+
+          const releasesLink = document.createElement('a');
+          releasesLink.href = strings.releasesUrl;
+          releasesLink.target = '_blank';
+          releasesLink.rel = 'noopener';
+          releasesLink.textContent = strings.viewReleasesLabel;
+          secondaryLinks.appendChild(releasesLink);
+
+          inlineSteps.hidden = false;
+          const h2 = document.createElement('h2');
+          h2.textContent = strings.androidStepsTitle;
+          const ol = document.createElement('ol');
+          strings.androidSteps.forEach((txt) => {
+            const li = document.createElement('li');
+            li.textContent = txt;
+            ol.appendChild(li);
+          });
+          inlineSteps.appendChild(h2);
+          inlineSteps.appendChild(ol);
+          return;
+        }
+
+        // Desktop: show both Android APK + Web App + iPhone guide alongside QR code.
+        badge.textContent = strings.badgeDesktop;
+        ctaContainer.appendChild(createAndroidButton(strings));
+        ctaContainer.appendChild(createOpenWebButton(strings, 'secondary-btn'));
+        ctaContainer.appendChild(createIosInstallButton(strings, openModal));
+
+        const releasesLink = document.createElement('a');
+        releasesLink.href = strings.releasesUrl;
+        releasesLink.target = '_blank';
+        releasesLink.rel = 'noopener';
+        releasesLink.textContent = strings.viewReleasesLabel;
+        secondaryLinks.appendChild(releasesLink);
+
+        honestNote.hidden = false;
+        const p = document.createElement('p');
+        p.textContent = strings.desktopNote;
+        honestNote.appendChild(p);
+      }
+
+      function setupServiceWorker(updateText) {
+        if (!('serviceWorker' in navigator)) return;
+        let refreshing = false;
+        navigator.serviceWorker.addEventListener('controllerchange', () => {
+          if (refreshing) return;
+          refreshing = true;
+          window.location.reload();
+        });
+
+        const showUpdateToast = (worker) => {
+          const toast = document.getElementById('sw-update-toast');
+          if (!toast || !worker) return;
+          toast.textContent = updateText;
+          toast.hidden = false;
+          toast.onclick = () => {
+            worker.postMessage({ type: 'SKIP_WAITING' });
+          };
+        };
+
+        navigator.serviceWorker.register('sw.js').then((reg) => {
+          if (reg.waiting) {
+            showUpdateToast(reg.waiting);
+          }
+          reg.addEventListener('updatefound', () => {
+            const nextWorker = reg.installing;
+            if (!nextWorker) return;
+            nextWorker.addEventListener('statechange', () => {
+              if (nextWorker.state === 'installed' && navigator.serviceWorker.controller) {
+                showUpdateToast(nextWorker);
+              }
+            });
+          });
+        }).catch(() => {});
+      }
+
+      fetch('strings.json', { cache: 'no-store' })
+        .then((res) => res.json())
+        .then((strings) => {
+          renderApp(strings);
+          setupServiceWorker(strings.updateBannerText);
+        })
+        .catch(() => {});
+    })();
+  </script>
 </body>
 </html>
