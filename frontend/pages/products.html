@@ -97,10 +97,15 @@
 
           <div class="table-footer" id="productsFooter"></div>
         </section>
+        <div id="cmsManagerMount"></div>
       </main>
     </div>
   </div>
 
   <script type="module" src="../js/pages/products.js"></script>
+  <script type="module">
+    import { mountCmsManagers } from '../js/extensions/cms_manager.js';
+    mountCmsManagers({ mountId: 'cmsManagerMount' });
+  </script>
 </body>
 </html>

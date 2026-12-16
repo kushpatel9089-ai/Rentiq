@@ -1,0 +1,62 @@
+{
+  "project_info": {
+    "project_number": "8627158144",
+    "project_id": "rentiq-8220f",
+    "storage_bucket": "rentiq-8220f.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:8627158144:android:8c11e99c63d60fd1427a65",
+        "android_client_info": {
+          "package_name": "com.rentiq.rentiq"
+        }
+      },
+      "oauth_client": [
+        {
+          "client_id": "8627158144-3ri45cilmak4eo4vjnl0lcps44lfu79h.apps.googleusercontent.com",
+          "client_type": 1,
+          "android_info": {
+            "package_name": "com.rentiq.rentiq",
+            "certificate_hash": "fb125a05cb829d0255e36acd5a2619e9db351054"
+          }
+        },
+        {
+          "client_id": "8627158144-a3ee30qi785vk9f44prva74rf8uedr6b.apps.googleusercontent.com",
+          "client_type": 1,
+          "android_info": {
+            "package_name": "com.rentiq.rentiq",
+            "certificate_hash": "6660a9e4db60c58b3f359c327c9056d9e556e76f"
+          }
+        },
+        {
+          "client_id": "8627158144-v8l2dp0l3166rnoiesfeks2mvmfi0jkd.apps.googleusercontent.com",
+          "client_type": 3
+        }
+      ],
+      "api_key": [
+        {
+          "current_key": "AIzaSyBiw_J8Wj-Aj0cgio4uTQHz_f-E1ZK5ahQ"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": [
+            {
+              "client_id": "8627158144-v8l2dp0l3166rnoiesfeks2mvmfi0jkd.apps.googleusercontent.com",
+              "client_type": 3
+            },
+            {
+              "client_id": "8627158144-670jc8ecfa67bkcgjotummnq33l1ujhe.apps.googleusercontent.com",
+              "client_type": 2,
+              "ios_info": {
+                "bundle_id": "com.rentiq.rentiq"
+              }
+            }
+          ]
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}

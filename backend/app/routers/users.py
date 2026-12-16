@@ -147,6 +147,23 @@ def adjust_user_deposit(user_id: str, payload: DepositAdjustRequest, admin: Dict
     return updated
 
 
+@router.post("/fcm-token")
+def register_fcm_token(payload: FcmTokenRequest, user: Dict = Depends(verify_user_token)):
+    """Register a device FCM push token on users/{uid}."""
+    uid = user["uid"]
+    user_doc = store.get_doc("users", uid) or {}
+    tokens = [str(t) for t in (user_doc.get("fcmTokens") or []) if str(t).strip()]
+    if payload.token not in tokens:
+        tokens.append(payload.token)
+    store.set_doc(
+        "users",
+        uid,
+        {"fcmTokens": tokens[-10:], "role": payload.role, "updatedAt": now_iso()},
+        merge=True,
+    )
+    return {"registered": True, "count": min(len(tokens), 10)}
+
+
 @router.post("/{user_id}/suspend")
 def suspend_user(
     user_id: str,

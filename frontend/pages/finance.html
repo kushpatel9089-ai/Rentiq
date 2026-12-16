@@ -114,10 +114,15 @@
             </div>
           </aside>
         </section>
+        <div id="withdrawalsMount"></div>
       </main>
     </div>
   </div>
 
   <script type="module" src="../js/pages/finance.js"></script>
+  <script type="module">
+    import { mountWithdrawalsPanel } from '../js/extensions/withdrawals_tab.js';
+    mountWithdrawalsPanel({ mountId: 'withdrawalsMount' });
+  </script>
 </body>
 </html>

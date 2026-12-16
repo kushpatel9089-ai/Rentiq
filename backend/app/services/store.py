@@ -530,12 +530,52 @@ DEFAULT_SEED: Dict[str, Any] = {
             "heroBanner": {
                 "title": "Rent Premium Products",
                 "subtitle": "On Rent. For Your Needs.",
-                "imageUrl": "../assets/images/products/hero-camera.svg",
+                "imageUrl": "",
+            },
+            "appConfig": {
+                "helplinePhone": "+919876543210",
+                "minWithdrawalAmount": 500,
+                "carouselIntervalSeconds": 3,
+                "saleCountdownSeconds": 16335,
+                "appVersion": "1.0.0",
+                "legalTerms": "Users must complete OTP verification and KYC before renting high-value hardware. Deposits are refunded within 24-48 hours after verified return inspection.",
+                "privacyPolicy": "Rentiq collects contact info, delivery addresses, and masked Aadhaar (last 4 digits only) + encrypted KYC documents solely for insured rental verification.",
+                "rentalTerms": "Providers verify renter QR/OTP and pre-handover checklist before release. Late fees apply after a 2-hour grace period.",
             },
             "lastModifiedBy": "Aarav Shah",
             "lastModifiedText": "12 mins ago",
         }
     },
+    "app_config": {
+        "public": {
+            "helplinePhone": "+919876543210",
+            "minWithdrawalAmount": 500,
+            "gstRate": 18,
+            "carouselIntervalSeconds": 3,
+            "saleCountdownSeconds": 16335,
+            "appVersion": "1.0.0",
+            "instantUpiCheckout": True,
+            "emergencyMaintenance": False,
+            "heroBanner": {
+                "title": "Rent Premium Products",
+                "subtitle": "On Rent. For Your Needs.",
+                "imageUrl": "",
+            },
+            "legalTerms": "Users must complete OTP verification and KYC before renting high-value hardware.",
+            "privacyPolicy": "Rentiq stores only last 4 digits of Aadhaar and secures KYC docs in private storage.",
+            "rentalTerms": "Providers verify renter QR/OTP before handover; deposits refund within 24-48h.",
+        }
+    },
+    "banners": [],
+    "sales": [],
+    "faqs": [],
+    "reviews": [],
+    "support_tickets": [],
+    "chats": [],
+    "wallets": {},
+    "withdrawals": [],
+    "invoices": [],
+    "otp_requests": {},
 }
 
 
@@ -601,9 +641,14 @@ class DataStore:
 
     def get_doc(self, collection: str, doc_id: str) -> Optional[Dict[str, Any]]:
         if self.is_demo:
-            if collection == "settings":
-                return self._memory["settings"].get(doc_id)
-            return next((x for x in self._memory.get(collection, []) if x.get("id") == doc_id), None)
+            bucket = self._memory.get(collection)
+            if isinstance(bucket, dict):
+                val = bucket.get(doc_id)
+                return dict(val) if val else None
+            if isinstance(bucket, list):
+                val = next((x for x in bucket if x.get("id") == doc_id), None)
+                return dict(val) if val else None
+            return None
         cache_key = f"doc:{collection}:{doc_id}"
         cached = self._get_cached(cache_key)
         if cached is not None:
@@ -615,23 +660,50 @@ class DataStore:
         data.setdefault("id", snap.id)
         return dict(self._set_cached(cache_key, data))
 
+    def set_doc(self, collection: str, doc_id: str, data: Dict[str, Any], merge: bool = True) -> Dict[str, Any]:
+        payload = {**data, "id": doc_id}
+        if self.is_demo:
+            bucket = self._memory.setdefault(collection, {})
+            if isinstance(bucket, dict):
+                current = dict(bucket.get(doc_id) or {}) if merge else {}
+                current.update(payload)
+                bucket[doc_id] = current
+                return dict(current)
+            existing_idx = next((i for i, x in enumerate(bucket) if x.get("id") == doc_id), None)
+            if existing_idx is not None:
+                merged = {**bucket[existing_idx], **payload} if merge else payload
+                bucket[existing_idx] = merged
+                return dict(merged)
+            bucket.insert(0, payload)
+            return dict(payload)
+        get_db().collection(collection).document(doc_id).set(payload, merge=merge)
+        self.invalidate_cache(f"col:{collection}")
+        self.invalidate_cache(f"doc:{collection}:{doc_id}")
+        return payload
+
     def create_doc(self, collection: str, data: Dict[str, Any], doc_id: Optional[str] = None) -> Dict[str, Any]:
         doc_id = doc_id or str(uuid.uuid4())[:8].upper()
         payload = {**data, "id": doc_id, "createdAt": data.get("createdAt") or now_iso()}
         if self.is_demo:
-            self._memory.setdefault(collection, []).insert(0, payload)
+            bucket = self._memory.setdefault(collection, [])
+            if isinstance(bucket, dict):
+                bucket[doc_id] = payload
+            else:
+                bucket.insert(0, payload)
             return payload
         get_db().collection(collection).document(doc_id).set(payload)
         self.invalidate_cache(f"col:{collection}")
+        self.invalidate_cache(f"doc:{collection}:{doc_id}")
         return payload
 
     def update_doc(self, collection: str, doc_id: str, updates: Dict[str, Any]) -> Optional[Dict[str, Any]]:
         if self.is_demo:
-            if collection == "settings":
-                target = self._memory["settings"].setdefault(doc_id, {})
+            bucket = self._memory.get(collection)
+            if isinstance(bucket, dict):
+                target = bucket.setdefault(doc_id, {})
                 target.update(updates)
                 return target
-            items = self._memory.get(collection, [])
+            items = bucket or []
             for item in items:
                 if item.get("id") == doc_id:
                     item.update(updates)
@@ -650,7 +722,10 @@ class DataStore:
 
     def delete_doc(self, collection: str, doc_id: str) -> bool:
         if self.is_demo:
-            items = self._memory.get(collection, [])
+            bucket = self._memory.get(collection)
+            if isinstance(bucket, dict):
+                return bucket.pop(doc_id, None) is not None
+            items = bucket or []
             before = len(items)
             self._memory[collection] = [x for x in items if x.get("id") != doc_id]
             return len(self._memory[collection]) < before
@@ -661,6 +736,31 @@ class DataStore:
         self.invalidate_cache(f"col:{collection}")
         self.invalidate_cache(f"doc:{collection}:{doc_id}")
         return True
+
+    def sync_public_config(self) -> Dict[str, Any]:
+        """Mirror non-sensitive runtime settings into app_config/public."""
+        global_doc = self.get_doc("settings", "global") or {}
+        controls = global_doc.get("platformControls", {})
+        rules = global_doc.get("financialRules", {})
+        app_cfg = global_doc.get("appConfig", {})
+        public_payload = {
+            "helplinePhone": app_cfg.get("helplinePhone", "+919876543210"),
+            "minWithdrawalAmount": int(app_cfg.get("minWithdrawalAmount", 500)),
+            "gstRate": int(rules.get("gstRate", 18)),
+            "carouselIntervalSeconds": int(app_cfg.get("carouselIntervalSeconds", 3)),
+            "saleCountdownSeconds": int(app_cfg.get("saleCountdownSeconds", 16335)),
+            "appVersion": app_cfg.get("appVersion", "1.0.0"),
+            "latest_version": app_cfg.get("latest_version", app_cfg.get("appVersion", "1.0.0")),
+            "apk_url": app_cfg.get("apk_url", ""),
+            "legalTerms": app_cfg.get("legalTerms", ""),
+            "privacyPolicy": app_cfg.get("privacyPolicy", ""),
+            "rentalTerms": app_cfg.get("rentalTerms", ""),
+            "instantUpiCheckout": bool(controls.get("instantUpiCheckout", True)),
+            "emergencyMaintenance": bool(controls.get("emergencyMaintenance", False)),
+            "heroBanner": global_doc.get("heroBanner", {}),
+            "updatedAt": now_iso(),
+        }
+        return self.set_doc("app_config", "public", public_payload, merge=True)
 
     def add_audit(self, message: str) -> None:
         entry = {"id": f"log_{uuid.uuid4().hex[:6]}", "message": message, "ago": "just now", "createdAt": now_iso()}

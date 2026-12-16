@@ -6,13 +6,16 @@ service cloud.firestore {
     }
 
     function isAdmin() {
-      return isSignedIn() && request.auth.token.role in [
-        'admin',
-        'super_admin',
-        'kyc_officer',
-        'finance_ops',
-        'support_lead'
-      ];
+      return isSignedIn() && (
+        request.auth.token.admin == true ||
+        request.auth.token.role in [
+          'admin',
+          'super_admin',
+          'kyc_officer',
+          'finance_ops',
+          'support_lead'
+        ]
+      );
     }
 
     function isNotSuspended() {
@@ -24,6 +27,32 @@ service cloud.firestore {
 
     function isOwner(uid) {
       return isSignedIn() && request.auth.uid == uid;
+    }
+
+    function isValidString(val, minLen, maxLen) {
+      return val is string && val.size() >= minLen && val.size() <= maxLen;
+    }
+
+    function isValidAddress(data) {
+      return data.keys().hasAll(['name', 'phone', 'houseFlat', 'street', 'area', 'city', 'stateName', 'pincode', 'type'])
+        && isValidString(data.name, 2, 100)
+        && isValidString(data.phone, 8, 24)
+        && isValidString(data.houseFlat, 1, 140)
+        && isValidString(data.street, 1, 140)
+        && isValidString(data.area, 1, 100)
+        && isValidString(data.city, 2, 80)
+        && isValidString(data.stateName, 2, 80)
+        && data.pincode is string && data.pincode.matches('^[0-9]{6}$')
+        && data.type in ['home', 'work', 'other'];
+    }
+
+    // Server-only collections (never client readable or writable)
+    match /otp_requests/{docId} {
+      allow read, write: if false;
+    }
+
+    match /counters/{docId} {
+      allow read, write: if false;
     }
 
     // Admin-only collections
@@ -73,6 +102,7 @@ service cloud.firestore {
       allow write: if isAdmin();
     }
 
+    // Catalog, banners, sales, FAQs & promos
     match /categories/{categoryId} {
       allow read: if true;
       allow write: if isAdmin();
@@ -93,12 +123,174 @@ service cloud.firestore {
       allow create: if isNotSuspended();
       allow update: if isAdmin() || (isNotSuspended() && resource.data.userId == request.auth.uid);
       allow delete: if isAdmin();
+
+      match /addresses/{addressId} {
+        allow read: if isAdmin() || isOwner(uid);
+        allow create: if isOwner(uid) && isValidAddress(request.resource.data);
+        allow update: if isOwner(uid) && (
+          isValidAddress(request.resource.data) ||
+          (request.resource.data.diff(resource.data).affectedKeys().hasOnly(['isDefault', 'updatedAt']) &&
+            request.resource.data.isDefault is bool)
+        );
+        allow delete: if isOwner(uid) || isAdmin();
+      }
+
+      match /payment_methods/{methodId} {
+        allow read: if isAdmin() || isOwner(uid);
+        allow create, update: if isOwner(uid)
+          && request.resource.data.keys().hasAll(['title', 'kind'])
+          && isValidString(request.resource.data.title, 2, 100)
+          && request.resource.data.kind in ['upi', 'card', 'netBanking'];
+        allow delete: if isOwner(uid) || isAdmin();
+      }
+    }
+
+    // Wishlists (per-user document)
+    match /wishlists/{uid} {
+      allow read: if isAdmin() || isOwner(uid);
+      allow write: if isOwner(uid)
+        && request.resource.data.keys().hasAll(['productIds'])
+        && request.resource.data.productIds is list
+        && request.resource.data.productIds.size() <= 200;
+    }
+
+    // Providers (owner creates initial profile; owner/admin read; admin manages verification)
+    match /providers/{providerId} {
+      allow read: if isAdmin()
+        || resource.data.status == 'live'
+        || resource.data.status == 'active'
+        || (isSignedIn() && (request.auth.uid == providerId || resource.data.ownerUid == request.auth.uid));
+      allow create: if isAdmin() || (
+        isOwner(providerId)
+        && request.resource.data.get('ownerUid', providerId) == request.auth.uid
+        && request.resource.data.get('role', 'provider') == 'provider'
+        && request.resource.data.get('status', 'active') in ['active', 'pending']
+        && request.resource.data.get('kycStatus', 'not_uploaded') in ['not_uploaded', 'not_submitted', 'kyc_pending', 'pending']
+      );
+      allow update, delete: if isAdmin();
+    }
+
+    // Bookings & invoices (created/mutated exclusively by Render API transactions)
+    match /bookings/{bookingId} {
+      allow read: if isAdmin() || (
+        isSignedIn() && (
+          resource.data.userId == request.auth.uid
+          || resource.data.providerId == request.auth.uid
+        )
+      );
+      allow create, update, delete: if isAdmin();
+    }
+
+    match /invoices/{bookingId} {
+      allow read: if isAdmin() || (
+        isSignedIn() && (
+          resource.data.renterId == request.auth.uid
+          || resource.data.providerId == request.auth.uid
+        )
+      );
+      allow write: if false;
+    }
+
+    // Reviews (created via Render API after completed rental)
+    match /reviews/{reviewId} {
+      allow read: if isAdmin()
+        || resource.data.status == 'published'
+        || (isSignedIn() && resource.data.userId == request.auth.uid);
+      allow create, update, delete: if isAdmin();
+    }
+
+    // Notifications (created only by Render API; recipient may toggle read/dismissed)
+    match /notifications/{notifId} {
+      allow read: if isAdmin() || (
+        isSignedIn() && (
+          resource.data.recipientUid == request.auth.uid
+          || resource.data.audience in ['all_users', 'all_providers', 'both']
+        )
+      );
+      allow create, delete: if isAdmin();
+      allow update: if isAdmin() || (
+        isSignedIn()
+        && resource.data.recipientUid == request.auth.uid
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['read', 'dismissed'])
+      );
+    }
+
+    // Realtime chats (participants only)
+    match /chats/{chatId} {
+      allow read: if isAdmin() || (isSignedIn() && request.auth.uid in resource.data.participants);
+      allow create: if false; // Created via Render API (/chats/start)
+      allow update: if isAdmin() || (
+        isSignedIn()
+        && request.auth.uid in resource.data.participants
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+          'lastMessage', 'lastMessageAt', 'lastSenderUid', 'unreadCounts'
+        ])
+      );
+      allow delete: if isAdmin();
+
+      match /messages/{msgId} {
+        allow read: if isAdmin() || (
+          isSignedIn()
+          && request.auth.uid in get(/databases/$(database)/documents/chats/$(chatId)).data.participants
+        );
+        allow create: if isSignedIn()
+          && request.auth.uid in get(/databases/$(database)/documents/chats/$(chatId)).data.participants
+          && request.resource.data.senderUid == request.auth.uid
+          && isValidString(request.resource.data.text, 1, 2000);
+        allow update: if isAdmin() || (
+          isSignedIn()
+          && request.auth.uid in get(/databases/$(database)/documents/chats/$(chatId)).data.participants
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['readBy', 'deliveredTo'])
+        );
+        allow delete: if isAdmin();
+      }
+    }
+
+    // Finance: wallets, withdrawals & transactions (zero client writes)
+    match /wallets/{providerId} {
+      allow read: if isAdmin() || isOwner(providerId);
+      allow write: if false;
+
+      match /ledger/{entryId} {
+        allow read: if isAdmin() || isOwner(providerId);
+        allow write: if false;
+      }
+    }
+
+    match /withdrawals/{withdrawalId} {
+      allow read: if isAdmin() || (isSignedIn() && resource.data.providerId == request.auth.uid);
+      allow write: if false;
+    }
+
+    match /transactions/{docId} {
+      allow read: if isAdmin() || (
+        isSignedIn() && (
+          resource.data.userId == request.auth.uid
+          || resource.data.providerId == request.auth.uid
+        )
+      );
+      allow write: if isAdmin();
+    }
+
+    // Support tickets & disputes
+    match /support_tickets/{ticketId} {
+      allow read: if isAdmin() || (isSignedIn() && resource.data.userId == request.auth.uid);
+      allow create: if isSignedIn()
+        && request.resource.data.userId == request.auth.uid
+        && request.resource.data.status == 'open'
+        && isValidString(request.resource.data.subject, 2, 160)
+        && isValidString(request.resource.data.message, 5, 2000);
+      allow update, delete: if isAdmin();
     }
 
     match /disputes/{disputeId} {
       allow read: if isAdmin() || (isNotSuspended() && resource.data.userId == request.auth.uid);
       allow create: if isNotSuspended();
       allow update, delete: if isAdmin();
+    }
+
+    match /{document=**} {
+      allow read, write: if false;
     }
   }
 }

@@ -118,10 +118,15 @@
             </div>
           </aside>
         </section>
+        <div id="listingsCmsMount"></div>
       </main>
     </div>
   </div>
 
   <script type="module" src="../js/pages/listings.js"></script>
+  <script type="module">
+    import { mountCmsManagers } from '../js/extensions/cms_manager.js';
+    mountCmsManagers({ mountId: 'listingsCmsMount' });
+  </script>
 </body>
 </html>

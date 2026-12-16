@@ -1,0 +1,12 @@
+{
+  "name": "rentiq-firestore-seed",
+  "version": "1.0.0",
+  "private": true,
+  "description": "One-time Firestore seeding utility for Rentiq using Firebase Admin SDK.",
+  "scripts": {
+    "seed": "node seed.js"
+  },
+  "dependencies": {
+    "firebase-admin": "^13.0.0"
+  }
+}

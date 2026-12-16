@@ -209,5 +209,9 @@
   </div>
 
   <script type="module" src="../js/pages/settings.js"></script>
+  <script type="module">
+    import { mountSettingsCms } from '../js/extensions/settings_cms.js';
+    mountSettingsCms({ mountId: 'settingsCmsMount' });
+  </script>
 </body>
 </html>

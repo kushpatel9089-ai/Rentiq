@@ -27,7 +27,7 @@ def test_auth_verify_and_me():
 
     r2 = client.get("/api/v1/auth/me", headers=AUTH_HEADERS)
     assert r2.status_code == 200
-    assert r2.json()["email"] == "aarav.shah@rentlux.in"
+    assert r2.json()["email"] == "admin@rentiq.in"
 
 
 def test_dashboard():

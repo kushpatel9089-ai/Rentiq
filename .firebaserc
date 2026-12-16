@@ -1,5 +1,21 @@
 {
   "projects": {
     "default": "rentiq-8220f"
-  }
+  },
+  "targets": {
+    "rentiq-8220f": {
+      "hosting": {
+        "admin": [
+          "rentiq-8220f"
+        ],
+        "app": [
+          "rentiq-app-8220f"
+        ],
+        "download": [
+          "rentiq-download-8220f"
+        ]
+      }
+    }
+  },
+  "etags": {}
 }

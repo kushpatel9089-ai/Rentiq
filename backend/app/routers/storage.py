@@ -4,18 +4,65 @@ from urllib.parse import quote
 from typing import Dict
 from fastapi import APIRouter, Depends, File, HTTPException, Query, UploadFile
 
-from app.core.config import get_settings
-from app.core.firebase import get_bucket
-from app.core.security import verify_admin_token
+from fastapi import APIRouter, Depends, HTTPException, UploadFile, File
+from pydantic import BaseModel, Field
+
+from app.core.security import ALLOWED_ADMIN_ROLES, verify_user_token
+from app.services.cloudinary_service import (
+    delete_image,
+    extract_public_id_from_url,
+    upload_image_bytes,
+)
+from app.services.store import store
 
 router = APIRouter(prefix="/storage", tags=["Storage"])
+
+MAX_IMAGE_BYTES = 8 * 1024 * 1024  # 8 MB cap per compressed image
+_ALLOWED_ROOTS = {"avatars", "categories", "banners", "products", "returns", "kyc"}
+_FOLDER_RE = re.compile(r"^[a-zA-Z0-9_\-/]{1,160}$")
+_IMAGE_EXTS = {"jpg", "jpeg", "png", "webp", "gif", "heic"}
+
+
+class DeleteImageRequest(BaseModel):
+    url: str = Field(..., min_length=4, max_length=600)
+
+
+def _is_admin(user: Dict) -> bool:
+    role = str(user.get("role", "")).lower()
+    staff_role = str(user.get("staffRole", "")).lower()
+    return bool(user.get("admin")) or role in ALLOWED_ADMIN_ROLES or staff_role in ALLOWED_ADMIN_ROLES
+
+
+def _is_provider(user: Dict) -> bool:
+    if str(user.get("role", "")).lower() == "provider":
+        return True
+    uid = str(user.get("uid", ""))
+    user_doc = store.get_doc("users", uid) or {}
+    if str(user_doc.get("role", "")).lower() == "provider":
+        return True
+    return store.get_doc("providers", uid) is not None
+
+
+def _looks_like_image(file: UploadFile, content: bytes) -> bool:
+    ctype = (file.content_type or "").lower()
+    if ctype.startswith("image/"):
+        return True
+    if len(content) >= 8:
+        if content[:3] == b"\xff\xd8\xff":
+            return True
+        if content[:8] == b"\x89PNG\r\n\x1a\n":
+            return True
+        if content[:4] in {b"GIF8", b"RIFF"}:
+            return True
+    ext = (file.filename or "").rsplit(".", 1)[-1].lower() if "." in (file.filename or "") else ""
+    return ext in _IMAGE_EXTS and len(content) >= 8
 
 
 @router.post("/upload")
 async def upload_image(
     folder: str = "products",
     file: UploadFile = File(...),
-    _admin: Dict = Depends(verify_admin_token),
+    user: Dict = Depends(verify_user_token),
 ):
     if not file.content_type or not (file.content_type.startswith("image/") or file.content_type == "application/pdf"):
         raise HTTPException(status_code=400, detail="Only image or PDF uploads are allowed")
@@ -29,14 +76,6 @@ async def upload_image(
             "demo": True,
         }
 
-    ext = (file.filename or "img.png").split(".")[-1]
-    blob_name = f"{folder}/{uuid.uuid4().hex}.{ext}"
-    download_token = str(uuid.uuid4())
-    bucket = get_bucket()
-    blob = bucket.blob(blob_name)
-    blob.metadata = {"firebaseStorageDownloadTokens": download_token}
-    content = await file.read()
-    blob.upload_from_string(content, content_type=file.content_type)
 
     encoded_path = quote(blob_name, safe="")
     url = f"https://firebasestorage.googleapis.com/v0/b/{bucket.name}/o/{encoded_path}?alt=media&token={download_token}"

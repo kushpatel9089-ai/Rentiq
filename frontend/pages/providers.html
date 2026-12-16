@@ -111,10 +111,15 @@
 
           <aside class="card" id="providerControlPanel"></aside>
         </section>
+        <div id="providerKycQueueMount"></div>
       </main>
     </div>
   </div>
 
   <script type="module" src="../js/pages/providers.js"></script>
+  <script type="module">
+    import { mountKycReviewQueue } from '../js/extensions/kyc_review.js';
+    mountKycReviewQueue({ mountId: 'providerKycQueueMount', target: 'provider' });
+  </script>
 </body>
 </html>

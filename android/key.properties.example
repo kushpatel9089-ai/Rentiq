@@ -1,0 +1,6 @@
+# Copy this file to android/key.properties (gitignored) before building a signed Play Store release.
+# Never commit key.properties or your .jks keystore file.
+storePassword=REPLACE_WITH_STORE_PASSWORD
+keyPassword=REPLACE_WITH_KEY_PASSWORD
+keyAlias=rentiq
+storeFile=../rentiq-release.jks

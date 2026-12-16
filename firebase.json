@@ -37,7 +37,25 @@
     "rules": "firestore.rules",
     "indexes": "firestore.indexes.json"
   },
-  "storage": {
-    "rules": "storage.rules"
+  "flutter": {
+    "platforms": {
+      "android": {
+        "default": {
+          "projectId": "rentiq-8220f",
+          "appId": "1:8627158144:android:8c11e99c63d60fd1427a65",
+          "fileOutput": "android/app/google-services.json"
+        }
+      },
+      "dart": {
+        "lib/firebase_options.dart": {
+          "projectId": "rentiq-8220f",
+          "configurations": {
+            "android": "1:8627158144:android:8c11e99c63d60fd1427a65",
+            "ios": "1:8627158144:ios:ea1a9dcd59128cfe427a65",
+            "web": "1:8627158144:web:799c973f3f9cd04c427a65"
+          }
+        }
+      }
+    }
   }
 }

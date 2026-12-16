@@ -1,0 +1,140 @@
+import 'dart:typed_data';
+
+/// Provider identity, bank payout account & delivery settings backed by Firestore `providers`.
+class ProviderProfile {
+  const ProviderProfile({
+    this.id = '',
+    this.businessName = '',
+    this.ownerName = '',
+    this.email = '',
+    this.kycStatus = 'pending_kyc',
+    this.kycBadge = 'KYC Pending',
+    this.rating = 5.0,
+    this.reviewCount = 0,
+    this.gstinNumber = '',
+    this.bankName = '',
+    this.accountHolderName = '',
+    this.accountNumberMasked = '',
+    this.accountLast4 = '',
+    this.ifscCode = '',
+    this.upiId = '',
+    this.pickupZone = '',
+    this.serviceRadiusKm = 15,
+    this.sameDayHandoff = true,
+    this.userModeSwitch = false,
+    this.avatarUrl = '',
+    this.avatarBytes,
+  });
+
+  final String id;
+  final String businessName;
+  final String ownerName;
+  final String email;
+  final String kycStatus;
+  final String kycBadge;
+  final double rating;
+  final int reviewCount;
+  final String gstinNumber;
+  final String bankName;
+  final String accountHolderName;
+  final String accountNumberMasked;
+  final String accountLast4;
+  final String ifscCode;
+  final String upiId;
+  final String pickupZone;
+  final int serviceRadiusKm;
+  final bool sameDayHandoff;
+  final bool userModeSwitch;
+  final String avatarUrl;
+  final Uint8List? avatarBytes;
+
+  String get bankSummary {
+    if (bankName.isEmpty && accountNumberMasked.isEmpty) {
+      return 'Bank Account Not Linked';
+    }
+    if (accountNumberMasked.isEmpty) return bankName;
+    return '$bankName • $accountNumberMasked';
+  }
+
+  factory ProviderProfile.fromMap(String id, Map<String, dynamic> map) {
+    final bank = (map['bankAccount'] as Map?)?.cast<String, dynamic>() ?? const {};
+    final last4 = bank['accountLast4']?.toString() ?? '';
+    final masked = last4.isNotEmpty ? '••$last4' : '';
+    final kyc = map['kycStatus']?.toString() ?? 'not_uploaded';
+    final badge = switch (kyc) {
+      'verified' => 'KYC & GSTIN Verified',
+      'rejected' => 'KYC Rejected',
+      'not_uploaded' || 'not_submitted' => 'KYC Not Uploaded',
+      _ => 'KYC Under Review',
+    };
+
+    return ProviderProfile(
+      id: id,
+      businessName: map['businessName']?.toString() ?? '',
+      ownerName: map['ownerName']?.toString() ?? '',
+      email: map['email']?.toString() ?? '',
+      kycStatus: kyc,
+      kycBadge: badge,
+      rating: (map['rating'] as num?)?.toDouble() ?? 5.0,
+      reviewCount: (map['reviewCount'] as num?)?.toInt() ?? 0,
+      gstinNumber: map['gstin']?.toString() ?? '',
+      bankName: bank['bankName']?.toString() ?? '',
+      accountHolderName: bank['holderName']?.toString() ?? '',
+      accountNumberMasked: masked,
+      accountLast4: last4,
+      ifscCode: bank['ifscCode']?.toString() ?? '',
+      upiId: bank['upiId']?.toString() ?? '',
+      pickupZone: map['pickupZone']?.toString() ?? '',
+      serviceRadiusKm: (map['serviceRadiusKm'] as num?)?.toInt() ?? 15,
+      sameDayHandoff: map['sameDayHandoff'] as bool? ?? true,
+      avatarUrl: map['avatarUrl']?.toString() ?? '',
+    );
+  }
+
+  ProviderProfile copyWith({
+    String? businessName,
+    String? ownerName,
+    String? email,
+    String? kycStatus,
+    String? kycBadge,
+    double? rating,
+    int? reviewCount,
+    String? gstinNumber,
+    String? bankName,
+    String? accountHolderName,
+    String? accountNumberMasked,
+    String? accountLast4,
+    String? ifscCode,
+    String? upiId,
+    String? pickupZone,
+    int? serviceRadiusKm,
+    bool? sameDayHandoff,
+    bool? userModeSwitch,
+    String? avatarUrl,
+    Uint8List? avatarBytes,
+  }) {
+    return ProviderProfile(
+      id: id,
+      businessName: businessName ?? this.businessName,
+      ownerName: ownerName ?? this.ownerName,
+      email: email ?? this.email,
+      kycStatus: kycStatus ?? this.kycStatus,
+      kycBadge: kycBadge ?? this.kycBadge,
+      rating: rating ?? this.rating,
+      reviewCount: reviewCount ?? this.reviewCount,
+      gstinNumber: gstinNumber ?? this.gstinNumber,
+      bankName: bankName ?? this.bankName,
+      accountHolderName: accountHolderName ?? this.accountHolderName,
+      accountNumberMasked: accountNumberMasked ?? this.accountNumberMasked,
+      accountLast4: accountLast4 ?? this.accountLast4,
+      ifscCode: ifscCode ?? this.ifscCode,
+      upiId: upiId ?? this.upiId,
+      pickupZone: pickupZone ?? this.pickupZone,
+      serviceRadiusKm: serviceRadiusKm ?? this.serviceRadiusKm,
+      sameDayHandoff: sameDayHandoff ?? this.sameDayHandoff,
+      userModeSwitch: userModeSwitch ?? this.userModeSwitch,
+      avatarUrl: avatarUrl ?? this.avatarUrl,
+      avatarBytes: avatarBytes ?? this.avatarBytes,
+    );
+  }
+}

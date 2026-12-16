@@ -205,3 +205,238 @@ class PlatformControlsUpdate(BaseModel):
     minSecurityDeposit: Optional[int] = None
     autoHideBelowRating: Optional[bool] = None
     heroBanner: Optional[Dict[str, Any]] = None
+
+
+class SendOtpRequest(BaseModel):
+    email: EmailStr
+    role: str = Field(default="user", pattern="^(user|provider)$")
+
+
+class RegistrationMeta(BaseModel):
+    fullName: str = Field(..., min_length=2, max_length=120)
+    phone: str = Field(default="", max_length=24)
+    companyName: Optional[str] = Field(default=None, max_length=140)
+    rentalCategory: Optional[str] = Field(default=None, max_length=100)
+    gstin: Optional[str] = Field(default=None, max_length=20)
+
+
+class VerifyOtpRequest(BaseModel):
+    email: EmailStr
+    otp: str = Field(..., pattern="^[0-9]{5}$")
+    role: str = Field(default="user", pattern="^(user|provider)$")
+    registration: Optional[RegistrationMeta] = None
+
+
+class SessionSyncRequest(BaseModel):
+    role: str = Field(default="user", pattern="^(user|provider)$")
+    registration: Optional[RegistrationMeta] = None
+    fcmToken: Optional[str] = None
+    provider: Optional[str] = Field(default=None, max_length=40)
+    photoUrl: Optional[str] = Field(default=None, max_length=1000)
+
+
+class FcmTokenRequest(BaseModel):
+    token: str = Field(..., min_length=10, max_length=512)
+    role: str = Field(default="user", pattern="^(user|provider)$")
+
+
+class KycSubmitRequest(BaseModel):
+    aadhaarLast4: str = Field(..., pattern="^[0-9]{4}$")
+    frontStoragePath: str = Field(..., min_length=5, max_length=400)
+    selfieStoragePath: str = Field(..., min_length=5, max_length=400)
+
+
+class AdminKycDecisionRequest(BaseModel):
+    target: str = Field(default="user", pattern="^(user|provider)$")
+    approved: bool
+    reason: Optional[str] = Field(default="", max_length=300)
+
+
+class BookingQuoteRequest(BaseModel):
+    productId: str
+    planType: str = Field(default="days", pattern="^(days|week|month)$")
+    startDate: str = Field(..., pattern="^\\d{4}-\\d{2}-\\d{2}$")
+    endDate: str = Field(..., pattern="^\\d{4}-\\d{2}-\\d{2}$")
+    quantity: int = Field(default=1, ge=1, le=10)
+    promoCode: Optional[str] = None
+
+
+class BookingCreateRequest(BaseModel):
+    productId: str
+    planType: str = Field(default="days", pattern="^(days|week|month)$")
+    startDate: str = Field(..., pattern="^\\d{4}-\\d{2}-\\d{2}$")
+    endDate: str = Field(..., pattern="^\\d{4}-\\d{2}-\\d{2}$")
+    quantity: int = Field(default=1, ge=1, le=10)
+    paymentMethod: str = Field(default="upi", pattern="^(upi|card|netBanking|wallets)$")
+    addressSnapshot: Dict[str, Any]
+    promoCode: Optional[str] = None
+    paymentGatewayPaymentId: Optional[str] = None
+    paymentGatewayOrderId: Optional[str] = None
+
+
+class BookingClientStatusUpdate(BaseModel):
+    action: str = Field(
+        ...,
+        pattern="^(confirm|decline|quality_check|out_for_delivery|handover_verify|complete_return|cancel)$",
+    )
+    otp: Optional[str] = None
+    returnCondition: Optional[str] = Field(default="good", pattern="^(good|minorWear|damaged)$")
+    returnPhotos: List[str] = Field(default_factory=list)
+    damageDeduction: int = Field(default=0, ge=0)
+    reason: Optional[str] = ""
+
+
+class PaymentOrderRequest(BaseModel):
+    bookingId: str
+
+
+class PaymentVerifyRequest(BaseModel):
+    bookingId: str
+    razorpayOrderId: str
+    razorpayPaymentId: str
+    razorpaySignature: str
+
+
+class ReviewCreateRequest(BaseModel):
+    bookingId: str
+    rating: float = Field(..., ge=1, le=5)
+    tags: List[str] = Field(default_factory=list)
+    comment: str = Field(..., min_length=2, max_length=1000)
+    photoUrls: List[str] = Field(default_factory=list)
+
+
+class ProviderProductCreateRequest(BaseModel):
+    title: str = Field(..., min_length=2, max_length=140)
+    categoryId: str
+    categoryName: str
+    pricePerDay: int = Field(..., ge=1)
+    pricePerWeek: Optional[int] = Field(default=None, ge=0)
+    pricePerMonth: Optional[int] = Field(default=None, ge=0)
+    depositAmount: int = Field(..., ge=0)
+    description: str = Field(default="", max_length=2000)
+    specifications: Dict[str, str] = Field(default_factory=dict)
+    stock: int = Field(default=1, ge=0)
+    instantBooking: bool = True
+    isDraft: bool = False
+    images: List[str] = Field(default_factory=list)
+
+
+class ProviderProductUpdateRequest(BaseModel):
+    title: Optional[str] = None
+    categoryId: Optional[str] = None
+    categoryName: Optional[str] = None
+    pricePerDay: Optional[int] = Field(default=None, ge=1)
+    pricePerWeek: Optional[int] = Field(default=None, ge=0)
+    pricePerMonth: Optional[int] = Field(default=None, ge=0)
+    depositAmount: Optional[int] = Field(default=None, ge=0)
+    description: Optional[str] = None
+    available: Optional[bool] = None
+    instantBooking: Optional[bool] = None
+    status: Optional[str] = None
+    blockedDates: Optional[List[str]] = None
+    images: Optional[List[str]] = None
+
+
+class ProviderProfileMeUpdate(BaseModel):
+    businessName: Optional[str] = Field(default=None, min_length=2, max_length=140)
+    ownerName: Optional[str] = Field(default=None, min_length=2, max_length=120)
+    email: Optional[EmailStr] = None
+    phone: Optional[str] = None
+    gstin: Optional[str] = Field(default=None, min_length=10, max_length=20)
+    avatarUrl: Optional[str] = None
+    pickupZone: Optional[str] = None
+    sameDayHandoff: Optional[bool] = None
+    serviceRadiusKm: Optional[int] = Field(default=None, ge=1, le=200)
+    bankAccount: Optional[Dict[str, Any]] = None
+
+
+class WithdrawalCreateRequest(BaseModel):
+    amount: int = Field(..., ge=1)
+    destinationKind: str = Field(..., pattern="^(bank|upi)$")
+
+
+class AdminWithdrawalUpdate(BaseModel):
+    status: str = Field(..., pattern="^(processing|completed|failed)$")
+    utrNumber: Optional[str] = None
+    failureReason: Optional[str] = None
+
+
+class AdminProductApproveRequest(BaseModel):
+    approved: bool
+    flagReason: Optional[str] = ""
+
+
+class ChatStartRequest(BaseModel):
+    providerId: str
+    productId: Optional[str] = None
+    bookingId: Optional[str] = None
+    productTitle: Optional[str] = None
+
+
+class ChatReportRequest(BaseModel):
+    reason: str = Field(..., min_length=3, max_length=400)
+
+
+class SupportTicketCreate(BaseModel):
+    subject: str = Field(..., min_length=2, max_length=160)
+    message: str = Field(..., min_length=5, max_length=2000)
+    bookingId: Optional[str] = None
+
+
+class AdminSupportTicketUpdate(BaseModel):
+    status: str = Field(..., pattern="^(open|in_progress|resolved|closed)$")
+    adminReply: Optional[str] = Field(default="", max_length=1000)
+
+
+class BannerPayload(BaseModel):
+    title: str = Field(..., min_length=2, max_length=120)
+    subtitle: str = Field(default="", max_length=160)
+    pricePerDayLabel: str = Field(default="", max_length=40)
+    imageUrl: str = Field(..., min_length=3, max_length=600)
+    productId: Optional[str] = None
+    categoryId: Optional[str] = None
+    sortOrder: int = Field(default=0, ge=0)
+    active: bool = True
+
+
+class SaleCampaignPayload(BaseModel):
+    title: str = Field(..., min_length=2, max_length=120)
+    type: str = Field(default="flash_sale", pattern="^(flash_sale|top_value)$")
+    productIds: List[str] = Field(default_factory=list)
+    discountPercent: int = Field(default=15, ge=0, le=90)
+    badgeLabel: str = Field(default="LIMITED DEAL", max_length=40)
+    endsAt: str
+    active: bool = True
+
+
+class FaqPayload(BaseModel):
+    question: str = Field(..., min_length=4, max_length=200)
+    answer: str = Field(..., min_length=4, max_length=1500)
+    category: str = Field(default="General", max_length=60)
+    sortOrder: int = Field(default=0, ge=0)
+    active: bool = True
+
+
+class AppConfigUpdate(BaseModel):
+    helplinePhone: Optional[str] = None
+    minWithdrawalAmount: Optional[int] = Field(default=None, ge=1)
+    carouselIntervalSeconds: Optional[int] = Field(default=None, ge=1, le=30)
+    saleCountdownSeconds: Optional[int] = Field(default=None, ge=60)
+    appVersion: Optional[str] = None
+    latest_version: Optional[str] = None
+    apk_url: Optional[str] = None
+    legalTerms: Optional[str] = None
+    privacyPolicy: Optional[str] = None
+    rentalTerms: Optional[str] = None
+
+
+class TargetedNotificationRequest(BaseModel):
+    recipientUid: Optional[str] = None
+    audience: Optional[str] = Field(default=None, pattern="^(all_users|all_providers|both|city)$")
+    city: Optional[str] = ""
+    title: str = Field(..., min_length=2, max_length=120)
+    body: str = Field(..., min_length=2, max_length=500)
+    category: str = Field(default="offer")
+    targetRoute: str = Field(default="/notifications")
+    refId: Optional[str] = None
+    sendPush: bool = True

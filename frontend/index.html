@@ -573,14 +573,44 @@
       }
     };
 
-    async function verifyWithBackend(idToken) {
-      const res = await fetch(`${APP_CONFIG.apiBaseUrl}/auth/verify`, {
-        method: 'POST',
-        headers: { Authorization: `Bearer ${idToken}` },
-      });
-      if (!res.ok) {
-        const body = await res.json().catch(() => ({}));
-        throw new Error(body.detail || 'Admin verification failed');
+    // Pre-warm Render free-tier backend on page load so cold starts complete sooner.
+    const healthUrl = `${APP_CONFIG.apiBaseUrl.replace(/\/api\/v1\/?$/, '')}/health`;
+    fetch(healthUrl, { mode: 'cors' }).catch(() => {});
+
+    async function verifyWithBackend(idToken, onRetry) {
+      const delays = [2500, 5000];
+      let res = null;
+      for (let attempt = 0; attempt <= delays.length; attempt++) {
+        const controller = new AbortController();
+        const timer = setTimeout(() => controller.abort(), 45000);
+        try {
+          res = await fetch(`${APP_CONFIG.apiBaseUrl}/auth/verify`, {
+            method: 'POST',
+            headers: { Authorization: `Bearer ${idToken}` },
+            signal: controller.signal,
+          });
+          clearTimeout(timer);
+          if ([502, 503, 504].includes(res.status) && attempt < delays.length) {
+            onRetry?.(attempt + 2, delays.length + 1);
+            await new Promise((r) => setTimeout(r, delays[attempt]));
+            continue;
+          }
+          break;
+        } catch (networkErr) {
+          clearTimeout(timer);
+          if (attempt < delays.length) {
+            onRetry?.(attempt + 2, delays.length + 1);
+            await new Promise((r) => setTimeout(r, delays[attempt]));
+            continue;
+          }
+          throw new Error(
+            `Cannot reach API at ${APP_CONFIG.apiBaseUrl}. Render may still be waking up — wait 15s and try again.`
+          );
+        }
+      }
+      if (!res || !res.ok) {
+        const body = res ? await res.json().catch(() => ({})) : {};
+        throw new Error(body.detail || body.message || `Admin verification failed (${res?.status || 'network'})`);
       }
       const admin = await res.json();
       try {
@@ -623,7 +653,9 @@
           await setPersistence(auth, rememberChk.checked ? browserLocalPersistence : browserSessionPersistence);
           const cred = await signInWithEmailAndPassword(auth, email, password);
           const idToken = await cred.user.getIdToken();
-          const admin = await verifyWithBackend(idToken);
+          const admin = await verifyWithBackend(idToken, (n, total) => {
+            btn.textContent = `Waking server (${n}/${total})...`;
+          });
           setSession(idToken, admin);
         } else {
           const admin = await verifyWithBackend('demo-admin-token');

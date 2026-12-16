@@ -71,10 +71,15 @@
 
           <aside class="card" id="disputePanel"></aside>
         </section>
+        <div id="supportModerationMount"></div>
       </main>
     </div>
   </div>
 
   <script type="module" src="../js/pages/disputes.js"></script>
+  <script type="module">
+    import { mountSupportModeration } from '../js/extensions/support_moderation.js';
+    mountSupportModeration({ mountId: 'supportModerationMount' });
+  </script>
 </body>
 </html>

@@ -96,10 +96,15 @@
             <div style="color:var(--text-muted); font-size:12.5px;">Select a user to inspect controls.</div>
           </aside>
         </section>
+        <div id="userKycQueueMount"></div>
       </main>
     </div>
   </div>
 
   <script type="module" src="../js/pages/users.js"></script>
+  <script type="module">
+    import { mountKycReviewQueue } from '../js/extensions/kyc_review.js';
+    mountKycReviewQueue({ mountId: 'userKycQueueMount', target: 'user' });
+  </script>
 </body>
 </html>
