@@ -1,9 +1,12 @@
+import 'dart:async';
+
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 import '../../../core/constants/app_constants.dart';
 import '../../../core/constants/app_spacing.dart';
+import '../../../core/services/api_client.dart';
 import '../../../core/services/runtime_config_provider.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../core/theme/app_text_styles.dart';
@@ -33,6 +36,13 @@ class _WithdrawFundsScreenState extends ConsumerState<WithdrawFundsScreen> {
 
   PayoutDestinationKind _destinationKind = PayoutDestinationKind.bank;
   bool _isSubmitting = false;
+
+  @override
+  void initState() {
+    super.initState();
+    // Warm up Render backend on screen open so withdrawal submission is instant.
+    unawaited(ApiClient().warmUp());
+  }
 
   @override
   void dispose() {

@@ -143,34 +143,66 @@ class EarningsNotifier extends Notifier<EarningsState> {
     required int thisMonth,
     required int totalEarned,
   }) {
-    final completedRevenue = orders
-        .where((o) => o.stage == OrderStage.completed)
-        .fold<int>(0, (sum, o) => sum + o.payoutAmount);
+    final completedOrders =
+        orders.where((o) => o.stage == OrderStage.completed).toList();
+    final completedRevenue =
+        completedOrders.fold<int>(0, (sum, o) => sum + o.payoutAmount);
     final effectiveTotal = totalEarned > 0 ? totalEarned : completedRevenue;
-    final effectiveMonth =
-        thisMonth > 0 ? thisMonth : (effectiveTotal * 0.45).round();
-    final effectiveWeek = (effectiveMonth * 0.3).round();
+    final effectiveMonth = thisMonth;
+    final effectiveWeek = completedOrders
+        .where((o) =>
+            o.startDate.isAfter(DateTime.now().subtract(const Duration(days: 7))))
+        .fold<int>(0, (sum, o) => sum + o.payoutAmount);
 
-    List<RevenueBarPoint> barsFromLabels(List<String> labels, int baseValue) {
-      if (baseValue <= 0) {
-        return [
-          for (var i = 0; i < labels.length; i++)
-            RevenueBarPoint(
-              label: labels[i],
-              normalizedHeight: 0.12,
-              isHighlighted: i == labels.length - 1,
-            ),
-        ];
-      }
-      const weights = [0.42, 0.56, 0.72, 0.50, 0.80, 1.0, 0.68];
+    List<RevenueBarPoint> barsFromBuckets(
+      List<String> labels,
+      List<int> totals,
+    ) {
+      final maxVal = totals.fold<int>(0, (m, v) => v > m ? v : m);
       return [
         for (var i = 0; i < labels.length; i++)
           RevenueBarPoint(
             label: labels[i],
-            normalizedHeight: weights[i % weights.length],
+            normalizedHeight: maxVal <= 0
+                ? 0.06
+                : (totals[i] / maxVal).clamp(0.06, 1.0),
             isHighlighted: i == labels.length - 1,
           ),
       ];
+    }
+
+    final now = DateTime.now();
+    final weekTotals = List<int>.filled(7, 0);
+    for (final o in completedOrders) {
+      final diff = now.difference(o.startDate).inDays;
+      if (diff >= 0 && diff < 7) {
+        weekTotals[6 - diff] += o.payoutAmount;
+      }
+    }
+
+    final monthTotals = List<int>.filled(6, 0);
+    final monthLabels = <String>[];
+    const mNames = [
+      'Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun',
+      'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec',
+    ];
+    for (var i = 5; i >= 0; i--) {
+      final mDate = DateTime(now.year, now.month - i, 1);
+      monthLabels.add(mNames[mDate.month - 1]);
+      for (final o in completedOrders) {
+        if (o.startDate.year == mDate.year && o.startDate.month == mDate.month) {
+          monthTotals[5 - i] += o.payoutAmount;
+        }
+      }
+    }
+
+    final yearTotals = List<int>.filled(5, 0);
+    final yearLabels = [for (var i = 4; i >= 0; i--) '${now.year - i}'];
+    for (final o in completedOrders) {
+      final idx = o.startDate.year - (now.year - 4);
+      if (idx >= 0 && idx < 5) {
+        yearTotals[idx] += o.payoutAmount;
+      }
     }
 
     return [
@@ -178,28 +210,22 @@ class EarningsNotifier extends Notifier<EarningsState> {
         heading: 'Weekly Revenue',
         amount: effectiveWeek,
         deltaBadge: '${orders.length} orders',
-        bars: barsFromLabels(
+        bars: barsFromBuckets(
           const ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'],
-          effectiveWeek,
+          weekTotals,
         ),
       ),
       AnalyticsTimeframeData(
         heading: 'Monthly Revenue',
         amount: effectiveMonth,
         deltaBadge: effectiveMonth > 0 ? 'Active' : 'No payouts yet',
-        bars: barsFromLabels(
-          const ['Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'],
-          effectiveMonth,
-        ),
+        bars: barsFromBuckets(monthLabels, monthTotals),
       ),
       AnalyticsTimeframeData(
         heading: 'Yearly Revenue',
         amount: effectiveTotal,
         deltaBadge: 'YTD',
-        bars: barsFromLabels(
-          const ['2022', '2023', '2024', '2025', '2026'],
-          effectiveTotal,
-        ),
+        bars: barsFromBuckets(yearLabels, yearTotals),
       ),
     ];
   }
@@ -221,15 +247,32 @@ class WithdrawalHistoryNotifier
     required String destination,
     required PayoutDestinationKind kind,
   }) async {
-    final created = await ref.read(walletRepositoryProvider).requestWithdrawal(
-          amount: amount,
-          destination: destination,
-          kind: kind,
-        );
-    ref.invalidate(_withdrawalsStreamProvider);
-    ref.invalidate(_walletDocStreamProvider);
-    ref.invalidate(_walletLedgerStreamProvider);
-    return created;
+    final previous = state.value ?? const <WithdrawalRecord>[];
+    final optimistic = WithdrawalRecord(
+      id: 'pending_${DateTime.now().millisecondsSinceEpoch}',
+      transactionId: 'PENDING',
+      amount: amount,
+      destination: destination,
+      kind: kind,
+      status: WithdrawalStatus.pending,
+      createdAt: DateTime.now(),
+    );
+    state = AsyncValue.data([optimistic, ...previous]);
+    try {
+      final created = await ref.read(walletRepositoryProvider).requestWithdrawal(
+            amount: amount,
+            destination: destination,
+            kind: kind,
+          );
+      state = AsyncValue.data([created, ...previous]);
+      ref.invalidate(_withdrawalsStreamProvider);
+      ref.invalidate(_walletDocStreamProvider);
+      ref.invalidate(_walletLedgerStreamProvider);
+      return created;
+    } catch (e) {
+      state = AsyncValue.data(previous);
+      rethrow;
+    }
   }
 }
 

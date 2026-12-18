@@ -232,9 +232,9 @@ class _SearchFilterScreenState extends ConsumerState<SearchFilterScreen> {
                     data: (_) => products.isEmpty
                         ? EmptyStateView(
                             icon: Icons.search_off_rounded,
-                            title: 'No matching rentals found',
+                            title: 'No results found',
                             subtitle: 'Try clearing or widening your filters.',
-                            actionLabel: 'Reset filters',
+                            actionLabel: 'Clear filters',
                             onAction: () {
                               _searchController.clear();
                               ref

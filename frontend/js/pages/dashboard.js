@@ -398,6 +398,21 @@ function openBannerModal(banner = null) {
           <input class="form-control" id="bnrPrice" value="${escapeHtml(banner?.pricePerDayLabel || '')}" placeholder="From ₹399/day">
         </div>
       </div>
+      <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;">
+        <div class="form-group">
+          <label class="form-label">Target Type</label>
+          <select class="form-control" id="bnrTargetType">
+            <option value="category" ${(banner?.targetType || (banner?.targetCategoryName ? 'category' : '')) === 'category' ? 'selected' : ''}>Category</option>
+            <option value="product" ${(banner?.targetType || (banner?.productId ? 'product' : '')) === 'product' ? 'selected' : ''}>Product</option>
+            <option value="sale" ${banner?.targetType === 'sale' ? 'selected' : ''}>Deals / Sale</option>
+            <option value="url" ${banner?.targetType === 'url' ? 'selected' : ''}>External Link</option>
+          </select>
+        </div>
+        <div class="form-group">
+          <label class="form-label">Target ID / URL</label>
+          <input class="form-control" id="bnrTargetId" value="${escapeHtml(banner?.targetId || banner?.productId || banner?.targetCategoryName || banner?.ctaUrl || '')}" placeholder="e.g. Electronics, PRD-MBP-M3, or https://...">
+        </div>
+      </div>
       <div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:8px;">
         <div class="form-group">
           <label class="form-label">Category Name</label>
@@ -421,14 +436,21 @@ function openBannerModal(banner = null) {
         showToast('Title and Banner Image URL are required', 'error');
         return false;
       }
+      const targetType = modal.querySelector('#bnrTargetType').value;
+      const targetId = modal.querySelector('#bnrTargetId').value.trim();
+      const catName = modal.querySelector('#bnrCatName').value.trim();
+      const prodId = modal.querySelector('#bnrProdId').value.trim();
       const payload = {
         title,
         subtitle: modal.querySelector('#bnrSub').value.trim(),
         imageUrl,
         ctaLabel: modal.querySelector('#bnrCta').value.trim() || 'Explore',
         pricePerDayLabel: modal.querySelector('#bnrPrice').value.trim(),
-        targetCategoryName: modal.querySelector('#bnrCatName').value.trim(),
-        productId: modal.querySelector('#bnrProdId').value.trim(),
+        targetType,
+        targetId,
+        targetCategoryName: catName || (targetType === 'category' ? targetId : ''),
+        productId: prodId || (targetType === 'product' ? targetId : ''),
+        ctaUrl: targetType === 'url' ? targetId : '',
         sortOrder: Number(modal.querySelector('#bnrOrder').value || 0),
         active: banner ? banner.active !== false : true,
       };

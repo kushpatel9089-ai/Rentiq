@@ -4,6 +4,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:url_launcher/url_launcher.dart';
 import '../../../../core/constants/app_assets.dart';
 import '../../../../core/constants/app_constants.dart';
 import '../../../../core/constants/app_spacing.dart';
@@ -34,6 +35,47 @@ class HomeScreen extends ConsumerStatefulWidget {
 
 class _HomeScreenState extends ConsumerState<HomeScreen> {
   String? _selectedCategoryId;
+
+  Future<void> _handleBannerTap(BannerItem banner) async {
+    if (!banner.active) return;
+    final type = (banner.targetType ?? '').toLowerCase().trim();
+    final targetId = (banner.targetId ?? '').trim();
+
+    if (type == 'product' || (type.isEmpty && banner.productId != null)) {
+      final pid = targetId.isNotEmpty ? targetId : (banner.productId ?? '');
+      if (pid.isEmpty) return;
+      context.push('/product/${Uri.encodeComponent(pid)}');
+      return;
+    }
+
+    if (type == 'category' ||
+        (type.isEmpty &&
+            (banner.targetCategoryName != null || banner.categoryId != null))) {
+      final cat = targetId.isNotEmpty
+          ? targetId
+          : (banner.targetCategoryName ?? banner.categoryId);
+      if (cat == null || cat.isEmpty) return;
+      ref.read(searchFilterProvider.notifier).applyCategoryRoute(cat);
+      context.push(AppRoutes.search);
+      return;
+    }
+
+    if (type == 'sale' || type == 'deals') {
+      context.push(AppRoutes.deals);
+      return;
+    }
+
+    if (type == 'url' || type == 'external' || banner.ctaUrl != null) {
+      final rawUrl = targetId.isNotEmpty ? targetId : (banner.ctaUrl ?? '');
+      final uri = Uri.tryParse(rawUrl);
+      if (uri == null || !uri.hasScheme) return;
+      try {
+        await launchUrl(uri, mode: LaunchMode.externalApplication);
+      } catch (_) {
+        // Safe no-op if URL cannot be launched.
+      }
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -181,16 +223,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                       return _FeaturedProductCarousel(
                         slides: slides,
                         autoAdvanceDuration: runtimeConfig.carouselDuration,
-                        onTapBanner: (banner) {
-                          if (banner.productId != null) {
-                            context.push('/product/${banner.productId}');
-                          } else {
-                            ref
-                                .read(searchFilterProvider.notifier)
-                                .applyCategoryRoute(banner.categoryId);
-                            context.push(AppRoutes.search);
-                          }
-                        },
+                        onTapBanner: (banner) => _handleBannerTap(banner),
                       );
                     },
                     loading: () => LayoutBuilder(

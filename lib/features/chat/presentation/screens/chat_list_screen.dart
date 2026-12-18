@@ -158,12 +158,23 @@ class _ChatListScreenState extends ConsumerState<ChatListScreen> {
                                         Row(
                                           children: [
                                             Expanded(
-                                              child: Text(
-                                                name,
-                                                maxLines: 1,
-                                                overflow: TextOverflow.ellipsis,
-                                                style: AppTypography.cardTitle()
-                                                    .copyWith(fontSize: 14.5),
+                                              child: Row(
+                                                children: [
+                                                  Flexible(
+                                                    child: Text(
+                                                      name,
+                                                      maxLines: 1,
+                                                      overflow: TextOverflow.ellipsis,
+                                                      style: AppTypography.cardTitle()
+                                                          .copyWith(fontSize: 14.5),
+                                                    ),
+                                                  ),
+                                                  const SizedBox(width: 6),
+                                                  StatusBadge(
+                                                    label: conv.peerRoleLabelFor(currentUid),
+                                                    tone: StatusBadgeTone.neutral,
+                                                  ),
+                                                ],
                                               ),
                                             ),
                                             const SizedBox(width: 8),

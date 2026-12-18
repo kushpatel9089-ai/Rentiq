@@ -36,9 +36,13 @@ class _EditProfileScreenState extends ConsumerState<EditProfileScreen> {
   void initState() {
     super.initState();
     final user = ref.read(authProvider).currentUser;
+    final rawDigits = user.phone.replaceAll(RegExp(r'\D'), '');
+    final initialPhone = rawDigits.length > 10
+        ? rawDigits.substring(rawDigits.length - 10)
+        : rawDigits;
     _nameCtrl = TextEditingController(text: user.name);
     _emailCtrl = TextEditingController(text: user.email);
-    _phoneCtrl = TextEditingController(text: user.phone);
+    _phoneCtrl = TextEditingController(text: initialPhone);
   }
 
   @override
@@ -167,14 +171,12 @@ class _EditProfileScreenState extends ConsumerState<EditProfileScreen> {
                           CustomTextField(
                             controller: _phoneCtrl,
                             focusNode: _phoneFocus,
-                            hintText: 'Phone Number',
+                            hintText: '10-digit Phone Number',
                             prefixIcon: Icons.phone_outlined,
-                            keyboardType: TextInputType.phone,
+                            keyboardType: TextInputType.number,
                             inputFormatters: [
-                              FilteringTextInputFormatter.allow(
-                                RegExp(r'[\d\s+\-]'),
-                              ),
-                              LengthLimitingTextInputFormatter(15),
+                              FilteringTextInputFormatter.digitsOnly,
+                              LengthLimitingTextInputFormatter(10),
                             ],
                             textInputAction: TextInputAction.done,
                             onFieldSubmitted: (_) => _save(),

@@ -159,7 +159,8 @@ class _ChatDetailScreenState extends ConsumerState<ChatDetailScreen> {
     final conv = chatsAsync.value
         ?.where((c) => c.id == widget.conversationId)
         .firstOrNull;
-    final peerName = conv?.displayNameFor(currentUid) ?? 'Conversation';
+    final peerName = conv?.displayNameFor(currentUid) ?? 'Rentiq Support';
+    final peerRole = conv?.peerRoleLabelFor(currentUid) ?? 'Support';
     final peerAvatar = conv?.displayAvatarFor(currentUid) ?? '';
     final productLabel = conv?.productTitle ?? 'Rental Inquiry';
 
@@ -228,12 +229,23 @@ class _ChatDetailScreenState extends ConsumerState<ChatDetailScreen> {
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
-                            Text(
-                              peerName,
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: AppTypography.cardTitle()
-                                  .copyWith(fontSize: 14.5),
+                            Row(
+                              children: [
+                                Flexible(
+                                  child: Text(
+                                    peerName,
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: AppTypography.cardTitle()
+                                        .copyWith(fontSize: 14.5),
+                                  ),
+                                ),
+                                const SizedBox(width: 6),
+                                StatusBadge(
+                                  label: peerRole,
+                                  tone: StatusBadgeTone.neutral,
+                                ),
+                              ],
                             ),
                             const SizedBox(height: 2),
                             StatusBadge(

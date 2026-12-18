@@ -34,6 +34,7 @@ class _AddProductScreenState extends ConsumerState<AddProductScreen> {
   final ImagePicker _picker = ImagePicker();
 
   final TextEditingController _titleCtrl = TextEditingController();
+  final TextEditingController _customCatCtrl = TextEditingController();
   final TextEditingController _rateCtrl = TextEditingController();
   final TextEditingController _depositCtrl = TextEditingController();
   final TextEditingController _descCtrl = TextEditingController();
@@ -59,6 +60,7 @@ class _AddProductScreenState extends ConsumerState<AddProductScreen> {
   @override
   void dispose() {
     _titleCtrl.dispose();
+    _customCatCtrl.dispose();
     _rateCtrl.dispose();
     _depositCtrl.dispose();
     _descCtrl.dispose();
@@ -265,9 +267,12 @@ class _AddProductScreenState extends ConsumerState<AddProductScreen> {
       return;
     }
 
-    final catMatch = categories.where((c) => c.id == _selectedCategoryId).firstOrNull ??
-        categories.firstOrNull;
-    if (catMatch == null) {
+    final isOther = _selectedCategoryId == 'other';
+    final catMatch = isOther
+        ? null
+        : (categories.where((c) => c.id == _selectedCategoryId).firstOrNull ??
+            categories.firstOrNull);
+    if (!isOther && catMatch == null) {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(content: Text('Please select a category.')),
       );
@@ -280,14 +285,16 @@ class _AddProductScreenState extends ConsumerState<AddProductScreen> {
     });
 
     final title = _titleCtrl.text.trim();
+    final customCat = isOther ? _customCatCtrl.text.trim() : null;
     final dailyRate = int.tryParse(_rateCtrl.text.trim()) ?? 0;
     final depositAmount = int.tryParse(_depositCtrl.text.trim()) ?? 0;
 
     try {
       await ref.read(listingsProvider.notifier).addListing(
             title: title,
-            categoryId: catMatch.id,
-            categoryName: catMatch.name,
+            categoryId: isOther ? 'other' : catMatch!.id,
+            categoryName: isOther ? customCat! : catMatch!.name,
+            customCategory: customCat,
             dailyRate: dailyRate,
             depositAmount: depositAmount,
             description: _descCtrl.text.trim(),
@@ -469,20 +476,41 @@ class _AddProductScreenState extends ConsumerState<AddProductScreen> {
                                   const BorderSide(color: AppColors.border),
                             ),
                           ),
-                          items: categoryItems
-                              .map(
-                                (cat) => DropdownMenuItem<String>(
-                                  value: cat.id,
-                                  child: Text(cat.name),
-                                ),
-                              )
-                              .toList(),
+                          items: [
+                            ...categoryItems.map(
+                              (cat) => DropdownMenuItem<String>(
+                                value: cat.id,
+                                child: Text(cat.name),
+                              ),
+                            ),
+                            const DropdownMenuItem<String>(
+                              value: 'other',
+                              child: Text('Other'),
+                            ),
+                          ],
                           onChanged: (value) {
                             if (value != null) {
                               setState(() => _selectedCategoryId = value);
                             }
                           },
                           validator: (v) => v == null || v.isEmpty
+                              ? 'Select a category'
+                              : null,
+                        ),
+                      if (selectedId == 'other' || _selectedCategoryId == 'other') ...[
+                        const SizedBox(height: 14),
+                        ProviderLabeledField(
+                          label: 'Custom Category Name',
+                          controller: _customCatCtrl,
+                          hint: 'e.g. Drones, Musical Instruments',
+                          validator: (v) => AppValidators.minLengthField(
+                            v,
+                            min: 2,
+                            emptyMessage: 'Enter a custom category name',
+                            shortMessage: 'Min 2 characters',
+                          ),
+                        ),
+                      ],
                               ? 'Please select a category.'
                               : null,
                         ),

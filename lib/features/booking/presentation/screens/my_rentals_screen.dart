@@ -264,7 +264,7 @@ class _RentalItemCard extends StatelessWidget {
           } else if (booking.isCompleted && !booking.hasReviewed) {
             context.push('/review/$encoded');
           } else {
-            context.push('/rental-history');
+            context.push('/invoice/$encoded');
           }
         },
       ),

@@ -285,7 +285,7 @@ function renderTable() {
               </div>
             </div>
           </td>
-          <td>${escapeHtml(p.categoryName)}</td>
+          <td>${escapeHtml(p.customCategory ? `Other: ${p.customCategory}` : (p.categoryName || ''))}</td>
           <td>
             <a href="providers.html?id=${encodeURIComponent(p.providerId || '')}" style="font-weight:600;color:var(--accent-mint-text);text-decoration:underline;">
               ${escapeHtml(p.providerName || 'Provider')}

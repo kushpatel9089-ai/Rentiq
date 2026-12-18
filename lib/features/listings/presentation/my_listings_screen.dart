@@ -113,21 +113,26 @@ class _MyListingsScreenState extends ConsumerState<MyListingsScreen> {
                     onSelected: (i) => setState(() => _selectedFilter = i),
                   ),
                   const SizedBox(height: 14),
-                  if (filtered.isEmpty)
-                    Container(
-                      padding: const EdgeInsets.all(24),
-                      decoration: BoxDecoration(
-                        color: AppColors.surfaceMuted,
-                        borderRadius:
-                            BorderRadius.circular(AppSpacing.radiusLg),
-                        border: Border.all(color: AppColors.border),
-                      ),
-                      child: Center(
-                        child: Text(
-                          'No matching listings found.',
-                          style: AppTextStyles.subtitle,
-                        ),
-                      ),
+                  if (listingsState.items.isEmpty)
+                    EmptyStateView(
+                      icon: Icons.inventory_2_outlined,
+                      title: 'No listings yet',
+                      subtitle:
+                          'Add your first product to start receiving rental requests.',
+                      actionLabel: 'Add Product',
+                      onAction: () =>
+                          context.push(AppRoutes.providerAddProduct),
+                    )
+                  else if (filtered.isEmpty)
+                    EmptyStateView(
+                      icon: Icons.search_off_rounded,
+                      title: 'No matching listings found',
+                      subtitle: 'Try clearing your search or status filter.',
+                      actionLabel: 'Clear filters',
+                      onAction: () {
+                        _searchCtrl.clear();
+                        setState(() => _selectedFilter = 0);
+                      },
                     )
                   else
                     for (final item in filtered) ...[

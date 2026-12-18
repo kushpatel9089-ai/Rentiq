@@ -120,10 +120,29 @@ class SupportConversation {
   final bool isReported;
 
   String displayNameFor(String currentUid) {
+    if (providerId == 'support' ||
+        providerId == 'admin' ||
+        providerId == 'rentiq_support' ||
+        id.startsWith('support_')) {
+      return providerName.isNotEmpty ? providerName : 'Rentiq Support';
+    }
     if (currentUid.isNotEmpty && currentUid == providerId) {
       return userName.isNotEmpty ? userName : 'Renter';
     }
     return providerName.isNotEmpty ? providerName : 'Rentiq Provider';
+  }
+
+  String peerRoleLabelFor(String currentUid) {
+    if (providerId == 'support' ||
+        providerId == 'admin' ||
+        providerId == 'rentiq_support' ||
+        id.startsWith('support_')) {
+      return 'Rentiq Support';
+    }
+    if (currentUid.isNotEmpty && currentUid == providerId) {
+      return 'Renter';
+    }
+    return 'Provider';
   }
 
   String displayAvatarFor(String currentUid) {

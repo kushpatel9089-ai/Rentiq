@@ -309,6 +309,7 @@ class ProviderProductCreateRequest(BaseModel):
     title: str = Field(..., min_length=2, max_length=140)
     categoryId: str
     categoryName: str
+    customCategory: Optional[str] = Field(default=None, max_length=80)
     pricePerDay: int = Field(..., ge=1)
     pricePerWeek: Optional[int] = Field(default=None, ge=0)
     pricePerMonth: Optional[int] = Field(default=None, ge=0)
@@ -379,7 +380,7 @@ class ChatReportRequest(BaseModel):
 
 class SupportTicketCreate(BaseModel):
     subject: str = Field(..., min_length=2, max_length=160)
-    message: str = Field(..., min_length=5, max_length=2000)
+    message: str = Field(..., min_length=5, max_length=20000)
     bookingId: Optional[str] = None
 
 

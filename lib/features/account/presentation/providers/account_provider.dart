@@ -247,6 +247,10 @@ class KycNotifier extends Notifier<KycState> {
     state = state.copyWith(selfieBytes: bytes);
   }
 
+  void clearSelfie() {
+    state = state.copyWith(clearSelfie: true);
+  }
+
   Future<void> submitKyc({required String rawAadhaarDigits}) async {
     final digits = rawAadhaarDigits.replaceAll(RegExp(r'\D'), '');
     if (digits.length != 12) {

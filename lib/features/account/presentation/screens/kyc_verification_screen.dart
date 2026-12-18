@@ -135,7 +135,7 @@ class _KycVerificationScreenState extends ConsumerState<KycVerificationScreen> {
     );
   }
 
-  Future<void> _pickSelfieWithSource(ImageSource source) async {
+  Future<void> _pickSelfie(ImageSource source) async {
     try {
       final picked = await _picker.pickImage(
         source: source,
@@ -146,28 +146,19 @@ class _KycVerificationScreenState extends ConsumerState<KycVerificationScreen> {
       if (picked == null) return;
       final bytes = await picked.readAsBytes();
       ref.read(kycProvider.notifier).setSelfie(bytes);
-    } catch (_) {
+    } on PlatformException {
       if (!mounted) return;
-      if (source == ImageSource.camera) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(
-            content: Text(
-              'Camera unavailable or denied. Please upload a clear selfie photo.',
-            ),
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text(
+            'Camera/Gallery permission denied. Please enable access in settings.',
           ),
-        );
-        if (kIsWeb) {
-          await _pickSelfieWithSource(ImageSource.gallery);
-        }
-      }
+        ),
+      );
     }
   }
 
-  Future<void> _captureSelfie() async {
-    if (!kIsWeb) {
-      await _pickSelfieWithSource(ImageSource.camera);
-      return;
-    }
+  Future<void> _showSelfieSourceSheet() async {
     await showModalBottomSheet<void>(
       context: context,
       backgroundColor: AppColors.background,
@@ -182,18 +173,18 @@ class _KycVerificationScreenState extends ConsumerState<KycVerificationScreen> {
             children: [
               ListTile(
                 leading: const Icon(Icons.camera_alt_outlined),
-                title: const Text('Capture Selfie (Camera)'),
+                title: const Text('Take photo (camera)'),
                 onTap: () {
                   Navigator.of(ctx).pop();
-                  _pickSelfieWithSource(ImageSource.camera);
+                  _pickSelfie(ImageSource.camera);
                 },
               ),
               ListTile(
                 leading: const Icon(Icons.photo_library_outlined),
-                title: const Text('Upload Selfie Photo'),
+                title: const Text('Choose from gallery'),
                 onTap: () {
                   Navigator.of(ctx).pop();
-                  _pickSelfieWithSource(ImageSource.gallery);
+                  _pickSelfie(ImageSource.gallery);
                 },
               ),
             ],
@@ -402,12 +393,35 @@ class _KycVerificationScreenState extends ConsumerState<KycVerificationScreen> {
                           ),
                           const SizedBox(height: 10),
                           _PhotoUploadTile(
-                            title: 'Capture Selfie',
-                            subtitle: 'Take a clear front-camera selfie',
+                            title: 'Selfie Photo',
+                            subtitle: 'Take a photo or choose from gallery',
                             bytes: kyc.selfieBytes,
                             icon: Icons.face_retouching_natural_outlined,
-                            onTap: _captureSelfie,
+                            onTap: _showSelfieSourceSheet,
                           ),
+                          if (kyc.selfieBytes != null) ...[
+                            const SizedBox(height: 8),
+                            Row(
+                              children: [
+                                Expanded(
+                                  child: OutlinedButton.icon(
+                                    onPressed: _showSelfieSourceSheet,
+                                    icon: const Icon(Icons.refresh_rounded, size: 18),
+                                    label: const Text('Retake'),
+                                  ),
+                                ),
+                                const SizedBox(width: 10),
+                                Expanded(
+                                  child: OutlinedButton.icon(
+                                    onPressed: () =>
+                                        ref.read(kycProvider.notifier).clearSelfie(),
+                                    icon: const Icon(Icons.delete_outline_rounded, size: 18),
+                                    label: const Text('Remove'),
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ],
                         ],
                       ),
                     ),

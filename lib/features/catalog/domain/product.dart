@@ -46,6 +46,11 @@ class BannerItem {
     required this.imageUrl,
     this.productId,
     this.categoryId,
+    this.targetCategoryName,
+    this.targetType,
+    this.targetId,
+    this.ctaUrl,
+    this.active = true,
     this.sortOrder = 0,
   });
 
@@ -56,21 +61,32 @@ class BannerItem {
   final String imageUrl;
   final String? productId;
   final String? categoryId;
+  final String? targetCategoryName;
+  final String? targetType;
+  final String? targetId;
+  final String? ctaUrl;
+  final bool active;
   final int sortOrder;
 
   factory BannerItem.fromFirestore(String id, Map<String, dynamic> map) {
+    String? nonEmpty(dynamic v) {
+      final s = v?.toString().trim() ?? '';
+      return s.isEmpty ? null : s;
+    }
+
     return BannerItem(
       id: id,
       title: map['title']?.toString() ?? '',
       subtitle: map['subtitle']?.toString() ?? '',
       pricePerDayLabel: map['pricePerDayLabel']?.toString() ?? '',
       imageUrl: map['imageUrl']?.toString() ?? '',
-      productId: (map['productId']?.toString().trim().isEmpty ?? true)
-          ? null
-          : map['productId']?.toString(),
-      categoryId: (map['categoryId']?.toString().trim().isEmpty ?? true)
-          ? null
-          : map['categoryId']?.toString(),
+      productId: nonEmpty(map['productId']),
+      categoryId: nonEmpty(map['categoryId']),
+      targetCategoryName: nonEmpty(map['targetCategoryName']),
+      targetType: nonEmpty(map['targetType']),
+      targetId: nonEmpty(map['targetId']),
+      ctaUrl: nonEmpty(map['ctaUrl']),
+      active: map['active'] is bool ? map['active'] as bool : true,
       sortOrder: (map['sortOrder'] as num?)?.toInt() ?? 0,
     );
   }

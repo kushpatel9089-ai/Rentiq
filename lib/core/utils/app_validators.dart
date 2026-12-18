@@ -17,7 +17,7 @@ abstract final class AppValidators {
 
   static String? phone(String? value, {String? message}) {
     final digits = (value ?? '').replaceAll(RegExp(r'\D'), '');
-    if (digits.length < 10 || digits.length > 13) {
+    if (digits.length != 10) {
       return message ?? 'Please enter a valid 10-digit phone number';
     }
     return null;
@@ -50,6 +50,32 @@ abstract final class AppValidators {
     final trimmed = (value ?? '').trim();
     if (!RegExp(r'^\d{6}$').hasMatch(trimmed)) {
       return 'Enter a valid 6-digit pincode';
+    }
+    return null;
+  }
+
+  static final RegExp _ifscRegex = RegExp(r'^[A-Z]{4}0[A-Z0-9]{6}$');
+
+  static String? ifsc(String? value) {
+    final trimmed = (value ?? '').trim().toUpperCase();
+    if (!_ifscRegex.hasMatch(trimmed)) {
+      return 'Enter valid 11-character IFSC (e.g. SBIN0001234)';
+    }
+    return null;
+  }
+
+  static String? bankAccountNumber(String? value) {
+    final digits = (value ?? '').replaceAll(RegExp(r'\D'), '');
+    if (digits.length < 9 || digits.length > 18) {
+      return 'Enter valid 9–18 digit account number';
+    }
+    return null;
+  }
+
+  static String? accountHolderName(String? value) {
+    final trimmed = (value ?? '').trim();
+    if (trimmed.length < 2) {
+      return 'Enter account holder full name';
     }
     return null;
   }

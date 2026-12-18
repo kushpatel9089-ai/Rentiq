@@ -54,10 +54,16 @@ class ListingsState {
 }
 
 class ListingsNotifier extends Notifier<ListingsState> {
+  String _lastUid = '';
   String _selectedListingId = '';
 
   @override
   ListingsState build() {
+    final uid = ref.watch(authProvider.select((s) => s.currentUser.id));
+    if (uid != _lastUid) {
+      _lastUid = uid;
+      _selectedListingId = '';
+    }
     final listingsAsync = ref.watch(_providerListingsStreamProvider);
     final ordersState = ref.watch(ordersProvider);
 
@@ -112,6 +118,7 @@ class ListingsNotifier extends Notifier<ListingsState> {
     required String title,
     required String categoryId,
     required String categoryName,
+    String? customCategory,
     required int dailyRate,
     required int depositAmount,
     required String description,
@@ -125,6 +132,7 @@ class ListingsNotifier extends Notifier<ListingsState> {
           title: title,
           categoryId: categoryId,
           categoryName: categoryName,
+          customCategory: customCategory,
           dailyRate: dailyRate,
           depositAmount: depositAmount,
           description: description,

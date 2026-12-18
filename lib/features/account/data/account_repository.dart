@@ -93,14 +93,15 @@ class FirestoreApiAccountRepository implements AccountRepository {
   @override
   Stream<List<FaqItem>> watchFaqs() {
     if (Firebase.apps.isEmpty) return Stream.value(const []);
-    return _db
-        .collection('faqs')
-        .where('active', isEqualTo: true)
-        .orderBy('sortOrder')
-        .snapshots()
-        .map((snap) => snap.docs
-            .map((d) => FaqItem.fromFirestore(d.id, d.data()))
-            .toList());
+    return _db.collection('faqs').snapshots().map((snap) {
+      final list = snap.docs
+          .where((d) => d.data()['active'] != false)
+          .map((d) => FaqItem.fromFirestore(d.id, d.data()))
+          .where((f) => f.question.isNotEmpty)
+          .toList();
+      list.sort((a, b) => a.sortOrder.compareTo(b.sortOrder));
+      return list;
+    });
   }
 
   @override

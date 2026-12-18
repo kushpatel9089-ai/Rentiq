@@ -5,12 +5,14 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 import '../../../../core/constants/app_spacing.dart';
+import '../../../../core/constants/indian_locations.dart';
 import '../../../../core/theme/app_colors.dart';
 import '../../../../core/theme/app_typography.dart';
 import '../../../../core/utils/app_validators.dart';
 import '../../../../core/widgets/custom_text_field.dart';
 import '../../../../core/widgets/primary_pill_button.dart';
 import '../../../../core/widgets/segmented_pill_toggle.dart';
+import '../../../../core/widgets/state_city_dropdowns.dart';
 import '../../../../core/widgets/status_badge.dart';
 import '../../data/booking_repository.dart';
 import '../../domain/booking.dart';
@@ -531,17 +533,16 @@ class _AddressFormModalState extends State<_AddressFormModal> {
   late final TextEditingController _houseCtrl;
   late final TextEditingController _streetCtrl;
   late final TextEditingController _areaCtrl;
-  late final TextEditingController _cityCtrl;
-  late final TextEditingController _stateCtrl;
   late final TextEditingController _pinCtrl;
+
+  String? _selectedState;
+  String? _selectedCity;
 
   final _nameFocus = FocusNode();
   final _phoneFocus = FocusNode();
   final _houseFocus = FocusNode();
   final _streetFocus = FocusNode();
   final _areaFocus = FocusNode();
-  final _cityFocus = FocusNode();
-  final _stateFocus = FocusNode();
   final _pinFocus = FocusNode();
 
   late AddressType _type;
@@ -558,8 +559,9 @@ class _AddressFormModalState extends State<_AddressFormModal> {
     _houseCtrl = TextEditingController(text: e?.houseFlat ?? '');
     _streetCtrl = TextEditingController(text: e?.street ?? '');
     _areaCtrl = TextEditingController(text: e?.area ?? '');
-    _cityCtrl = TextEditingController(text: e?.city ?? '');
-    _stateCtrl = TextEditingController(text: e?.stateName ?? '');
+    _selectedState = IndianLocations.normalizeState(e?.stateName);
+    _selectedCity = IndianLocations.normalizeCity(_selectedState, e?.city) ??
+        (e?.city.trim().isNotEmpty == true ? e!.city.trim() : null);
     _pinCtrl = TextEditingController(text: e?.pincode ?? '');
     _type = e?.type ?? AddressType.home;
     _isDefault = widget.forceDefault ? true : (e?.isDefault ?? false);
@@ -573,16 +575,12 @@ class _AddressFormModalState extends State<_AddressFormModal> {
     _houseCtrl.dispose();
     _streetCtrl.dispose();
     _areaCtrl.dispose();
-    _cityCtrl.dispose();
-    _stateCtrl.dispose();
     _pinCtrl.dispose();
     _nameFocus.dispose();
     _phoneFocus.dispose();
     _houseFocus.dispose();
     _streetFocus.dispose();
     _areaFocus.dispose();
-    _cityFocus.dispose();
-    _stateFocus.dispose();
     _pinFocus.dispose();
     super.dispose();
   }
@@ -613,8 +611,8 @@ class _AddressFormModalState extends State<_AddressFormModal> {
       houseFlat: _houseCtrl.text.trim(),
       street: _streetCtrl.text.trim(),
       area: _areaCtrl.text.trim(),
-      city: _cityCtrl.text.trim(),
-      stateName: _stateCtrl.text.trim(),
+      city: (_selectedCity ?? '').trim(),
+      stateName: (_selectedState ?? '').trim(),
       pincode: _pinCtrl.text.trim(),
       type: _type,
       isDefault: widget.forceDefault ? true : _isDefault,
@@ -754,7 +752,7 @@ class _AddressFormModalState extends State<_AddressFormModal> {
                     hintText: 'Area / Locality',
                     prefixIcon: Icons.location_city_outlined,
                     textInputAction: TextInputAction.next,
-                    onFieldSubmitted: (_) => _cityFocus.requestFocus(),
+                    onFieldSubmitted: (_) => _pinFocus.requestFocus(),
                     verticalPadding: 11,
                     validator: (v) => AppValidators.requiredField(
                       v,
@@ -762,42 +760,15 @@ class _AddressFormModalState extends State<_AddressFormModal> {
                     ),
                   ),
                   const SizedBox(height: 10),
-                  Row(
-                    children: [
-                      Expanded(
-                        child: CustomTextField(
-                          controller: _cityCtrl,
-                          focusNode: _cityFocus,
-                          hintText: 'City',
-                          textInputAction: TextInputAction.next,
-                          onFieldSubmitted: (_) => _stateFocus.requestFocus(),
-                          verticalPadding: 11,
-                          validator: (v) => AppValidators.minLengthField(
-                            v,
-                            min: 2,
-                            emptyMessage: 'Enter city',
-                            shortMessage: 'Min 2 chars',
-                          ),
-                        ),
-                      ),
-                      const SizedBox(width: 10),
-                      Expanded(
-                        child: CustomTextField(
-                          controller: _stateCtrl,
-                          focusNode: _stateFocus,
-                          hintText: 'State',
-                          textInputAction: TextInputAction.next,
-                          onFieldSubmitted: (_) => _pinFocus.requestFocus(),
-                          verticalPadding: 11,
-                          validator: (v) => AppValidators.minLengthField(
-                            v,
-                            min: 2,
-                            emptyMessage: 'Enter state',
-                            shortMessage: 'Min 2 chars',
-                          ),
-                        ),
-                      ),
-                    ],
+                  StateCityDropdownPair(
+                    selectedState: _selectedState,
+                    selectedCity: _selectedCity,
+                    verticalPadding: 11,
+                    onStateChanged: (s) => setState(() {
+                      _selectedState = s;
+                      _selectedCity = null;
+                    }),
+                    onCityChanged: (c) => setState(() => _selectedCity = c),
                   ),
                   const SizedBox(height: 10),
                   CustomTextField(

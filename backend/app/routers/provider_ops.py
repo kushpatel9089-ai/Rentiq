@@ -1,7 +1,7 @@
 import secrets
 from typing import Dict
 
-from fastapi import APIRouter, Depends, HTTPException, Query
+from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Query
 from firebase_admin import firestore as fb_firestore
 
 from app.core.config import get_settings
@@ -49,6 +49,7 @@ def create_provider_product(payload: ProviderProductCreateRequest, user: Dict = 
             "ownerLocation": provider.get("pickupZone", "India"),
             "categoryId": payload.categoryId,
             "categoryName": payload.categoryName,
+            "customCategory": (payload.customCategory or "").strip() or None,
             "description": payload.description,
             "specifications": payload.specifications,
             "tags": [payload.categoryName, provider.get("businessName", "")],
@@ -130,7 +131,11 @@ def update_my_provider_profile(payload: ProviderProfileMeUpdate, user: Dict = De
 
 
 @router.post("/withdrawals")
-def request_withdrawal(payload: WithdrawalCreateRequest, user: Dict = Depends(verify_user_token)):
+def request_withdrawal(
+    payload: WithdrawalCreateRequest,
+    background_tasks: BackgroundTasks,
+    user: Dict = Depends(verify_user_token),
+):
     """Validate available balance & minimum withdrawal atomically and queue payout."""
     uid = user["uid"]
     provider = store.get_doc("providers", uid)
@@ -234,7 +239,8 @@ def request_withdrawal(payload: WithdrawalCreateRequest, user: Dict = Depends(ve
         store.invalidate_cache("col:withdrawals")
         store.invalidate_cache(f"doc:wallets:{uid}")
 
-    create_and_push_notification(
+    background_tasks.add_task(
+        create_and_push_notification,
         recipient_uid=uid,
         target_role="provider",
         category="withdrawalUpdate",
@@ -243,7 +249,10 @@ def request_withdrawal(payload: WithdrawalCreateRequest, user: Dict = Depends(ve
         target_route="/withdraw-funds",
         ref_id=wd_id,
     )
-    store.add_audit(f"Provider {provider.get('businessName')} requested withdrawal ₹{payload.amount:,} ({tx_code})")
+    background_tasks.add_task(
+        store.add_audit,
+        f"Provider {provider.get('businessName')} requested withdrawal ₹{payload.amount:,} ({tx_code})",
+    )
     return record
 
 

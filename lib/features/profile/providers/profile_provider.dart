@@ -26,11 +26,17 @@ final _providerDocStreamProvider = StreamProvider<ProviderProfile?>((ref) {
 });
 
 class ProfileNotifier extends Notifier<ProviderProfile> {
+  String _lastUid = '';
   Uint8List? _localAvatarBytes;
 
   @override
   ProviderProfile build() {
     final authUser = ref.watch(authProvider.select((s) => s.currentUser));
+    if (authUser.id != _lastUid) {
+      _lastUid = authUser.id;
+      _localAvatarBytes = null;
+      _userModeSwitch = false;
+    }
     final doc = ref.watch(_providerDocStreamProvider).value;
     if (doc != null) {
       return doc.copyWith(avatarBytes: _localAvatarBytes);

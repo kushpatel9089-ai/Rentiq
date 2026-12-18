@@ -159,6 +159,10 @@ class SessionStorage {
     await prefs.remove(keyCompanyName);
     await prefs.remove(keyRentalCategory);
     await prefs.remove(keyGstin);
+    await prefs.remove('settings_notif_return_reminders');
+    await prefs.remove('settings_notif_delivery_updates');
+    await prefs.remove('settings_notif_promotional_alerts');
+    await prefs.remove('settings_notif_sms_updates');
   }
 
   Future<void> savePendingGoogleRedirectRole(UserRole role) async {

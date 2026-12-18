@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:developer' as developer;
 
+import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:connectivity_plus/connectivity_plus.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:firebase_core/firebase_core.dart';
@@ -12,6 +13,16 @@ import '../../../../core/services/api_client.dart';
 import '../../../../core/services/fcm_service.dart';
 import '../../../../core/services/storage_service.dart';
 import '../../../../routes.dart';
+import '../../../account/presentation/providers/account_provider.dart';
+import '../../../booking/presentation/providers/booking_provider.dart';
+import '../../../catalog/presentation/providers/catalog_provider.dart';
+import '../../../chat/presentation/providers/chat_provider.dart';
+import '../../../earnings/providers/earnings_provider.dart';
+import '../../../listings/providers/listings_provider.dart';
+import '../../../messages/providers/messages_provider.dart';
+import '../../../notifications/providers/provider_notifications_provider.dart';
+import '../../../orders/providers/orders_provider.dart';
+import '../../../profile/providers/profile_provider.dart';
 import '../../data/auth_repository.dart';
 import '../../data/session_storage.dart';
 import '../../domain/auth_state.dart';
@@ -319,12 +330,18 @@ class AuthNotifier extends Notifier<AuthState> {
 
     if (Firebase.apps.isNotEmpty) {
       _authSub = FirebaseAuth.instance.idTokenChanges().listen((fbUser) {
-        if (fbUser == null && state.isAuthenticated && !_handlingInvalidSession) {
+        if (_handlingInvalidSession) return;
+        if (fbUser == null && state.isAuthenticated) {
           unawaited(
             handleSessionInvalidated(
               'Your session has ended. Please sign in again.',
             ),
           );
+        } else if (fbUser != null &&
+            state.isAuthenticated &&
+            state.currentUser.id.isNotEmpty &&
+            fbUser.uid != state.currentUser.id) {
+          unawaited(_clearUserScopedStateAndPersistence());
         }
       });
     }
@@ -618,6 +635,36 @@ class AuthNotifier extends Notifier<AuthState> {
     }
   }
 
+  Future<void> _clearUserScopedStateAndPersistence() async {
+    await ref.read(sessionStorageProvider).clearSessionKeepingOnboarding();
+
+    ref.invalidate(profileProvider);
+    ref.invalidate(ordersProvider);
+    ref.invalidate(listingsProvider);
+    ref.invalidate(earningsProvider);
+    ref.invalidate(providerNotificationsProvider);
+    ref.invalidate(bookingDraftProvider);
+    ref.invalidate(bookingsStreamProvider);
+    ref.invalidate(addressesProvider);
+    ref.invalidate(paymentMethodsProvider);
+    ref.invalidate(notificationsStreamProvider);
+    ref.invalidate(notificationPreferencesProvider);
+    ref.invalidate(kycProvider);
+    ref.invalidate(wishlistProvider);
+    ref.invalidate(searchFilterProvider);
+    ref.invalidate(chatConversationsProvider);
+    ref.invalidate(messagesProvider);
+
+    if (Firebase.apps.isNotEmpty) {
+      try {
+        await FirebaseFirestore.instance.terminate();
+        await FirebaseFirestore.instance.clearPersistence();
+      } catch (_) {
+        // Ignore if Firestore was already terminated or in test/web mode.
+      }
+    }
+  }
+
   Future<void> handleSessionInvalidated(String message) async {
     if (_handlingInvalidSession || !state.isAuthenticated) return;
     _handlingInvalidSession = true;
@@ -625,7 +672,6 @@ class AuthNotifier extends Notifier<AuthState> {
       await ref.read(authRepositoryProvider).logout();
     } catch (_) {
     } finally {
-      await ref.read(sessionStorageProvider).clearSessionKeepingOnboarding();
       _emit(
         AuthState(
           isInitialized: true,
@@ -637,6 +683,7 @@ class AuthNotifier extends Notifier<AuthState> {
           sessionEndedMessage: message,
         ),
       );
+      await _clearUserScopedStateAndPersistence();
       _handlingInvalidSession = false;
     }
   }
@@ -653,7 +700,6 @@ class AuthNotifier extends Notifier<AuthState> {
     _handlingInvalidSession = true;
     try {
       await ref.read(authRepositoryProvider).logout();
-      await ref.read(sessionStorageProvider).clearSessionKeepingOnboarding();
       _emit(
         AuthState(
           isInitialized: true,
@@ -664,6 +710,7 @@ class AuthNotifier extends Notifier<AuthState> {
           selectedRole: state.selectedRole,
         ),
       );
+      await _clearUserScopedStateAndPersistence();
     } finally {
       _handlingInvalidSession = false;
     }

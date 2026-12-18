@@ -35,8 +35,8 @@ class ReviewRatingScreen extends ConsumerStatefulWidget {
 }
 
 class _ReviewRatingScreenState extends ConsumerState<ReviewRatingScreen> {
-  int _rating = 5;
-  final Set<String> _selectedTags = {'Clean Condition', 'Fast Delivery'};
+  int _rating = 0;
+  final Set<String> _selectedTags = <String>{};
   final TextEditingController _reviewController = TextEditingController();
   bool _photoAttached = false;
   Uint8List? _photoBytes;
@@ -66,6 +66,12 @@ class _ReviewRatingScreenState extends ConsumerState<ReviewRatingScreen> {
 
   Future<void> _submitReview(RentalBooking booking) async {
     if (_submitting) return;
+    if (_rating < 1 || _rating > 5) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Please select a star rating before submitting.')),
+      );
+      return;
+    }
     final comment = _reviewController.text.trim();
     if (comment.length < 2) {
       ScaffoldMessenger.of(context).showSnackBar(

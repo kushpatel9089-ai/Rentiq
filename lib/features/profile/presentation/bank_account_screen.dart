@@ -33,6 +33,7 @@ class _BankAccountScreenState extends ConsumerState<BankAccountScreen> {
   final _accFocus = FocusNode();
   final _ifscFocus = FocusNode();
   final _upiFocus = FocusNode();
+  bool _saving = false;
 
   @override
   void initState() {
@@ -61,7 +62,8 @@ class _BankAccountScreenState extends ConsumerState<BankAccountScreen> {
   }
 
   Future<void> _save() async {
-    if (!(_formKey.currentState?.validate() ?? false)) return;
+    if (_saving || !(_formKey.currentState?.validate() ?? false)) return;
+    setState(() => _saving = true);
     try {
       await ref.read(profileProvider.notifier).updateBankAccount(
             bankName: _bankCtrl.text.trim(),
@@ -84,6 +86,8 @@ class _BankAccountScreenState extends ConsumerState<BankAccountScreen> {
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(content: Text(e.toString())),
       );
+    } finally {
+      if (mounted) setState(() => _saving = false);
     }
   }
 
@@ -169,10 +173,7 @@ class _BankAccountScreenState extends ConsumerState<BankAccountScreen> {
                         hintText: 'Account holder full name',
                         textInputAction: TextInputAction.next,
                         onFieldSubmitted: (_) => _accFocus.requestFocus(),
-                        validator: (v) => AppValidators.requiredField(
-                          v,
-                          'Enter account holder name',
-                        ),
+                        validator: AppValidators.accountHolderName,
                       ),
                       const SizedBox(height: 14),
                       Text('Account Number', style: AppTextStyles.fieldLabel),
@@ -188,13 +189,7 @@ class _BankAccountScreenState extends ConsumerState<BankAccountScreen> {
                         ],
                         textInputAction: TextInputAction.next,
                         onFieldSubmitted: (_) => _ifscFocus.requestFocus(),
-                        validator: (v) {
-                          final t = (v ?? '').trim();
-                          if (t.length < 9 || t.length > 18) {
-                            return 'Enter valid 9–18 digit account number';
-                          }
-                          return null;
-                        },
+                        validator: AppValidators.bankAccountNumber,
                       ),
                       const SizedBox(height: 14),
                       Text('IFSC Code', style: AppTextStyles.fieldLabel),
@@ -202,22 +197,17 @@ class _BankAccountScreenState extends ConsumerState<BankAccountScreen> {
                       CustomTextField(
                         controller: _ifscCtrl,
                         focusNode: _ifscFocus,
-                        hintText: 'e.g. HDFC0001234',
+                        hintText: 'e.g. SBIN0001234',
                         inputFormatters: [
                           FilteringTextInputFormatter.allow(
                             RegExp(r'[A-Za-z0-9]'),
                           ),
+                          _UpperCaseTextFormatter(),
                           LengthLimitingTextInputFormatter(11),
                         ],
                         textInputAction: TextInputAction.next,
                         onFieldSubmitted: (_) => _upiFocus.requestFocus(),
-                        validator: (v) {
-                          final t = (v ?? '').trim().toUpperCase();
-                          if (!RegExp(r'^[A-Z]{4}0[A-Z0-9]{6}$').hasMatch(t)) {
-                            return 'Enter valid 11-character IFSC code';
-                          }
-                          return null;
-                        },
+                        validator: AppValidators.ifsc,
                       ),
                       const SizedBox(height: 14),
                       Text('Payout UPI ID', style: AppTextStyles.fieldLabel),
@@ -244,13 +234,24 @@ class _BankAccountScreenState extends ConsumerState<BankAccountScreen> {
             Padding(
               padding: AppSpacing.screenPadding.copyWith(top: 8, bottom: 16),
               child: ProviderPrimaryButton(
-                label: 'Save Payout Account',
-                onPressed: _save,
+                label: _saving ? 'Saving...' : 'Save Payout Account',
+                isLoading: _saving,
+                onPressed: _saving ? null : _save,
               ),
             ),
           ],
         ),
       ),
     );
+  }
+}
+
+class _UpperCaseTextFormatter extends TextInputFormatter {
+  @override
+  TextEditingValue formatEditUpdate(
+    TextEditingValue oldValue,
+    TextEditingValue newValue,
+  ) {
+    return newValue.copyWith(text: newValue.text.toUpperCase());
   }
 }
