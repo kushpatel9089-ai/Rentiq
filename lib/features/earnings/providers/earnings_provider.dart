@@ -149,10 +149,11 @@ class EarningsNotifier extends Notifier<EarningsState> {
         completedOrders.fold<int>(0, (sum, o) => sum + o.payoutAmount);
     final effectiveTotal = totalEarned > 0 ? totalEarned : completedRevenue;
     final effectiveMonth = thisMonth;
-    final effectiveWeek = completedOrders
-        .where((o) =>
-            o.startDate.isAfter(DateTime.now().subtract(const Duration(days: 7))))
-        .fold<int>(0, (sum, o) => sum + o.payoutAmount);
+    final now = DateTime.now();
+    final effectiveWeek = completedOrders.where((o) {
+      final dt = DateTime.tryParse(o.startDateIso);
+      return dt != null && dt.isAfter(now.subtract(const Duration(days: 7)));
+    }).fold<int>(0, (sum, o) => sum + o.payoutAmount);
 
     List<RevenueBarPoint> barsFromBuckets(
       List<String> labels,
@@ -171,10 +172,11 @@ class EarningsNotifier extends Notifier<EarningsState> {
       ];
     }
 
-    final now = DateTime.now();
     final weekTotals = List<int>.filled(7, 0);
     for (final o in completedOrders) {
-      final diff = now.difference(o.startDate).inDays;
+      final dt = DateTime.tryParse(o.startDateIso);
+      if (dt == null) continue;
+      final diff = now.difference(dt).inDays;
       if (diff >= 0 && diff < 7) {
         weekTotals[6 - diff] += o.payoutAmount;
       }
@@ -190,7 +192,8 @@ class EarningsNotifier extends Notifier<EarningsState> {
       final mDate = DateTime(now.year, now.month - i, 1);
       monthLabels.add(mNames[mDate.month - 1]);
       for (final o in completedOrders) {
-        if (o.startDate.year == mDate.year && o.startDate.month == mDate.month) {
+        final dt = DateTime.tryParse(o.startDateIso);
+        if (dt != null && dt.year == mDate.year && dt.month == mDate.month) {
           monthTotals[5 - i] += o.payoutAmount;
         }
       }
@@ -199,7 +202,9 @@ class EarningsNotifier extends Notifier<EarningsState> {
     final yearTotals = List<int>.filled(5, 0);
     final yearLabels = [for (var i = 4; i >= 0; i--) '${now.year - i}'];
     for (final o in completedOrders) {
-      final idx = o.startDate.year - (now.year - 4);
+      final dt = DateTime.tryParse(o.startDateIso);
+      if (dt == null) continue;
+      final idx = dt.year - (now.year - 4);
       if (idx >= 0 && idx < 5) {
         yearTotals[idx] += o.payoutAmount;
       }

@@ -61,7 +61,8 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
     }
 
     if (type == 'sale' || type == 'deals') {
-      context.push(AppRoutes.deals);
+      final dealType = targetId == 'top_value' ? 'top_value' : 'flash';
+      context.push('/deals/$dealType');
       return;
     }
 
