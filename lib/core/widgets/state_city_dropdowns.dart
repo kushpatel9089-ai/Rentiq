@@ -150,11 +150,7 @@ class StateCityDropdownPair extends StatelessWidget {
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             InkWell(
-              onTap: enabled
-                  ? () async {
-                      onTap();
-                    }
-                  : null,
+              onTap: enabled ? onTap : null,
               borderRadius: BorderRadius.circular(AppSpacing.radiusMd),
               child: Container(
                 padding: EdgeInsets.symmetric(
