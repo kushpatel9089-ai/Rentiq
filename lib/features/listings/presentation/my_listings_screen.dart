@@ -118,21 +118,16 @@ class _MyListingsScreenState extends ConsumerState<MyListingsScreen> {
                       icon: Icons.inventory_2_outlined,
                       title: 'No listings yet',
                       subtitle:
-                          'Add your first product to start receiving rental requests.',
+                          'Add your first rental product to start receiving bookings.',
                       actionLabel: 'Add Product',
                       onAction: () =>
                           context.push(AppRoutes.providerAddProduct),
                     )
                   else if (filtered.isEmpty)
-                    EmptyStateView(
+                    const EmptyStateView(
                       icon: Icons.search_off_rounded,
                       title: 'No matching listings found',
                       subtitle: 'Try clearing your search or status filter.',
-                      actionLabel: 'Clear filters',
-                      onAction: () {
-                        _searchCtrl.clear();
-                        setState(() => _selectedFilter = 0);
-                      },
                     )
                   else
                     for (final item in filtered) ...[

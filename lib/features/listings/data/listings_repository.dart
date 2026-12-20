@@ -96,8 +96,8 @@ class FirestoreApiListingsRepository implements ListingsRepository {
         'title': title,
         'categoryId': categoryId,
         'categoryName': categoryName,
-        if (customCategory != null && customCategory.isNotEmpty)
-          'customCategory': customCategory,
+        if (customCategory != null && customCategory.trim().isNotEmpty)
+          'customCategory': customCategory.trim(),
         'description': description,
         'pricePerDay': dailyRate,
         'depositAmount': depositAmount,

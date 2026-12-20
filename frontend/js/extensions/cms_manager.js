@@ -121,9 +121,11 @@ export function mountCmsManagers({ mountId }) {
         tbody.innerHTML = '<tr><td colspan="4" style="color:var(--text-muted);">No listings waiting for approval.</td></tr>';
         return;
       }
-      tbody.innerHTML = pending.map((p) => `
+      tbody.innerHTML = pending.map((p) => {
+        const catLabel = p.customCategory ? `${p.categoryName || 'Other'} (${p.customCategory})` : (p.categoryName || '');
+        return `
         <tr>
-          <td><strong>${escapeHtml(p.title)}</strong><div class="sub-line">${escapeHtml(p.categoryName)}</div></td>
+          <td><strong>${escapeHtml(p.title)}</strong><div class="sub-line">${escapeHtml(catLabel)}</div></td>
           <td>${escapeHtml(p.providerName || p.providerId)}</td>
           <td class="tabular-nums">${formatINR(p.pricePerDay)}/day • ${formatINR(p.depositAmount)}</td>
           <td style="text-align:right;white-space:nowrap;">
@@ -131,7 +133,8 @@ export function mountCmsManagers({ mountId }) {
             <button type="button" class="btn btn-outline btn-sm prod-rej-btn" data-id="${escapeHtml(p.id)}" style="margin-left:6px;">Reject</button>
           </td>
         </tr>
-      `).join('');
+      `;
+      }).join('');
 
       tbody.querySelectorAll('.prod-app-btn').forEach((btn) => {
         btn.onclick = async () => {
@@ -274,12 +277,22 @@ export function mountCmsManagers({ mountId }) {
         <div class="form-group"><label class="form-label">Title</label><input class="form-control" id="bTitle" placeholder="Rent Flagship Gear Today"></div>
         <div class="form-group" style="margin-top:8px;"><label class="form-label">Subtitle</label><input class="form-control" id="bSub" placeholder="Starting ₹399/day"></div>
         <div class="form-group" style="margin-top:8px;"><label class="form-label">Image URL</label><input class="form-control" id="bImg" placeholder="https://..."></div>
-        <div class="form-group" style="margin-top:8px;"><label class="form-label">Target Category Name</label><input class="form-control" id="bCat" placeholder="Cameras"></div>
+        <div class="form-group" style="margin-top:8px;"><label class="form-label">Target Type</label>
+          <select class="form-control" id="bTargetType">
+            <option value="category">Category</option>
+            <option value="product">Product</option>
+            <option value="sale">Sale</option>
+            <option value="external">External Link</option>
+          </select>
+        </div>
+        <div class="form-group" style="margin-top:8px;"><label class="form-label">Target ID / Category Name / URL</label><input class="form-control" id="bTargetId" placeholder="Cameras or PRD-SONY-A7IV or https://..."></div>
         <div class="form-group" style="margin-top:8px;"><label class="form-label">Sort Order</label><input class="form-control" id="bSort" type="number" value="0"></div>
       `,
       onConfirm: async (modal) => {
         const title = modal.querySelector('#bTitle').value.trim();
         const imageUrl = modal.querySelector('#bImg').value.trim();
+        const targetType = modal.querySelector('#bTargetType').value;
+        const targetVal = modal.querySelector('#bTargetId').value.trim();
         if (!title || !imageUrl) {
           showToast('Title and Image URL are required.', 'error');
           return false;
@@ -291,7 +304,11 @@ export function mountCmsManagers({ mountId }) {
             subtitle: modal.querySelector('#bSub').value.trim(),
             ctaLabel: 'Rent Now',
             imageUrl,
-            targetCategoryName: modal.querySelector('#bCat').value.trim(),
+            targetType,
+            targetId: targetType === 'external' ? null : (targetVal || null),
+            targetUrl: targetType === 'external' ? (targetVal || null) : null,
+            targetCategoryName: targetType === 'category' ? (targetVal || null) : null,
+            productId: targetType === 'product' ? (targetVal || null) : null,
             sortOrder: Number(modal.querySelector('#bSort').value || 0),
             active: true,
           }),

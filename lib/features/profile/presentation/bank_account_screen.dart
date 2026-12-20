@@ -33,7 +33,7 @@ class _BankAccountScreenState extends ConsumerState<BankAccountScreen> {
   final _accFocus = FocusNode();
   final _ifscFocus = FocusNode();
   final _upiFocus = FocusNode();
-  bool _saving = false;
+  bool _isSaving = false;
 
   @override
   void initState() {
@@ -62,8 +62,8 @@ class _BankAccountScreenState extends ConsumerState<BankAccountScreen> {
   }
 
   Future<void> _save() async {
-    if (_saving || !(_formKey.currentState?.validate() ?? false)) return;
-    setState(() => _saving = true);
+    if (_isSaving || !(_formKey.currentState?.validate() ?? false)) return;
+    setState(() => _isSaving = true);
     try {
       await ref.read(profileProvider.notifier).updateBankAccount(
             bankName: _bankCtrl.text.trim(),
@@ -87,7 +87,7 @@ class _BankAccountScreenState extends ConsumerState<BankAccountScreen> {
         SnackBar(content: Text(e.toString())),
       );
     } finally {
-      if (mounted) setState(() => _saving = false);
+      if (mounted) setState(() => _isSaving = false);
     }
   }
 
@@ -173,7 +173,12 @@ class _BankAccountScreenState extends ConsumerState<BankAccountScreen> {
                         hintText: 'Account holder full name',
                         textInputAction: TextInputAction.next,
                         onFieldSubmitted: (_) => _accFocus.requestFocus(),
-                        validator: AppValidators.accountHolderName,
+                        validator: (v) => AppValidators.minLengthField(
+                          v,
+                          min: 2,
+                          emptyMessage: 'Enter account holder name',
+                          shortMessage: 'Enter full account holder name',
+                        ),
                       ),
                       const SizedBox(height: 14),
                       Text('Account Number', style: AppTextStyles.fieldLabel),
@@ -189,7 +194,13 @@ class _BankAccountScreenState extends ConsumerState<BankAccountScreen> {
                         ],
                         textInputAction: TextInputAction.next,
                         onFieldSubmitted: (_) => _ifscFocus.requestFocus(),
-                        validator: AppValidators.bankAccountNumber,
+                        validator: (v) {
+                          final t = (v ?? '').trim();
+                          if (t.length < 9 || t.length > 18) {
+                            return 'Enter valid 9–18 digit account number';
+                          }
+                          return null;
+                        },
                       ),
                       const SizedBox(height: 14),
                       Text('IFSC Code', style: AppTextStyles.fieldLabel),
@@ -199,10 +210,19 @@ class _BankAccountScreenState extends ConsumerState<BankAccountScreen> {
                         focusNode: _ifscFocus,
                         hintText: 'e.g. SBIN0001234',
                         inputFormatters: [
-                          FilteringTextInputFormatter.allow(
-                            RegExp(r'[A-Za-z0-9]'),
-                          ),
-                          _UpperCaseTextFormatter(),
+                          TextInputFormatter.withFunction((oldValue, newValue) {
+                            final upper = newValue.text
+                                .replaceAll(RegExp(r'[^A-Za-z0-9]'), '')
+                                .toUpperCase();
+                            final clamped =
+                                upper.length > 11 ? upper.substring(0, 11) : upper;
+                            return TextEditingValue(
+                              text: clamped,
+                              selection: TextSelection.collapsed(
+                                offset: clamped.length,
+                              ),
+                            );
+                          }),
                           LengthLimitingTextInputFormatter(11),
                         ],
                         textInputAction: TextInputAction.next,
@@ -234,24 +254,13 @@ class _BankAccountScreenState extends ConsumerState<BankAccountScreen> {
             Padding(
               padding: AppSpacing.screenPadding.copyWith(top: 8, bottom: 16),
               child: ProviderPrimaryButton(
-                label: _saving ? 'Saving...' : 'Save Payout Account',
-                isLoading: _saving,
-                onPressed: _saving ? null : _save,
+                label: _isSaving ? 'Saving...' : 'Save Payout Account',
+                onPressed: _isSaving ? null : _save,
               ),
             ),
           ],
         ),
       ),
     );
-  }
-}
-
-class _UpperCaseTextFormatter extends TextInputFormatter {
-  @override
-  TextEditingValue formatEditUpdate(
-    TextEditingValue oldValue,
-    TextEditingValue newValue,
-  ) {
-    return newValue.copyWith(text: newValue.text.toUpperCase());
   }
 }

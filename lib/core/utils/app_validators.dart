@@ -23,6 +23,15 @@ abstract final class AppValidators {
     return null;
   }
 
+  /// Strict 10-digit phone validator for Edit Profile.
+  static String? phone10(String? value, {String? message}) {
+    final digits = (value ?? '').replaceAll(RegExp(r'\D'), '');
+    if (digits.length != 10) {
+      return message ?? 'Please enter an exact 10-digit phone number';
+    }
+    return null;
+  }
+
   static String? requiredField(String? value, String message) {
     if ((value ?? '').trim().isEmpty) {
       return message;
@@ -54,29 +63,29 @@ abstract final class AppValidators {
     return null;
   }
 
-  static final RegExp _ifscRegex = RegExp(r'^[A-Z]{4}0[A-Z0-9]{6}$');
-
+  /// Indian IFSC validator: 4 letters, then '0', then 6 alphanumeric chars.
   static String? ifsc(String? value) {
-    final trimmed = (value ?? '').trim().toUpperCase();
-    if (!_ifscRegex.hasMatch(trimmed)) {
-      return 'Enter valid 11-character IFSC (e.g. SBIN0001234)';
+    final normalized = (value ?? '').trim().toUpperCase();
+    if (!RegExp(r'^[A-Z]{4}0[A-Z0-9]{6}$').hasMatch(normalized)) {
+      return 'Enter valid 11-character IFSC code (e.g. SBIN0001234)';
     }
     return null;
   }
 
   static String? bankAccountNumber(String? value) {
-    final digits = (value ?? '').replaceAll(RegExp(r'\D'), '');
-    if (digits.length < 9 || digits.length > 18) {
+    final digits = (value ?? '').trim();
+    if (!RegExp(r'^\d{9,18}$').hasMatch(digits)) {
       return 'Enter valid 9–18 digit account number';
     }
     return null;
   }
 
   static String? accountHolderName(String? value) {
-    final trimmed = (value ?? '').trim();
-    if (trimmed.length < 2) {
-      return 'Enter account holder full name';
-    }
-    return null;
+    return minLengthField(
+      value,
+      min: 2,
+      emptyMessage: 'Enter account holder name',
+      shortMessage: 'Enter full account holder name',
+    );
   }
 }

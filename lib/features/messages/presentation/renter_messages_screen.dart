@@ -81,9 +81,11 @@ class _RenterMessagesScreenState extends ConsumerState<RenterMessagesScreen> {
                 ),
                 data: (_) {
                   if (filtered.isEmpty) {
-                    return const EmptyStateView(
+                    return EmptyStateView(
                       icon: Icons.chat_bubble_outline_rounded,
-                      title: 'No matching conversations',
+                      title: threads.isEmpty
+                          ? 'No messages yet'
+                          : 'No matching conversations',
                       subtitle:
                           'Messages sent by interested renters will appear here.',
                     );

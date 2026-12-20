@@ -324,14 +324,18 @@ void main() {
         await tester.pumpAndSettle();
 
         final prefs = await SharedPreferences.getInstance();
-        expect(prefs.getBool('settings_notif_promotional_alerts'), isTrue);
+        final uid = container.read(authProvider).currentUser.id;
+        final promoKey = uid.isEmpty
+            ? 'settings_notif_promotional_alerts'
+            : 'settings_notif_promotional_alerts_$uid';
+        expect(prefs.getBool(promoKey), isTrue);
 
-        // Verify fresh container restores persisted notification settings on app start
+        // Verify fresh container restores persisted notification settings for the same user
         final freshContainer = ProviderContainer(overrides: buildTestOverrides());
         addTearDown(freshContainer.dispose);
         await freshContainer
             .read(notificationPreferencesProvider.notifier)
-            .loadLocalCache();
+            .loadLocalCache(uid);
         expect(
           freshContainer.read(notificationPreferencesProvider).promotionalAlerts,
           isTrue,
@@ -484,6 +488,9 @@ void main() {
               otp: '12345',
               role: UserRole.user,
             );
+        container
+            .read(bookingDraftProvider.notifier)
+            .initForProduct(FakeCatalogRepository.buildSampleProducts().first);
 
         await tester.pumpWidget(
           UncontrolledProviderScope(
@@ -561,14 +568,19 @@ void main() {
           find.widgetWithText(TextFormField, 'Area / Locality'),
           'Bodakdev',
         );
-        await tester.enterText(
-          find.widgetWithText(TextFormField, 'City'),
-          'Ahmedabad',
-        );
-        await tester.enterText(
-          find.widgetWithText(TextFormField, 'State'),
-          'Gujarat',
-        );
+        await tester.ensureVisible(find.text('State').last);
+        await tester.tap(find.text('State').last);
+        await tester.pumpAndSettle();
+        await tester.enterText(find.byType(TextField).last, 'Gujarat');
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('Gujarat').last);
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('City').last);
+        await tester.pumpAndSettle();
+        await tester.enterText(find.byType(TextField).last, 'Ahmedabad');
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('Ahmedabad').last);
+        await tester.pumpAndSettle();
         await tester.enterText(
           find.widgetWithText(TextFormField, '6-digit Pincode'),
           '380054',
@@ -617,14 +629,19 @@ void main() {
           find.widgetWithText(TextFormField, 'Area / Locality'),
           'Navrangpura',
         );
-        await tester.enterText(
-          find.widgetWithText(TextFormField, 'City'),
-          'Ahmedabad',
-        );
-        await tester.enterText(
-          find.widgetWithText(TextFormField, 'State'),
-          'Gujarat',
-        );
+        await tester.ensureVisible(find.text('State').last);
+        await tester.tap(find.text('State').last);
+        await tester.pumpAndSettle();
+        await tester.enterText(find.byType(TextField).last, 'Gujarat');
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('Gujarat').last);
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('City').last);
+        await tester.pumpAndSettle();
+        await tester.enterText(find.byType(TextField).last, 'Ahmedabad');
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('Ahmedabad').last);
+        await tester.pumpAndSettle();
         await tester.enterText(
           find.widgetWithText(TextFormField, '6-digit Pincode'),
           '380009',
@@ -699,6 +716,9 @@ void main() {
           overrides: buildTestOverrides(bookingRepo: failingRepo),
         );
         addTearDown(container.dispose);
+        container
+            .read(bookingDraftProvider.notifier)
+            .initForProduct(FakeCatalogRepository.buildSampleProducts().first);
 
         await tester.pumpWidget(
           UncontrolledProviderScope(
@@ -736,14 +756,19 @@ void main() {
           find.widgetWithText(TextFormField, 'Area / Locality'),
           'Thaltej',
         );
-        await tester.enterText(
-          find.widgetWithText(TextFormField, 'City'),
-          'Ahmedabad',
-        );
-        await tester.enterText(
-          find.widgetWithText(TextFormField, 'State'),
-          'Gujarat',
-        );
+        await tester.ensureVisible(find.text('State').last);
+        await tester.tap(find.text('State').last);
+        await tester.pumpAndSettle();
+        await tester.enterText(find.byType(TextField).last, 'Gujarat');
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('Gujarat').last);
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('City').last);
+        await tester.pumpAndSettle();
+        await tester.enterText(find.byType(TextField).last, 'Ahmedabad');
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('Ahmedabad').last);
+        await tester.pumpAndSettle();
         await tester.enterText(
           find.widgetWithText(TextFormField, '6-digit Pincode'),
           '380059',
@@ -813,14 +838,19 @@ void main() {
           find.widgetWithText(TextFormField, 'Area / Locality'),
           'Memnagar',
         );
-        await tester.enterText(
-          find.widgetWithText(TextFormField, 'City'),
-          'Ahmedabad',
-        );
-        await tester.enterText(
-          find.widgetWithText(TextFormField, 'State'),
-          'Gujarat',
-        );
+        await tester.ensureVisible(find.text('State').last);
+        await tester.tap(find.text('State').last);
+        await tester.pumpAndSettle();
+        await tester.enterText(find.byType(TextField).last, 'Gujarat');
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('Gujarat').last);
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('City').last);
+        await tester.pumpAndSettle();
+        await tester.enterText(find.byType(TextField).last, 'Ahmedabad');
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('Ahmedabad').last);
+        await tester.pumpAndSettle();
         await tester.enterText(
           find.widgetWithText(TextFormField, '6-digit Pincode'),
           '380052',

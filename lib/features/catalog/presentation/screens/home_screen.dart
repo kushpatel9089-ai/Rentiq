@@ -36,48 +36,6 @@ class HomeScreen extends ConsumerStatefulWidget {
 class _HomeScreenState extends ConsumerState<HomeScreen> {
   String? _selectedCategoryId;
 
-  Future<void> _handleBannerTap(BannerItem banner) async {
-    if (!banner.active) return;
-    final type = (banner.targetType ?? '').toLowerCase().trim();
-    final targetId = (banner.targetId ?? '').trim();
-
-    if (type == 'product' || (type.isEmpty && banner.productId != null)) {
-      final pid = targetId.isNotEmpty ? targetId : (banner.productId ?? '');
-      if (pid.isEmpty) return;
-      context.push('/product/${Uri.encodeComponent(pid)}');
-      return;
-    }
-
-    if (type == 'category' ||
-        (type.isEmpty &&
-            (banner.targetCategoryName != null || banner.categoryId != null))) {
-      final cat = targetId.isNotEmpty
-          ? targetId
-          : (banner.targetCategoryName ?? banner.categoryId);
-      if (cat == null || cat.isEmpty) return;
-      ref.read(searchFilterProvider.notifier).applyCategoryRoute(cat);
-      context.push(AppRoutes.search);
-      return;
-    }
-
-    if (type == 'sale' || type == 'deals') {
-      final dealType = targetId == 'top_value' ? 'top_value' : 'flash';
-      context.push('/deals/$dealType');
-      return;
-    }
-
-    if (type == 'url' || type == 'external' || banner.ctaUrl != null) {
-      final rawUrl = targetId.isNotEmpty ? targetId : (banner.ctaUrl ?? '');
-      final uri = Uri.tryParse(rawUrl);
-      if (uri == null || !uri.hasScheme) return;
-      try {
-        await launchUrl(uri, mode: LaunchMode.externalApplication);
-      } catch (_) {
-        // Safe no-op if URL cannot be launched.
-      }
-    }
-  }
-
   @override
   Widget build(BuildContext context) {
     final runtimeConfig =
@@ -224,7 +182,32 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                       return _FeaturedProductCarousel(
                         slides: slides,
                         autoAdvanceDuration: runtimeConfig.carouselDuration,
-                        onTapBanner: (banner) => _handleBannerTap(banner),
+                        onTapBanner: (banner) {
+                          final target = banner.resolveNavigationTarget();
+                          switch (target.type) {
+                            case BannerNavType.product:
+                              context.push(
+                                '/product/${Uri.encodeComponent(target.value)}',
+                              );
+                            case BannerNavType.category:
+                              ref
+                                  .read(searchFilterProvider.notifier)
+                                  .applyCategoryRoute(target.value);
+                              context.push(AppRoutes.search);
+                            case BannerNavType.sale:
+                              context.push(AppRoutes.deals);
+                            case BannerNavType.external:
+                              final uri = Uri.tryParse(target.value);
+                              if (uri != null) {
+                                launchUrl(
+                                  uri,
+                                  mode: LaunchMode.externalApplication,
+                                );
+                              }
+                            case BannerNavType.none:
+                              break;
+                          }
+                        },
                       );
                     },
                     loading: () => LayoutBuilder(

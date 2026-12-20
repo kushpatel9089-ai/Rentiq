@@ -67,12 +67,9 @@ final topValueDealsProvider = Provider<List<Product>>((ref) {
   final dealProductIds = {
     for (final s in sales.where((s) => s.type == 'top_value')) ...s.productIds,
   };
-  final matches = products
+  return products
       .where((p) => p.isTopValueDeal || dealProductIds.contains(p.id))
       .toList();
-  if (matches.isNotEmpty) return matches;
-  final sorted = [...products]..sort((a, b) => b.rating.compareTo(a.rating));
-  return sorted.take(6).toList();
 });
 
 final popularRentalsProvider = Provider<List<Product>>((ref) {

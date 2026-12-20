@@ -34,12 +34,13 @@ class _AddProductScreenState extends ConsumerState<AddProductScreen> {
   final ImagePicker _picker = ImagePicker();
 
   final TextEditingController _titleCtrl = TextEditingController();
-  final TextEditingController _customCatCtrl = TextEditingController();
+  final TextEditingController _customCategoryCtrl = TextEditingController();
   final TextEditingController _rateCtrl = TextEditingController();
   final TextEditingController _depositCtrl = TextEditingController();
   final TextEditingController _descCtrl = TextEditingController();
 
   final FocusNode _titleFocus = FocusNode();
+  final FocusNode _customCategoryFocus = FocusNode();
   final FocusNode _rateFocus = FocusNode();
   final FocusNode _depositFocus = FocusNode();
   final FocusNode _descFocus = FocusNode();
@@ -60,11 +61,12 @@ class _AddProductScreenState extends ConsumerState<AddProductScreen> {
   @override
   void dispose() {
     _titleCtrl.dispose();
-    _customCatCtrl.dispose();
+    _customCategoryCtrl.dispose();
     _rateCtrl.dispose();
     _depositCtrl.dispose();
     _descCtrl.dispose();
     _titleFocus.dispose();
+    _customCategoryFocus.dispose();
     _rateFocus.dispose();
     _depositFocus.dispose();
     _descFocus.dispose();
@@ -269,15 +271,17 @@ class _AddProductScreenState extends ConsumerState<AddProductScreen> {
 
     final isOther = _selectedCategoryId == 'other';
     final catMatch = isOther
-        ? null
+        ? (id: 'other', name: 'Other')
         : (categories.where((c) => c.id == _selectedCategoryId).firstOrNull ??
             categories.firstOrNull);
-    if (!isOther && catMatch == null) {
+    if (catMatch == null) {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(content: Text('Please select a category.')),
       );
       return;
     }
+    final customCategory =
+        isOther ? _customCategoryCtrl.text.trim() : null;
 
     setState(() {
       _isUploading = true;
@@ -285,16 +289,15 @@ class _AddProductScreenState extends ConsumerState<AddProductScreen> {
     });
 
     final title = _titleCtrl.text.trim();
-    final customCat = isOther ? _customCatCtrl.text.trim() : null;
     final dailyRate = int.tryParse(_rateCtrl.text.trim()) ?? 0;
     final depositAmount = int.tryParse(_depositCtrl.text.trim()) ?? 0;
 
     try {
       await ref.read(listingsProvider.notifier).addListing(
             title: title,
-            categoryId: isOther ? 'other' : catMatch!.id,
-            categoryName: isOther ? customCat! : catMatch!.name,
-            customCategory: customCat,
+            categoryId: catMatch.id,
+            categoryName: catMatch.name,
+            customCategory: customCategory,
             dailyRate: dailyRate,
             depositAmount: depositAmount,
             description: _descCtrl.text.trim(),
@@ -494,26 +497,29 @@ class _AddProductScreenState extends ConsumerState<AddProductScreen> {
                             }
                           },
                           validator: (v) => v == null || v.isEmpty
-                              ? 'Select a category'
-                              : null,
-                        ),
-                      if (selectedId == 'other' || _selectedCategoryId == 'other') ...[
-                        const SizedBox(height: 14),
-                        ProviderLabeledField(
-                          label: 'Custom Category Name',
-                          controller: _customCatCtrl,
-                          hint: 'e.g. Drones, Musical Instruments',
-                          validator: (v) => AppValidators.minLengthField(
-                            v,
-                            min: 2,
-                            emptyMessage: 'Enter a custom category name',
-                            shortMessage: 'Min 2 characters',
-                          ),
-                        ),
-                      ],
                               ? 'Please select a category.'
                               : null,
                         ),
+                      if (selectedId == 'other') ...[
+                        const SizedBox(height: 14),
+                        ProviderLabeledField(
+                          label: 'Custom Category Name',
+                          controller: _customCategoryCtrl,
+                          focusNode: _customCategoryFocus,
+                          textInputAction: TextInputAction.next,
+                          onFieldSubmitted: (_) => _rateFocus.requestFocus(),
+                          hint: 'e.g. Musical Instruments',
+                          validator: (v) {
+                            if (_selectedCategoryId != 'other') return null;
+                            return AppValidators.minLengthField(
+                              v,
+                              min: 2,
+                              emptyMessage: 'Enter custom category name',
+                              shortMessage: 'Minimum 2 characters',
+                            );
+                          },
+                        ),
+                      ],
                       const SizedBox(height: 14),
                       Row(
                         children: [

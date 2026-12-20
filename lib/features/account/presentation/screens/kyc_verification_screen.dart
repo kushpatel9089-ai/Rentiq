@@ -134,7 +134,7 @@ class _KycVerificationScreenState extends ConsumerState<KycVerificationScreen> {
     );
   }
 
-  Future<void> _pickSelfie(ImageSource source) async {
+  Future<void> _pickSelfieWithSource(ImageSource source) async {
     try {
       final picked = await _picker.pickImage(
         source: source,
@@ -145,19 +145,18 @@ class _KycVerificationScreenState extends ConsumerState<KycVerificationScreen> {
       if (picked == null) return;
       final bytes = await picked.readAsBytes();
       ref.read(kycProvider.notifier).setSelfie(bytes);
-    } on PlatformException {
+    } catch (_) {
       if (!mounted) return;
+      final deniedMsg = source == ImageSource.camera
+          ? 'Camera permission denied or unavailable. Please enable camera access in settings or choose from gallery.'
+          : 'Gallery permission denied or unavailable. Please enable photo access in settings.';
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text(
-            'Camera/Gallery permission denied. Please enable access in settings.',
-          ),
-        ),
+        SnackBar(content: Text(deniedMsg)),
       );
     }
   }
 
-  Future<void> _showSelfieSourceSheet() async {
+  Future<void> _captureSelfie() async {
     await showModalBottomSheet<void>(
       context: context,
       backgroundColor: AppColors.background,
@@ -175,7 +174,7 @@ class _KycVerificationScreenState extends ConsumerState<KycVerificationScreen> {
                 title: const Text('Take photo (camera)'),
                 onTap: () {
                   Navigator.of(ctx).pop();
-                  _pickSelfie(ImageSource.camera);
+                  _pickSelfieWithSource(ImageSource.camera);
                 },
               ),
               ListTile(
@@ -183,7 +182,7 @@ class _KycVerificationScreenState extends ConsumerState<KycVerificationScreen> {
                 title: const Text('Choose from gallery'),
                 onTap: () {
                   Navigator.of(ctx).pop();
-                  _pickSelfie(ImageSource.gallery);
+                  _pickSelfieWithSource(ImageSource.gallery);
                 },
               ),
             ],
@@ -383,6 +382,11 @@ class _KycVerificationScreenState extends ConsumerState<KycVerificationScreen> {
                             subtitle: 'Tap to upload via Camera or Gallery',
                             bytes: kyc.aadhaarFrontBytes,
                             onTap: _showAadhaarSourceSheet,
+                            onRemove: kyc.aadhaarFrontBytes != null
+                                ? () => ref
+                                    .read(kycProvider.notifier)
+                                    .clearAadhaarFront()
+                                : null,
                           ),
                           const SizedBox(height: 22),
                           // ITEM 2: Selfie Photo
@@ -392,35 +396,16 @@ class _KycVerificationScreenState extends ConsumerState<KycVerificationScreen> {
                           ),
                           const SizedBox(height: 10),
                           _PhotoUploadTile(
-                            title: 'Selfie Photo',
-                            subtitle: 'Take a photo or choose from gallery',
+                            title: 'Capture Selfie',
+                            subtitle: 'Take photo (camera) or choose from gallery',
                             bytes: kyc.selfieBytes,
                             icon: Icons.face_retouching_natural_outlined,
-                            onTap: _showSelfieSourceSheet,
+                            onTap: _captureSelfie,
+                            onRemove: kyc.selfieBytes != null
+                                ? () =>
+                                    ref.read(kycProvider.notifier).clearSelfie()
+                                : null,
                           ),
-                          if (kyc.selfieBytes != null) ...[
-                            const SizedBox(height: 8),
-                            Row(
-                              children: [
-                                Expanded(
-                                  child: OutlinedButton.icon(
-                                    onPressed: _showSelfieSourceSheet,
-                                    icon: const Icon(Icons.refresh_rounded, size: 18),
-                                    label: const Text('Retake'),
-                                  ),
-                                ),
-                                const SizedBox(width: 10),
-                                Expanded(
-                                  child: OutlinedButton.icon(
-                                    onPressed: () =>
-                                        ref.read(kycProvider.notifier).clearSelfie(),
-                                    icon: const Icon(Icons.delete_outline_rounded, size: 18),
-                                    label: const Text('Remove'),
-                                  ),
-                                ),
-                              ],
-                            ),
-                          ],
                         ],
                       ),
                     ),
@@ -454,6 +439,7 @@ class _PhotoUploadTile extends StatelessWidget {
     required this.subtitle,
     required this.bytes,
     required this.onTap,
+    this.onRemove,
     this.icon = Icons.add_a_photo_outlined,
   });
 
@@ -461,6 +447,7 @@ class _PhotoUploadTile extends StatelessWidget {
   final String subtitle;
   final Uint8List? bytes;
   final VoidCallback onTap;
+  final VoidCallback? onRemove;
   final IconData icon;
 
   @override
@@ -504,7 +491,7 @@ class _PhotoUploadTile extends StatelessWidget {
                   ),
                   const SizedBox(height: 2),
                   Text(
-                    bytes != null ? 'Uploaded • Tap to replace' : subtitle,
+                    bytes != null ? 'Uploaded • Tap to retake' : subtitle,
                     style: AppTypography.caption(
                       color: bytes != null
                           ? AppColors.deepMint
@@ -514,10 +501,21 @@ class _PhotoUploadTile extends StatelessWidget {
                 ],
               ),
             ),
-            const Icon(
-              Icons.chevron_right_rounded,
-              color: AppColors.textSecondary,
-            ),
+            if (onRemove != null)
+              IconButton(
+                tooltip: 'Remove photo',
+                onPressed: onRemove,
+                icon: const Icon(
+                  Icons.close_rounded,
+                  color: AppColors.textSecondary,
+                  size: 20,
+                ),
+              )
+            else
+              const Icon(
+                Icons.chevron_right_rounded,
+                color: AppColors.textSecondary,
+              ),
           ],
         ),
       ),

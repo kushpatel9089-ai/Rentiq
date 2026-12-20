@@ -54,14 +54,14 @@ class ListingsState {
 }
 
 class ListingsNotifier extends Notifier<ListingsState> {
-  String _lastUid = '';
+  String _boundUid = '';
   String _selectedListingId = '';
 
   @override
   ListingsState build() {
     final uid = ref.watch(authProvider.select((s) => s.currentUser.id));
-    if (uid != _lastUid) {
-      _lastUid = uid;
+    if (uid != _boundUid) {
+      _boundUid = uid;
       _selectedListingId = '';
     }
     final listingsAsync = ref.watch(_providerListingsStreamProvider);

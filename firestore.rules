@@ -85,8 +85,18 @@ service cloud.firestore {
       allow write: if isAdmin();
     }
     match /notifications/{docId} {
-      allow read: if isSignedIn() && isNotSuspended();
-      allow write: if isAdmin();
+      allow read: if isAdmin() || (
+        isSignedIn() && (
+          resource.data.recipientUid == request.auth.uid
+          || resource.data.audience in ['all_users', 'all_providers', 'both']
+        )
+      );
+      allow create, delete: if isAdmin();
+      allow update: if isAdmin() || (
+        isSignedIn()
+        && resource.data.recipientUid == request.auth.uid
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['read', 'dismissed'])
+      );
     }
 
     // Shared mobile + admin collections
@@ -94,34 +104,6 @@ service cloud.firestore {
       allow read: if isAdmin() || isOwner(uid);
       allow create: if isOwner(uid) || isAdmin();
       allow update: if isAdmin() || (isOwner(uid) && isNotSuspended() && !request.resource.data.diff(resource.data).affectedKeys().hasAny(['kycStatus', 'trustScore', 'depositHeld', 'permissions', 'status', 'statusReason', 'actedBy', 'actedAt', 'forceLogoutAt']));
-      allow delete: if isAdmin();
-    }
-
-    match /providers/{providerId} {
-      allow read: if isAdmin() || !(resource.data.status in ['suspended', 'banned', 'frozen']);
-      allow write: if isAdmin();
-    }
-
-    // Catalog, banners, sales, FAQs & promos
-    match /categories/{categoryId} {
-      allow read: if true;
-      allow write: if isAdmin();
-    }
-
-    match /banners/{bannerId} {
-      allow read: if true;
-      allow write: if isAdmin();
-    }
-
-    match /products/{productId} {
-      allow read: if isAdmin() || (resource.data.status == 'live' && !(resource.data.providerStatus in ['suspended', 'banned', 'frozen']));
-      allow write: if isAdmin();
-    }
-
-    match /bookings/{bookingId} {
-      allow read: if isAdmin() || (isNotSuspended() && (resource.data.userId == request.auth.uid || resource.data.providerId == request.auth.uid));
-      allow create: if isNotSuspended();
-      allow update: if isAdmin() || (isNotSuspended() && resource.data.userId == request.auth.uid);
       allow delete: if isAdmin();
 
       match /addresses/{addressId} {
@@ -143,6 +125,39 @@ service cloud.firestore {
           && request.resource.data.kind in ['upi', 'card', 'netBanking'];
         allow delete: if isOwner(uid) || isAdmin();
       }
+    }
+
+    // Catalog, banners, sales, FAQs, app_config & promos
+    match /categories/{categoryId} {
+      allow read: if true;
+      allow write: if isAdmin();
+    }
+
+    match /banners/{bannerId} {
+      allow read: if true;
+      allow write: if isAdmin();
+    }
+
+    match /sales/{saleId} {
+      allow read: if true;
+      allow write: if isAdmin();
+    }
+
+    match /faqs/{faqId} {
+      allow read: if true;
+      allow write: if isAdmin();
+    }
+
+    match /app_config/{docId} {
+      allow read: if true;
+      allow write: if isAdmin();
+    }
+
+    match /products/{productId} {
+      allow read: if isAdmin()
+        || (isSignedIn() && resource.data.providerId == request.auth.uid)
+        || (resource.data.status == 'live' && !(resource.data.providerStatus in ['suspended', 'banned', 'frozen']));
+      allow write: if isAdmin();
     }
 
     // Wishlists (per-user document)
@@ -279,7 +294,7 @@ service cloud.firestore {
         && request.resource.data.userId == request.auth.uid
         && request.resource.data.status == 'open'
         && isValidString(request.resource.data.subject, 2, 160)
-        && isValidString(request.resource.data.message, 5, 2000);
+        && isValidString(request.resource.data.message, 5, 20000);
       allow update, delete: if isAdmin();
     }
 

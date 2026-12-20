@@ -75,6 +75,7 @@ class ProductCreate(BaseModel):
     providerName: str = "Apex Luxury Rentals"
     categoryId: str
     categoryName: str
+    customCategory: Optional[str] = Field(default=None, max_length=80)
     pricePerDay: int = Field(..., ge=1)
     pricePerWeek: Optional[int] = Field(default=None, ge=0)
     pricePerMonth: Optional[int] = Field(default=None, ge=0)
@@ -393,9 +394,14 @@ class BannerPayload(BaseModel):
     title: str = Field(..., min_length=2, max_length=120)
     subtitle: str = Field(default="", max_length=160)
     pricePerDayLabel: str = Field(default="", max_length=40)
+    ctaLabel: Optional[str] = Field(default=None, max_length=40)
     imageUrl: str = Field(..., min_length=3, max_length=600)
     productId: Optional[str] = None
     categoryId: Optional[str] = None
+    targetCategoryName: Optional[str] = None
+    targetType: Optional[str] = Field(default=None, pattern="^(product|category|sale|external)$")
+    targetId: Optional[str] = Field(default=None, max_length=200)
+    targetUrl: Optional[str] = Field(default=None, max_length=600)
     sortOrder: int = Field(default=0, ge=0)
     active: bool = True
 

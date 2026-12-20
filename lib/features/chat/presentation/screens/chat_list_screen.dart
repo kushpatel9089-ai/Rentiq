@@ -111,6 +111,7 @@ class _ChatListScreenState extends ConsumerState<ChatListScreen> {
                           final conv = filtered[index];
                           final name = conv.displayNameFor(currentUid);
                           final avatar = conv.displayAvatarFor(currentUid);
+                          final roleLabel = conv.displayRoleLabelFor(currentUid);
                           return InkWell(
                             onTap: () {
                               ref
@@ -158,23 +159,12 @@ class _ChatListScreenState extends ConsumerState<ChatListScreen> {
                                         Row(
                                           children: [
                                             Expanded(
-                                              child: Row(
-                                                children: [
-                                                  Flexible(
-                                                    child: Text(
-                                                      name,
-                                                      maxLines: 1,
-                                                      overflow: TextOverflow.ellipsis,
-                                                      style: AppTypography.cardTitle()
-                                                          .copyWith(fontSize: 14.5),
-                                                    ),
-                                                  ),
-                                                  const SizedBox(width: 6),
-                                                  StatusBadge(
-                                                    label: conv.peerRoleLabelFor(currentUid),
-                                                    tone: StatusBadgeTone.neutral,
-                                                  ),
-                                                ],
+                                              child: Text(
+                                                name,
+                                                maxLines: 1,
+                                                overflow: TextOverflow.ellipsis,
+                                                style: AppTypography.cardTitle()
+                                                    .copyWith(fontSize: 14.5),
                                               ),
                                             ),
                                             const SizedBox(width: 8),
@@ -189,6 +179,11 @@ class _ChatListScreenState extends ConsumerState<ChatListScreen> {
                                         const SizedBox(height: 4),
                                         Row(
                                           children: [
+                                            StatusBadge(
+                                              label: roleLabel,
+                                              tone: StatusBadgeTone.lavender,
+                                            ),
+                                            const SizedBox(width: 6),
                                             Flexible(
                                               child: StatusBadge(
                                                 label: conv.productTitle,

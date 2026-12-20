@@ -1,6 +1,6 @@
 /// Centralized numeric, duration, and configuration constants across Rentiq.
 abstract final class AppConstants {
-  static const String appVersion = '1.0.8';
+  static const String appVersion = '1.0.9';
 
   // Auth & OTP
   static const int otpLength = 5;

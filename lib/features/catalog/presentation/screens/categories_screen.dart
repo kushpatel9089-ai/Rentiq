@@ -88,18 +88,11 @@ class _CategoriesScreenState extends ConsumerState<CategoriesScreen> {
                         return EmptyStateView(
                           icon: Icons.category_outlined,
                           title: q.isEmpty
-                              ? 'No categories yet'
+                              ? 'No categories available'
                               : 'No matching categories',
                           subtitle: q.isEmpty
                               ? 'Categories will appear here once added.'
-                              : 'Try clearing your search query.',
-                          actionLabel: q.isEmpty ? null : 'Clear search',
-                          onAction: q.isEmpty
-                              ? null
-                              : () {
-                                  _searchController.clear();
-                                  setState(() => _query = '');
-                                },
+                              : 'Try a different search term.',
                         );
                       }
                       return GridView.builder(

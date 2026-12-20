@@ -37,6 +37,14 @@ class ProductReview {
   }
 }
 
+enum BannerNavType { product, category, sale, external, none }
+
+class BannerNavTarget {
+  const BannerNavTarget({required this.type, this.value = ''});
+  final BannerNavType type;
+  final String value;
+}
+
 class BannerItem {
   const BannerItem({
     required this.id,
@@ -49,7 +57,7 @@ class BannerItem {
     this.targetCategoryName,
     this.targetType,
     this.targetId,
-    this.ctaUrl,
+    this.targetUrl,
     this.active = true,
     this.sortOrder = 0,
   });
@@ -64,29 +72,77 @@ class BannerItem {
   final String? targetCategoryName;
   final String? targetType;
   final String? targetId;
-  final String? ctaUrl;
+  final String? targetUrl;
   final bool active;
   final int sortOrder;
 
-  factory BannerItem.fromFirestore(String id, Map<String, dynamic> map) {
-    String? nonEmpty(dynamic v) {
-      final s = v?.toString().trim() ?? '';
-      return s.isEmpty ? null : s;
+  static String? _nonEmpty(dynamic v) {
+    final s = v?.toString().trim() ?? '';
+    return s.isEmpty ? null : s;
+  }
+
+  /// Resolves the navigation target safely; returns [BannerNavType.none]
+  /// if the banner is inactive or its destination is missing/invalid.
+  BannerNavTarget resolveNavigationTarget() {
+    if (!active) return const BannerNavTarget(type: BannerNavType.none);
+    final rawType = targetType?.toLowerCase().trim();
+    if (rawType == 'product') {
+      final pid = targetId ?? productId;
+      if (pid != null && pid.isNotEmpty) {
+        return BannerNavTarget(type: BannerNavType.product, value: pid);
+      }
+      return const BannerNavTarget(type: BannerNavType.none);
+    }
+    if (rawType == 'category') {
+      final cat = targetCategoryName ?? targetId ?? categoryId;
+      if (cat != null && cat.isNotEmpty) {
+        return BannerNavTarget(type: BannerNavType.category, value: cat);
+      }
+      return const BannerNavTarget(type: BannerNavType.none);
+    }
+    if (rawType == 'sale') {
+      return BannerNavTarget(type: BannerNavType.sale, value: targetId ?? '');
+    }
+    if (rawType == 'external') {
+      final url = targetUrl ?? targetId;
+      final uri = url == null ? null : Uri.tryParse(url);
+      if (uri != null && (uri.scheme == 'http' || uri.scheme == 'https')) {
+        return BannerNavTarget(type: BannerNavType.external, value: url!);
+      }
+      return const BannerNavTarget(type: BannerNavType.none);
     }
 
+    // Legacy field fallback when targetType is omitted.
+    if (productId != null && productId!.isNotEmpty) {
+      return BannerNavTarget(type: BannerNavType.product, value: productId!);
+    }
+    final cat = targetCategoryName ?? categoryId;
+    if (cat != null && cat.isNotEmpty) {
+      return BannerNavTarget(type: BannerNavType.category, value: cat);
+    }
+    if (targetUrl != null && targetUrl!.isNotEmpty) {
+      final uri = Uri.tryParse(targetUrl!);
+      if (uri != null && (uri.scheme == 'http' || uri.scheme == 'https')) {
+        return BannerNavTarget(type: BannerNavType.external, value: targetUrl!);
+      }
+    }
+    return const BannerNavTarget(type: BannerNavType.none);
+  }
+
+  factory BannerItem.fromFirestore(String id, Map<String, dynamic> map) {
     return BannerItem(
       id: id,
       title: map['title']?.toString() ?? '',
       subtitle: map['subtitle']?.toString() ?? '',
       pricePerDayLabel: map['pricePerDayLabel']?.toString() ?? '',
       imageUrl: map['imageUrl']?.toString() ?? '',
-      productId: nonEmpty(map['productId']),
-      categoryId: nonEmpty(map['categoryId']),
-      targetCategoryName: nonEmpty(map['targetCategoryName']),
-      targetType: nonEmpty(map['targetType']),
-      targetId: nonEmpty(map['targetId']),
-      ctaUrl: nonEmpty(map['ctaUrl']),
-      active: map['active'] is bool ? map['active'] as bool : true,
+      productId: _nonEmpty(map['productId']),
+      categoryId: _nonEmpty(map['categoryId']),
+      targetCategoryName: _nonEmpty(map['targetCategoryName']),
+      targetType: _nonEmpty(map['targetType']),
+      targetId: _nonEmpty(map['targetId']),
+      targetUrl: _nonEmpty(map['targetUrl'] ?? map['externalUrl']),
+      active: map['active'] as bool? ?? true,
       sortOrder: (map['sortOrder'] as num?)?.toInt() ?? 0,
     );
   }

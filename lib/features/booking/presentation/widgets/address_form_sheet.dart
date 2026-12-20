@@ -5,7 +5,6 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 import '../../../../core/constants/app_spacing.dart';
-import '../../../../core/constants/indian_locations.dart';
 import '../../../../core/theme/app_colors.dart';
 import '../../../../core/theme/app_typography.dart';
 import '../../../../core/utils/app_validators.dart';
@@ -535,9 +534,6 @@ class _AddressFormModalState extends State<_AddressFormModal> {
   late final TextEditingController _areaCtrl;
   late final TextEditingController _pinCtrl;
 
-  String? _selectedState;
-  String? _selectedCity;
-
   final _nameFocus = FocusNode();
   final _phoneFocus = FocusNode();
   final _houseFocus = FocusNode();
@@ -545,6 +541,8 @@ class _AddressFormModalState extends State<_AddressFormModal> {
   final _areaFocus = FocusNode();
   final _pinFocus = FocusNode();
 
+  late String _selectedState;
+  late String _selectedCity;
   late AddressType _type;
   late bool _isDefault;
   bool _isSaving = false;
@@ -559,9 +557,8 @@ class _AddressFormModalState extends State<_AddressFormModal> {
     _houseCtrl = TextEditingController(text: e?.houseFlat ?? '');
     _streetCtrl = TextEditingController(text: e?.street ?? '');
     _areaCtrl = TextEditingController(text: e?.area ?? '');
-    _selectedState = IndianLocations.normalizeState(e?.stateName);
-    _selectedCity = IndianLocations.normalizeCity(_selectedState, e?.city) ??
-        (e?.city.trim().isNotEmpty == true ? e!.city.trim() : null);
+    _selectedCity = e?.city ?? '';
+    _selectedState = e?.stateName ?? '';
     _pinCtrl = TextEditingController(text: e?.pincode ?? '');
     _type = e?.type ?? AddressType.home;
     _isDefault = widget.forceDefault ? true : (e?.isDefault ?? false);
@@ -611,8 +608,8 @@ class _AddressFormModalState extends State<_AddressFormModal> {
       houseFlat: _houseCtrl.text.trim(),
       street: _streetCtrl.text.trim(),
       area: _areaCtrl.text.trim(),
-      city: (_selectedCity ?? '').trim(),
-      stateName: (_selectedState ?? '').trim(),
+      city: _selectedCity.trim(),
+      stateName: _selectedState.trim(),
       pincode: _pinCtrl.text.trim(),
       type: _type,
       isDefault: widget.forceDefault ? true : _isDefault,
@@ -760,15 +757,16 @@ class _AddressFormModalState extends State<_AddressFormModal> {
                     ),
                   ),
                   const SizedBox(height: 10),
-                  StateCityDropdownPair(
+                  StateCityDropdowns(
                     selectedState: _selectedState,
                     selectedCity: _selectedCity,
-                    verticalPadding: 11,
-                    onStateChanged: (s) => setState(() {
-                      _selectedState = s;
-                      _selectedCity = null;
+                    onStateChanged: (next) => setState(() {
+                      _selectedState = next;
+                      _selectedCity = '';
                     }),
-                    onCityChanged: (c) => setState(() => _selectedCity = c),
+                    onCityChanged: (next) => setState(() {
+                      _selectedCity = next;
+                    }),
                   ),
                   const SizedBox(height: 10),
                   CustomTextField(

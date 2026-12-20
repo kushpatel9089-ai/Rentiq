@@ -123,13 +123,21 @@ class NotificationPreferencesNotifier extends Notifier<NotificationPreferences> 
   static const String _kSmsKey = 'settings_notif_sms_updates';
 
   StreamSubscription<DocumentSnapshot<Map<String, dynamic>>>? _sub;
+  String _boundUid = '';
+
+  String _scopedKey(String base, String uid) =>
+      uid.isEmpty ? base : '${base}_$uid';
 
   @override
   NotificationPreferences build() {
     final uid = ref.watch(authProvider.select((s) => s.currentUser.id));
+    _boundUid = uid;
     unawaited(_sub?.cancel());
-    unawaited(loadLocalCache());
-    if (uid.isNotEmpty && Firebase.apps.isNotEmpty) {
+    unawaited(loadLocalCache(uid));
+    if (uid.isEmpty) {
+      return const NotificationPreferences();
+    }
+    if (Firebase.apps.isNotEmpty) {
       _sub = FirebaseFirestore.instance
           .collection('users')
           .doc(uid)
@@ -140,7 +148,7 @@ class NotificationPreferencesNotifier extends Notifier<NotificationPreferences> 
         if (prefsMap != null) {
           final parsed = NotificationPreferences.fromMap(prefsMap);
           state = parsed;
-          unawaited(_persistLocal(parsed));
+          unawaited(_persistLocal(uid, parsed));
         }
       });
     }
@@ -150,33 +158,38 @@ class NotificationPreferencesNotifier extends Notifier<NotificationPreferences> 
     return const NotificationPreferences();
   }
 
-  Future<void> loadLocalCache() async {
+  Future<void> loadLocalCache([String? explicitUid]) async {
+    final uid = explicitUid ?? _boundUid;
     try {
       final prefs = await SharedPreferences.getInstance();
+      if (explicitUid == null && _boundUid != uid) return;
       state = NotificationPreferences(
-        returnReminders: prefs.getBool(_kReturnKey) ?? state.returnReminders,
-        deliveryUpdates: prefs.getBool(_kDeliveryKey) ?? state.deliveryUpdates,
+        returnReminders:
+            prefs.getBool(_scopedKey(_kReturnKey, uid)) ?? state.returnReminders,
+        deliveryUpdates:
+            prefs.getBool(_scopedKey(_kDeliveryKey, uid)) ?? state.deliveryUpdates,
         promotionalAlerts:
-            prefs.getBool(_kPromoKey) ?? state.promotionalAlerts,
-        smsUpdates: prefs.getBool(_kSmsKey) ?? state.smsUpdates,
+            prefs.getBool(_scopedKey(_kPromoKey, uid)) ?? state.promotionalAlerts,
+        smsUpdates:
+            prefs.getBool(_scopedKey(_kSmsKey, uid)) ?? state.smsUpdates,
       );
     } catch (_) {}
   }
 
-  Future<void> _persistLocal(NotificationPreferences next) async {
+  Future<void> _persistLocal(String uid, NotificationPreferences next) async {
     try {
       final prefs = await SharedPreferences.getInstance();
-      await prefs.setBool(_kReturnKey, next.returnReminders);
-      await prefs.setBool(_kDeliveryKey, next.deliveryUpdates);
-      await prefs.setBool(_kPromoKey, next.promotionalAlerts);
-      await prefs.setBool(_kSmsKey, next.smsUpdates);
+      await prefs.setBool(_scopedKey(_kReturnKey, uid), next.returnReminders);
+      await prefs.setBool(_scopedKey(_kDeliveryKey, uid), next.deliveryUpdates);
+      await prefs.setBool(_scopedKey(_kPromoKey, uid), next.promotionalAlerts);
+      await prefs.setBool(_scopedKey(_kSmsKey, uid), next.smsUpdates);
     } catch (_) {}
   }
 
   Future<void> _save(NotificationPreferences next) async {
     state = next;
-    await _persistLocal(next);
     final uid = ref.read(authProvider).currentUser.id;
+    await _persistLocal(uid, next);
     await ref
         .read(accountRepositoryProvider)
         .saveNotificationPreferences(uid, next);
@@ -245,6 +258,10 @@ class KycNotifier extends Notifier<KycState> {
 
   void setSelfie(Uint8List bytes) {
     state = state.copyWith(selfieBytes: bytes);
+  }
+
+  void clearAadhaarFront() {
+    state = state.copyWith(clearAadhaarFront: true);
   }
 
   void clearSelfie() {

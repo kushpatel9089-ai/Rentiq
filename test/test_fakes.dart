@@ -730,6 +730,7 @@ class FakeListingsRepository implements ListingsRepository {
     required String title,
     required String categoryId,
     required String categoryName,
+    String? customCategory,
     required int dailyRate,
     required int depositAmount,
     required String description,

@@ -36,12 +36,12 @@ class _EditProfileScreenState extends ConsumerState<EditProfileScreen> {
   void initState() {
     super.initState();
     final user = ref.read(authProvider).currentUser;
+    _nameCtrl = TextEditingController(text: user.name);
+    _emailCtrl = TextEditingController(text: user.email);
     final rawDigits = user.phone.replaceAll(RegExp(r'\D'), '');
     final initialPhone = rawDigits.length > 10
         ? rawDigits.substring(rawDigits.length - 10)
         : rawDigits;
-    _nameCtrl = TextEditingController(text: user.name);
-    _emailCtrl = TextEditingController(text: user.email);
     _phoneCtrl = TextEditingController(text: initialPhone);
   }
 
@@ -180,7 +180,7 @@ class _EditProfileScreenState extends ConsumerState<EditProfileScreen> {
                             ],
                             textInputAction: TextInputAction.done,
                             onFieldSubmitted: (_) => _save(),
-                            validator: AppValidators.phone,
+                            validator: AppValidators.phone10,
                           ),
                         ],
                       ),

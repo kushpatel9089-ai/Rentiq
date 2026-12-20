@@ -9,8 +9,8 @@ import '../../../../core/utils/responsive.dart';
 import '../../../../core/widgets/app_header_bar.dart';
 import '../../../../core/widgets/high_quality_image.dart';
 import '../../../../core/widgets/primary_pill_button.dart';
+import '../../../../core/widgets/state_views.dart';
 import '../../../../routes.dart';
-import '../../../catalog/presentation/providers/catalog_provider.dart';
 import '../../domain/booking.dart';
 import '../providers/booking_provider.dart';
 import '../widgets/address_form_sheet.dart';
@@ -29,21 +29,31 @@ class BookingCheckoutScreen extends ConsumerWidget {
             const DeliveryAddress.empty())
         : draft.address;
     final hasAddress = addresses.isNotEmpty && !selectedOrDefaultAddress.isEmpty;
-    final products = ref.watch(productsProvider).value;
-    final fallbackProduct = (products != null && products.isNotEmpty)
-        ? products.first
-        : null;
-    final effectiveDraft = (draft.product != null || fallbackProduct == null)
-        ? draft.copyWith(address: selectedOrDefaultAddress)
-        : draft.copyWith(
-            product: fallbackProduct,
-            address: selectedOrDefaultAddress,
-          );
+    final effectiveDraft = draft.copyWith(address: selectedOrDefaultAddress);
     final product = effectiveDraft.product;
 
     if (product == null) {
-      return const Scaffold(
-        body: Center(child: CircularProgressIndicator()),
+      return Scaffold(
+        backgroundColor: AppColors.background,
+        body: SafeArea(
+          child: Column(
+            children: [
+              AppHeaderBar(
+                title: 'Booking & Checkout',
+                onBack: () => context.pop(),
+              ),
+              Expanded(
+                child: EmptyStateView(
+                  icon: Icons.shopping_bag_outlined,
+                  title: 'No item selected',
+                  subtitle: 'Select a product before proceeding to checkout.',
+                  actionLabel: 'Browse Rentals',
+                  onAction: () => context.go(AppRoutes.home),
+                ),
+              ),
+            ],
+          ),
+        ),
       );
     }
 

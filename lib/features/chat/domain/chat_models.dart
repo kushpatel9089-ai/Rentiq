@@ -97,6 +97,7 @@ class SupportConversation {
     required this.lastTimeLabel,
     required this.unreadCount,
     this.lastMessageAt,
+    this.chatType = 'rental',
     this.moderationStatus = 'normal',
     this.isReported = false,
   });
@@ -116,15 +117,18 @@ class SupportConversation {
   final String lastTimeLabel;
   final int unreadCount;
   final DateTime? lastMessageAt;
+  final String chatType;
   final String moderationStatus;
   final bool isReported;
 
+  bool get isSupportChat =>
+      chatType.toLowerCase() == 'support' ||
+      providerId == 'support' ||
+      id.startsWith('support_');
+
   String displayNameFor(String currentUid) {
-    if (providerId == 'support' ||
-        providerId == 'admin' ||
-        providerId == 'rentiq_support' ||
-        id.startsWith('support_')) {
-      return providerName.isNotEmpty ? providerName : 'Rentiq Support';
+    if (isSupportChat && currentUid != providerId) {
+      return 'Rentiq Support';
     }
     if (currentUid.isNotEmpty && currentUid == providerId) {
       return userName.isNotEmpty ? userName : 'Renter';
@@ -132,11 +136,8 @@ class SupportConversation {
     return providerName.isNotEmpty ? providerName : 'Rentiq Provider';
   }
 
-  String peerRoleLabelFor(String currentUid) {
-    if (providerId == 'support' ||
-        providerId == 'admin' ||
-        providerId == 'rentiq_support' ||
-        id.startsWith('support_')) {
+  String displayRoleLabelFor(String currentUid) {
+    if (isSupportChat && currentUid != providerId) {
       return 'Rentiq Support';
     }
     if (currentUid.isNotEmpty && currentUid == providerId) {
@@ -182,6 +183,7 @@ class SupportConversation {
       lastMessageAt: lastAt,
       lastTimeLabel: _formatRelativeTime(lastAt),
       unreadCount: unreadForMe,
+      chatType: map['chatType']?.toString() ?? map['type']?.toString() ?? 'rental',
       moderationStatus: map['moderationStatus']?.toString() ?? 'normal',
       isReported: map['isReported'] as bool? ?? false,
     );

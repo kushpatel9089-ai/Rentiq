@@ -7,7 +7,17 @@ import 'core/services/runtime_config_provider.dart';
 import 'core/theme/app_colors.dart';
 import 'core/theme/app_text_styles.dart';
 import 'core/theme/app_theme.dart';
+import 'features/account/presentation/providers/account_provider.dart';
 import 'features/auth/presentation/providers/auth_provider.dart';
+import 'features/booking/presentation/providers/booking_provider.dart';
+import 'features/catalog/presentation/providers/catalog_provider.dart';
+import 'features/chat/presentation/providers/chat_provider.dart';
+import 'features/earnings/providers/earnings_provider.dart';
+import 'features/listings/providers/listings_provider.dart';
+import 'features/messages/providers/messages_provider.dart';
+import 'features/notifications/providers/provider_notifications_provider.dart';
+import 'features/orders/providers/orders_provider.dart';
+import 'features/profile/providers/profile_provider.dart';
 import 'routes/app_router.dart';
 
 /// Root widget for the Rentiq Flutter app with Firestore-driven update prompt,
@@ -22,9 +32,50 @@ class RentiqProviderApp extends ConsumerStatefulWidget {
 class _RentiqProviderAppState extends ConsumerState<RentiqProviderApp> {
   String _promptedVersion = '';
 
+  static void _invalidateAllUserProviders(void Function(dynamic) inv) {
+    inv(listingsProvider);
+    inv(ordersProvider);
+    inv(earningsProvider);
+    inv(profileProvider);
+    inv(chatConversationsProvider);
+    inv(chatMessagesProvider);
+    inv(messagesProvider);
+    inv(notificationsProvider);
+    inv(notificationsStreamProvider);
+    inv(providerNotificationsProvider);
+    inv(bookingsProvider);
+    inv(bookingsStreamProvider);
+    inv(bookingDraftProvider);
+    inv(addressesProvider);
+    inv(wishlistProvider);
+    inv(kycProvider);
+    inv(paymentMethodsProvider);
+    inv(notificationPreferencesProvider);
+    inv(searchFilterProvider);
+  }
+
+  @override
+  void initState() {
+    super.initState();
+    AuthNotifier.onInvalidateUserScopedProviders = null;
+  }
+
   @override
   Widget build(BuildContext context) {
     final auth = ref.watch(authProvider);
+
+    ref.listen<String>(
+      authProvider.select((s) => s.currentUser.id),
+      (prev, next) {
+        if (prev != null && prev != next) {
+          Future.microtask(() {
+            if (mounted) {
+              _invalidateAllUserProviders((p) => ref.invalidate(p));
+            }
+          });
+        }
+      },
+    );
 
     ref.listen<String?>(
       authProvider.select((s) => s.sessionEndedMessage),

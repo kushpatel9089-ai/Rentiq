@@ -62,14 +62,14 @@ class OrdersState {
 }
 
 class OrdersNotifier extends Notifier<OrdersState> {
-  String _lastUid = '';
+  String _boundUid = '';
   final Map<String, List<bool>> _localChecklistOverrides = {};
 
   @override
   OrdersState build() {
     final uid = ref.watch(authProvider.select((s) => s.currentUser.id));
-    if (uid != _lastUid) {
-      _lastUid = uid;
+    if (uid != _boundUid) {
+      _boundUid = uid;
       _localChecklistOverrides.clear();
     }
     final asyncBookings = ref.watch(_providerBookingsStreamProvider);

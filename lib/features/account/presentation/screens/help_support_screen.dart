@@ -265,18 +265,14 @@ class _HelpSupportScreenState extends ConsumerState<HelpSupportScreen> {
                                     .toList();
 
                             if (filtered.isEmpty) {
-                              return Padding(
-                                padding: const EdgeInsets.symmetric(
-                                  vertical: 20,
-                                ),
-                                child: Center(
-                                  child: Text(
-                                    'No help topics match your search.',
-                                    style: AppTypography.bodySmall(
-                                      color: AppColors.textSecondary,
-                                    ),
-                                  ),
-                                ),
+                              return EmptyStateView(
+                                icon: Icons.help_outline_rounded,
+                                title: faqs.isEmpty
+                                    ? 'No FAQs available yet'
+                                    : 'No matching help topics',
+                                subtitle: faqs.isEmpty
+                                    ? 'Frequently asked questions will appear here.'
+                                    : 'Try searching with a different keyword.',
                               );
                             }
 

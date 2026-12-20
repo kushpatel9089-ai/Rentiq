@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:firebase_core/firebase_core.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -40,8 +41,16 @@ class _WithdrawFundsScreenState extends ConsumerState<WithdrawFundsScreen> {
   @override
   void initState() {
     super.initState();
-    // Warm up Render backend on screen open so withdrawal submission is instant.
-    unawaited(ApiClient().warmUp());
+    // Warm up Render server early to avoid cold-start delay on Withdraw tap.
+    if (Firebase.apps.isNotEmpty) {
+      unawaited(
+        ref
+            .read(apiClientProvider)
+            .get('/health')
+            .timeout(const Duration(seconds: 8))
+            .catchError((_) => <String, dynamic>{}),
+      );
+    }
   }
 
   @override

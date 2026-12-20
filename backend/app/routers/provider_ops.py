@@ -1,4 +1,5 @@
 import secrets
+from concurrent.futures import ThreadPoolExecutor
 from typing import Dict
 
 from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Query
@@ -49,10 +50,17 @@ def create_provider_product(payload: ProviderProductCreateRequest, user: Dict = 
             "ownerLocation": provider.get("pickupZone", "India"),
             "categoryId": payload.categoryId,
             "categoryName": payload.categoryName,
-            "customCategory": (payload.customCategory or "").strip() or None,
+            "customCategory": payload.customCategory,
             "description": payload.description,
             "specifications": payload.specifications,
-            "tags": [payload.categoryName, provider.get("businessName", "")],
+            "tags": [
+                t
+                for t in [
+                    payload.customCategory or payload.categoryName,
+                    provider.get("businessName", ""),
+                ]
+                if t
+            ],
             "searchKeywords": keywords,
             "pricePerDay": payload.pricePerDay,
             "pricePerWeek": payload.pricePerWeek or (payload.pricePerDay * 6),
@@ -138,13 +146,17 @@ def request_withdrawal(
 ):
     """Validate available balance & minimum withdrawal atomically and queue payout."""
     uid = user["uid"]
-    provider = store.get_doc("providers", uid)
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        prov_future = pool.submit(store.get_doc, "providers", uid)
+        settings_future = pool.submit(store.get_doc, "settings", "global")
+        provider = prov_future.result()
+        settings_doc = settings_future.result() or {}
+
     if not provider:
         raise HTTPException(status_code=403, detail="Provider profile required")
     if not (provider.get("controls") or {}).get("payoutsEnabled", True):
         raise HTTPException(status_code=403, detail="Payouts are currently frozen for this account.")
 
-    settings_doc = store.get_doc("settings", "global") or {}
     min_withdrawal = int((settings_doc.get("appConfig") or {}).get("minWithdrawalAmount", 500))
     if payload.amount < min_withdrawal:
         raise HTTPException(status_code=400, detail=f"Minimum withdrawal amount is ₹{min_withdrawal:,}.")

@@ -153,6 +153,7 @@ class KycState {
   KycState copyWith({
     String? aadhaarLast4,
     Uint8List? aadhaarFrontBytes,
+    bool clearAadhaarFront = false,
     Uint8List? selfieBytes,
     bool clearSelfie = false,
     KycVerificationStatus? status,
@@ -161,7 +162,8 @@ class KycState {
   }) {
     return KycState(
       aadhaarLast4: aadhaarLast4 ?? this.aadhaarLast4,
-      aadhaarFrontBytes: aadhaarFrontBytes ?? this.aadhaarFrontBytes,
+      aadhaarFrontBytes:
+          clearAadhaarFront ? null : (aadhaarFrontBytes ?? this.aadhaarFrontBytes),
       selfieBytes: clearSelfie ? null : (selfieBytes ?? this.selfieBytes),
       status: status ?? this.status,
       rejectionReason: rejectionReason ?? this.rejectionReason,
@@ -257,14 +259,10 @@ class FaqItem {
   final int sortOrder;
 
   factory FaqItem.fromFirestore(String id, Map<String, dynamic> map) {
-    final q = (map['question'] ?? map['title'] ?? '').toString().trim();
-    final a = (map['answer'] ?? map['body'] ?? map['description'] ?? '')
-        .toString()
-        .trim();
     return FaqItem(
       id: id,
-      question: q,
-      answer: a,
+      question: map['question']?.toString() ?? '',
+      answer: map['answer']?.toString() ?? '',
       sortOrder: (map['sortOrder'] as num?)?.toInt() ?? 0,
     );
   }
