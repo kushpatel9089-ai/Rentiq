@@ -572,7 +572,7 @@ final GoRouter appRouter = GoRouter(
     GoRoute(
       path: AppRoutes.chatDetail,
       builder: (context, state) => ChatDetailScreen(
-        conversationId: state.pathParameters['id'] ?? 'chat_apex',
+        conversationId: Uri.decodeComponent(state.pathParameters['id'] ?? ''),
       ),
     ),
     GoRoute(

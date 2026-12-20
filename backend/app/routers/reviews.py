@@ -16,14 +16,20 @@ def _recompute_product_and_provider_ratings(product_id: str, provider_id: str) -
         if r.get("status") == "published"
     ]
     prod_reviews = [r for r in published if r.get("productId") == product_id]
-    if prod_reviews:
-        avg_prod = round(sum(float(r.get("rating", 0)) for r in prod_reviews) / len(prod_reviews), 1)
-        store.update_doc("products", product_id, {"rating": avg_prod, "reviewCount": len(prod_reviews)})
+    avg_prod = (
+        round(sum(float(r.get("rating", 0)) for r in prod_reviews) / len(prod_reviews), 1)
+        if prod_reviews
+        else 0.0
+    )
+    store.update_doc("products", product_id, {"rating": avg_prod, "reviewCount": len(prod_reviews)})
 
     prov_reviews = [r for r in published if r.get("providerId") == provider_id]
-    if prov_reviews:
-        avg_prov = round(sum(float(r.get("rating", 0)) for r in prov_reviews) / len(prov_reviews), 1)
-        store.update_doc("providers", provider_id, {"rating": avg_prov, "reviewCount": len(prov_reviews)})
+    avg_prov = (
+        round(sum(float(r.get("rating", 0)) for r in prov_reviews) / len(prov_reviews), 1)
+        if prov_reviews
+        else 0.0
+    )
+    store.update_doc("providers", provider_id, {"rating": avg_prov, "reviewCount": len(prov_reviews)})
 
 
 @router.post("/reviews")

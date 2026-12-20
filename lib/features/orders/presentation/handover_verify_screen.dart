@@ -63,9 +63,31 @@ class _HandoverVerifyScreenState extends ConsumerState<HandoverVerifyScreen> {
   Widget build(BuildContext context) {
     final ordersState = ref.watch(ordersProvider);
     final order = ordersState.orders
-        .where((o) => o.id == widget.orderId)
-        .firstOrNull ??
-        ordersState.orders.first;
+            .where((o) => o.id == widget.orderId)
+            .firstOrNull ??
+        ordersState.orders.firstOrNull;
+    if (order == null) {
+      return Scaffold(
+        backgroundColor: AppColors.background,
+        body: SafeArea(
+          child: Column(
+            children: [
+              ProviderHeaderBar(
+                title: 'Verify Handover',
+                onBack: () => context.canPop()
+                    ? context.pop()
+                    : context.go('/order-management'),
+              ),
+              const Expanded(
+                child: Center(
+                  child: Text('No matching order found.'),
+                ),
+              ),
+            ],
+          ),
+        ),
+      );
+    }
 
     if (!_initialized) {
       final otp = order.handoverOtp.padRight(4, '0');

@@ -14,6 +14,14 @@ final chatConversationsProvider = StreamProvider<List<SupportConversation>>((ref
   return ref.watch(chatRepositoryProvider).watchConversations(uid);
 });
 
+final chatConversationByIdProvider =
+    StreamProvider.family<SupportConversation?, String>((ref, chatId) {
+  final uid = ref.watch(authProvider.select((s) => s.currentUser.id));
+  return ref
+      .watch(chatRepositoryProvider)
+      .watchConversationById(chatId, currentUid: uid);
+});
+
 final chatMessagesProvider =
     StreamProvider.family<List<SupportChatMessage>, String>((ref, chatId) {
   final uid = ref.watch(authProvider.select((s) => s.currentUser.id));

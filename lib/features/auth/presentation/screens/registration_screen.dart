@@ -230,12 +230,10 @@ class _RegistrationScreenState extends ConsumerState<RegistrationScreen> {
                               focusNode: _phoneFocus,
                               hintText: AppStrings.phoneHint,
                               prefixIcon: Icons.phone_outlined,
-                              keyboardType: TextInputType.phone,
+                              keyboardType: TextInputType.number,
                               inputFormatters: [
-                                FilteringTextInputFormatter.allow(
-                                  RegExp(r'[\d\s+\-]'),
-                                ),
-                                LengthLimitingTextInputFormatter(15),
+                                FilteringTextInputFormatter.digitsOnly,
+                                LengthLimitingTextInputFormatter(10),
                               ],
                               textInputAction: isProvider
                                   ? TextInputAction.next

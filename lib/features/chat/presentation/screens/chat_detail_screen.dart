@@ -156,10 +156,17 @@ class _ChatDetailScreenState extends ConsumerState<ChatDetailScreen> {
     final messagesAsync =
         ref.watch(chatMessagesProvider(widget.conversationId));
 
-    final conv = chatsAsync.value
+    final listConv = chatsAsync.value
         ?.where((c) => c.id == widget.conversationId)
         .firstOrNull;
-    final peerName = conv?.displayNameFor(currentUid) ?? 'Conversation';
+    final singleConvAsync = listConv == null
+        ? ref.watch(chatConversationByIdProvider(widget.conversationId))
+        : null;
+    final conv = listConv ?? singleConvAsync?.value;
+    final isHeaderLoading = conv == null &&
+        (chatsAsync.isLoading || (singleConvAsync?.isLoading ?? false));
+    final peerName = conv?.displayNameFor(currentUid) ??
+        (isHeaderLoading ? 'Loading...' : 'Rentiq Support');
     final peerAvatar = conv?.displayAvatarFor(currentUid) ?? '';
     final roleLabel = conv?.displayRoleLabelFor(currentUid) ?? 'Support';
     final productLabel = conv?.productTitle ?? 'Rental Inquiry';

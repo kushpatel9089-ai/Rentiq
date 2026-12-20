@@ -105,10 +105,13 @@ class ProviderReviewsScreen extends ConsumerWidget {
                   itemCount: 4,
                   itemHeight: 110,
                 ),
-                error: (_, _) => ErrorStateView(
-                  message: 'Unable to load renter reviews.',
-                  onRetry: () => ref.invalidate(_providerReviewsStream),
-                ),
+                error: (err, _) {
+                  debugPrint('ProviderReviewsScreen error: $err');
+                  return ErrorStateView(
+                    message: 'Unable to load renter reviews.',
+                    onRetry: () => ref.invalidate(_providerReviewsStream),
+                  );
+                },
                 data: (reviews) => ListView(
                   padding: AppSpacing.screenPadding.copyWith(top: 10, bottom: 20),
                   children: [
@@ -127,7 +130,9 @@ class ProviderReviewsScreen extends ConsumerWidget {
                               Row(
                                 children: [
                                   Text(
-                                    profile.rating.toStringAsFixed(1),
+                                    reviews.isEmpty
+                                        ? '—'
+                                        : profile.rating.toStringAsFixed(1),
                                     style: AppTextStyles.heroAmount.copyWith(
                                       color: AppColors.textPrimary,
                                     ),

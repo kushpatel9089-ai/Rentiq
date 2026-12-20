@@ -26,6 +26,7 @@ class CustomTextField extends StatelessWidget {
     this.textInputAction,
     this.verticalPadding = 14,
     this.autovalidateMode,
+    this.textCapitalization = TextCapitalization.none,
   });
 
   final String hintText;
@@ -45,6 +46,7 @@ class CustomTextField extends StatelessWidget {
   final TextInputAction? textInputAction;
   final double verticalPadding;
   final AutovalidateMode? autovalidateMode;
+  final TextCapitalization textCapitalization;
 
   @override
   Widget build(BuildContext context) {
@@ -60,6 +62,7 @@ class CustomTextField extends StatelessWidget {
       validator: validator,
       inputFormatters: inputFormatters,
       autovalidateMode: autovalidateMode,
+      textCapitalization: textCapitalization,
       maxLines: maxLines,
       textInputAction: textInputAction,
       style: AppTypography.body(color: AppColors.textPrimary).copyWith(

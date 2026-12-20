@@ -62,7 +62,7 @@ class _ProductDetailsScreenState extends ConsumerState<ProductDetailsScreen> {
       if (!mounted) return;
       final chatId = resp['id']?.toString() ?? '';
       if (chatId.isNotEmpty) {
-        context.push('/chat/$chatId');
+        context.push('/chat/${Uri.encodeComponent(chatId)}');
       }
     } catch (e) {
       if (!mounted) return;

@@ -32,6 +32,31 @@ abstract final class AppValidators {
     return null;
   }
 
+  /// Strips non-digits and leading Indian country/trunk prefix (+91/91/0) when
+  /// initializing a 10-digit phone input from previously saved data.
+  static String normalizePhone10(String? value) {
+    var digits = (value ?? '').replaceAll(RegExp(r'\D'), '');
+    if (digits.length == 12 && digits.startsWith('91')) {
+      digits = digits.substring(2);
+    } else if (digits.length == 11 && digits.startsWith('0')) {
+      digits = digits.substring(1);
+    }
+    if (digits.length > 10) {
+      digits = digits.substring(digits.length - 10);
+    }
+    return digits;
+  }
+
+  /// Validates that rental end date is strictly after start date (min 1 full day).
+  static String? rentalDateRange(DateTime start, DateTime end) {
+    final s = DateTime(start.year, start.month, start.day);
+    final e = DateTime(end.year, end.month, end.day);
+    if (!e.isAfter(s)) {
+      return 'End date must be at least 1 day after start date';
+    }
+    return null;
+  }
+
   static String? requiredField(String? value, String message) {
     if ((value ?? '').trim().isEmpty) {
       return message;

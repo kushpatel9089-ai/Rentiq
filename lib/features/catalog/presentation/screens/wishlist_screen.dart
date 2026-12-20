@@ -124,10 +124,13 @@ class WishlistScreen extends ConsumerWidget {
                 );
               },
               loading: () => const ListSkeletonView(itemCount: 4),
-              error: (e, st) => ErrorStateView(
-                message: 'Unable to load wishlist right now.',
-                onRetry: () => ref.invalidate(productsProvider),
-              ),
+              error: (e, st) {
+                debugPrint('WishlistScreen products error: $e');
+                return ErrorStateView(
+                  message: 'Unable to load wishlist right now.',
+                  onRetry: () => ref.invalidate(productsProvider),
+                );
+              },
             ),
           ),
         ),

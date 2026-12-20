@@ -81,6 +81,7 @@ class FirestoreApiWalletRepository implements WalletRepository {
   }) async {
     final res = await _apiClient.post(
       '/withdrawals',
+      retry: false, // Non-idempotent financial mutation; avoid duplicate withdrawals on timeout.
       body: {
         'amount': amount,
         'destinationKind': kind == PayoutDestinationKind.upi ? 'upi' : 'bank',

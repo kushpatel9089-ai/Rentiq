@@ -34,7 +34,7 @@ def start_or_get_chat(payload: ChatStartRequest, user: Dict = Depends(verify_use
             "userName": user_doc.get("name") or user.get("name") or "Customer",
             "userAvatar": user_doc.get("avatar", ""),
             "providerId": payload.providerId,
-            "providerName": provider_doc.get("businessName") or "Rentiq Provider",
+            "providerName": provider_doc.get("businessName") or provider_doc.get("ownerName") or "Rentiq Provider",
             "providerAvatar": provider_doc.get("avatarUrl", ""),
             "productId": payload.productId or "",
             "productTitle": payload.productTitle or "Rental Inquiry",

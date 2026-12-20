@@ -83,7 +83,7 @@ class ProviderListing {
     final ListingStatus parsedStatus;
     if (rawStatus == 'pending_review') {
       parsedStatus = ListingStatus.pendingReview;
-    } else if (rawStatus == 'rejected') {
+    } else if (rawStatus == 'rejected' || rawStatus == 'taken_down') {
       parsedStatus = ListingStatus.rejected;
     } else if (rawStatus == 'draft' || !available) {
       parsedStatus = ListingStatus.draft;

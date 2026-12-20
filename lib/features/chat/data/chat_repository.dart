@@ -9,6 +9,10 @@ import '../domain/chat_models.dart';
 /// Swappable Chat repository interface powered by Firestore streams & Render moderation endpoints.
 abstract class ChatRepository {
   Stream<List<SupportConversation>> watchConversations(String currentUid);
+  Stream<SupportConversation?> watchConversationById(
+    String conversationId, {
+    required String currentUid,
+  });
   Stream<List<SupportChatMessage>> watchMessages(
     String conversationId, {
     required String currentUid,
@@ -65,6 +69,29 @@ class FirestoreApiChatRepository implements ChatRepository {
               )
               .toList(),
         );
+  }
+
+  @override
+  Stream<SupportConversation?> watchConversationById(
+    String conversationId, {
+    required String currentUid,
+  }) {
+    if (conversationId.isEmpty || currentUid.isEmpty || Firebase.apps.isEmpty) {
+      return Stream.value(null);
+    }
+    return _db
+        .collection('chats')
+        .doc(conversationId)
+        .snapshots()
+        .map((doc) {
+      final data = doc.data();
+      if (!doc.exists || data == null) return null;
+      return SupportConversation.fromFirestore(
+        doc.id,
+        data,
+        currentUid: currentUid,
+      );
+    });
   }
 
   @override

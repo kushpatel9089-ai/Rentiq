@@ -156,12 +156,14 @@ class ApiClient {
         }
       }
       try {
-        final appCheckToken = await FirebaseAppCheck.instance.getToken();
+        final appCheckToken = await FirebaseAppCheck.instance
+            .getToken()
+            .timeout(const Duration(seconds: 3));
         if (appCheckToken != null && appCheckToken.isNotEmpty) {
           headers['X-Firebase-AppCheck'] = appCheckToken;
         }
       } catch (_) {
-        // App Check token may be unavailable on emulators/dev builds before native keys are registered.
+        // App Check token may be unavailable or slow on some builds; never stall API calls.
       }
     }
     return headers;
@@ -177,8 +179,15 @@ class ApiClient {
     String path, {
     Map<String, dynamic>? body,
     bool authenticated = true,
+    bool retry = true,
   }) =>
-      _request('POST', path, body: body, authenticated: authenticated);
+      _request(
+        'POST',
+        path,
+        body: body,
+        authenticated: authenticated,
+        retry: retry,
+      );
 
   Future<Map<String, dynamic>> patch(
     String path, {
@@ -198,6 +207,7 @@ class ApiClient {
     String path, {
     Map<String, dynamic>? body,
     required bool authenticated,
+    bool retry = true,
   }) async {
     final online = await _hasNetworkConnectivity();
     if (!online) {
@@ -213,7 +223,7 @@ class ApiClient {
 
     final uri = Uri.parse('${AppBackendConfig.apiBaseUrl}$path');
     final encodedBody = body == null ? null : jsonEncode(body);
-    final maxAttempts = AppBackendConfig.coldStartBackoff.length + 1;
+    final maxAttempts = retry ? AppBackendConfig.coldStartBackoff.length + 1 : 1;
 
     for (var attempt = 0; attempt < maxAttempts; attempt++) {
       try {

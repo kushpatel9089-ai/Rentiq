@@ -642,6 +642,15 @@ class FakeChatRepository implements ChatRepository {
       );
 
   @override
+  Stream<SupportConversation?> watchConversationById(
+    String conversationId, {
+    required String currentUid,
+  }) =>
+      watchConversations(currentUid).map(
+        (list) => list.where((c) => c.id == conversationId).firstOrNull,
+      );
+
+  @override
   Stream<List<SupportChatMessage>> watchMessages(
     String conversationId, {
     required String currentUid,

@@ -42,7 +42,8 @@ async function syncListingFirestore(productId, payload) {
 
 function renderCategoryPills() {
   const host = document.getElementById('categoryPills');
-  const allBtn = `<button type="button" class="pill-tab cat-pill ${currentCategory === 'all' ? 'active' : ''}" data-cat="all">All (4,218)</button>`;
+  const totalCount = categoriesList.reduce((acc, c) => acc + (Number(c.count) || 0), 0);
+  const allBtn = `<button type="button" class="pill-tab cat-pill ${currentCategory === 'all' ? 'active' : ''}" data-cat="all">All (${totalCount.toLocaleString('en-IN')})</button>`;
   const catBtns = categoriesList
     .map((c, idx) => {
       const tint = idx === 0 ? 'mint' : idx === 1 ? 'lavender' : '';
