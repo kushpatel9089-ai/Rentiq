@@ -16,6 +16,7 @@ class RuntimeAppConfig {
     this.privacyPolicy = '',
     this.rentalTerms = '',
     this.aboutDescription = '',
+    this.ordersServedLabel = '1K+ Orders',
     this.instantUpiCheckout = true,
     this.emergencyMaintenance = false,
   });
@@ -32,6 +33,7 @@ class RuntimeAppConfig {
   final String privacyPolicy;
   final String rentalTerms;
   final String aboutDescription;
+  final String ordersServedLabel;
   final bool instantUpiCheckout;
   final bool emergencyMaintenance;
 
@@ -86,6 +88,10 @@ class RuntimeAppConfig {
       aboutDescription: map['aboutDescription']?.toString() ??
           map['description']?.toString() ??
           '',
+      ordersServedLabel: map['ordersServedLabel']?.toString().trim().isNotEmpty ==
+              true
+          ? map['ordersServedLabel'].toString().trim()
+          : '1K+ Orders',
       instantUpiCheckout: map['instantUpiCheckout'] as bool? ?? true,
       emergencyMaintenance: map['emergencyMaintenance'] as bool? ?? false,
     );

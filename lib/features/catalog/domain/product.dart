@@ -58,6 +58,8 @@ class BannerItem {
     this.targetType,
     this.targetId,
     this.targetUrl,
+    this.accentColorHex,
+    this.ctaLabel,
     this.active = true,
     this.sortOrder = 0,
   });
@@ -73,6 +75,8 @@ class BannerItem {
   final String? targetType;
   final String? targetId;
   final String? targetUrl;
+  final String? accentColorHex;
+  final String? ctaLabel;
   final bool active;
   final int sortOrder;
 
@@ -142,6 +146,8 @@ class BannerItem {
       targetType: _nonEmpty(map['targetType']),
       targetId: _nonEmpty(map['targetId']),
       targetUrl: _nonEmpty(map['targetUrl'] ?? map['externalUrl']),
+      accentColorHex: _nonEmpty(map['accentColor'] ?? map['accentColorHex']),
+      ctaLabel: _nonEmpty(map['ctaLabel']),
       active: map['active'] as bool? ?? true,
       sortOrder: (map['sortOrder'] as num?)?.toInt() ?? 0,
     );

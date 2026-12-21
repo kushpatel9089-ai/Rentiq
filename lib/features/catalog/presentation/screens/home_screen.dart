@@ -1,31 +1,26 @@
-import 'dart:async';
-
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:url_launcher/url_launcher.dart';
-import '../../../../core/constants/app_assets.dart';
-import '../../../../core/constants/app_constants.dart';
 import '../../../../core/constants/app_spacing.dart';
-import '../../../../core/constants/app_strings.dart';
 import '../../../../core/services/runtime_config_provider.dart';
 import '../../../../core/theme/app_colors.dart';
 import '../../../../core/theme/app_typography.dart';
 import '../../../../core/utils/currency_formatter.dart';
 import '../../../../core/utils/responsive.dart';
-import '../../../../core/widgets/app_bottom_nav.dart';
-import '../../../../core/widgets/circle_icon_button.dart';
-import '../../../../core/widgets/custom_text_field.dart';
-import '../../../../core/widgets/high_quality_image.dart';
-import '../../../../core/widgets/product_cards.dart';
+import '../../../../core/widgets/accent_gradient_background.dart';
+import '../../../../core/widgets/floating_bottom_nav.dart';
+import '../../../../core/widgets/section_header_two_tone.dart';
 import '../../../../core/widgets/state_views.dart';
 import '../../../../routes.dart';
-import '../../../account/presentation/providers/account_provider.dart';
+import '../../../booking/presentation/providers/booking_provider.dart';
 import '../../domain/product.dart';
 import '../providers/catalog_provider.dart';
+import '../widgets/home_redesign_widgets.dart';
 
-/// Screen 05: Home Screen powered by realtime Firestore banners, categories, sales, & products.
+/// Redesigned Renter Home Screen matching the reference layout & dynamic accent
+/// tint system while keeping all data live from Firestore & existing routes.
 class HomeScreen extends ConsumerStatefulWidget {
   const HomeScreen({super.key});
 
@@ -34,803 +29,532 @@ class HomeScreen extends ConsumerStatefulWidget {
 }
 
 class _HomeScreenState extends ConsumerState<HomeScreen> {
+  final ScrollController _scrollCtrl = ScrollController();
+  bool _isCompactHeader = false;
+  int _activeBannerIndex = 0;
   String? _selectedCategoryId;
+
+  static const List<Color> _bannerAccentCycle = [
+    AppColors.accentPurple,
+    AppColors.accentPink,
+    AppColors.accentOrange,
+    AppColors.accentGreen,
+  ];
+
+  @override
+  void initState() {
+    super.initState();
+    _scrollCtrl.addListener(_onScroll);
+  }
+
+  void _onScroll() {
+    final nextCompact = _scrollCtrl.hasClients && _scrollCtrl.offset > 64;
+    if (nextCompact != _isCompactHeader) {
+      setState(() => _isCompactHeader = nextCompact);
+    }
+  }
+
+  @override
+  void dispose() {
+    _scrollCtrl.removeListener(_onScroll);
+    _scrollCtrl.dispose();
+    super.dispose();
+  }
+
+  Color _bannerAccentAt(int index, BannerItem slide) {
+    final fallback = _bannerAccentCycle[index % _bannerAccentCycle.length];
+    return AppColors.fromHex(slide.accentColorHex, fallback);
+  }
+
+  Future<void> _pickRentalDates() async {
+    final now = DateTime.now();
+    final today = DateTime(now.year, now.month, now.day);
+    final current = ref.read(selectedHomeDateRangeProvider);
+    final picked = await showDateRangePicker(
+      context: context,
+      firstDate: today,
+      lastDate: today.add(const Duration(days: 365)),
+      initialDateRange: current ??
+          DateTimeRange(
+            start: today.add(const Duration(days: 1)),
+            end: today.add(const Duration(days: 3)),
+          ),
+      builder: (ctx, child) => Theme(
+        data: Theme.of(ctx).copyWith(
+          colorScheme: Theme.of(ctx).colorScheme.copyWith(
+                primary: AppColors.primaryBlue,
+                onPrimary: AppColors.surface,
+              ),
+        ),
+        child: child ?? const SizedBox.shrink(),
+      ),
+    );
+    if (picked == null) return;
+    final start = DateTime(picked.start.year, picked.start.month, picked.start.day);
+    final rawEnd = DateTime(picked.end.year, picked.end.month, picked.end.day);
+    final safeEnd = rawEnd.isAfter(start)
+        ? rawEnd
+        : start.add(const Duration(days: 1));
+    ref
+        .read(selectedHomeDateRangeProvider.notifier)
+        .setRange(DateTimeRange(start: start, end: safeEnd));
+  }
+
+  Future<void> _openCityPicker() async {
+    final current = ref.read(selectedCityProvider);
+    final picked = await showCityPickerSheet(context, currentCity: current);
+    if (picked != null) {
+      ref.read(selectedCityProvider.notifier).setCity(picked);
+    }
+  }
+
+  void _handleBannerTap(BannerItem banner) {
+    final target = banner.resolveNavigationTarget();
+    switch (target.type) {
+      case BannerNavType.product:
+        context.push('/product/${Uri.encodeComponent(target.value)}');
+      case BannerNavType.category:
+        ref.read(searchFilterProvider.notifier).applyCategoryRoute(target.value);
+        context.push(AppRoutes.search);
+      case BannerNavType.sale:
+        context.push(AppRoutes.deals);
+      case BannerNavType.external:
+        final uri = Uri.tryParse(target.value);
+        if (uri != null) {
+          launchUrl(uri, mode: LaunchMode.externalApplication);
+        }
+      case BannerNavType.none:
+        break;
+    }
+  }
+
+  void _onNavTap(int index) {
+    if (index == 0) return;
+    if (index == 1) {
+      context.push(AppRoutes.categories);
+      return;
+    }
+    navigateCustomerTab(context, 3);
+  }
 
   @override
   Widget build(BuildContext context) {
     final runtimeConfig =
         ref.watch(runtimeAppConfigProvider).value ?? const RuntimeAppConfig();
+    final selectedCity = ref.watch(selectedCityProvider);
+    final dateRange = ref.watch(selectedHomeDateRangeProvider);
     final categoriesAsync = ref.watch(categoriesProvider);
     final bannersAsync = ref.watch(bannersProvider);
     final productsAsync = ref.watch(productsProvider);
     final popularRentals = ref.watch(popularRentalsProvider);
-    final salesAsync = ref.watch(activeSalesProvider);
-    final saleProducts = ref.watch(saleProductsProvider);
-    final valueDeals = ref.watch(topValueDealsProvider);
     final wishlist = ref.watch(wishlistProvider);
-    final notifications = ref.watch(notificationsProvider).value ?? const [];
-    final hasUnread = notifications.any((n) => !n.isRead);
+    final topReviews = ref.watch(topReviewsProvider).value ?? const [];
+    final activeBookingsCount =
+        (ref.watch(bookingsProvider).value ?? const [])
+            .where((b) => b.isActive)
+            .length;
 
-    final activeFlashEndsAt = salesAsync.value
-        ?.where((s) => s.type == 'flash_sale')
-        .firstOrNull
-        ?.endsAt;
+    final banners = bannersAsync.value ?? const <BannerItem>[];
+    final slides = banners.isNotEmpty
+        ? banners
+        : popularRentals
+            .take(5)
+            .map(
+              (p) => BannerItem(
+                id: p.id,
+                title: p.name,
+                subtitle: p.category,
+                pricePerDayLabel:
+                    'from ${CurrencyFormatter.format(p.dailyPrice)}/day',
+                imageUrl: p.imageAsset,
+                productId: p.id,
+              ),
+            )
+            .toList();
+
+    final activeBannerAccent = slides.isEmpty
+        ? AppColors.accentPurple
+        : _bannerAccentAt(
+            _activeBannerIndex.clamp(0, slides.length - 1),
+            slides[_activeBannerIndex.clamp(0, slides.length - 1)],
+          );
+    final topTint = AppColors.tintForAccent(activeBannerAccent, strength: 0.22);
 
     return PopScope(
       canPop: false,
       onPopInvokedWithResult: (didPop, _) {
-        if (!didPop) {
-          SystemNavigator.pop();
-        }
+        if (!didPop) SystemNavigator.pop();
       },
       child: Scaffold(
-        backgroundColor: AppColors.background,
-      body: SafeArea(
-        child: Center(
-          child: ConstrainedBox(
-            constraints: BoxConstraints(
-              maxWidth: Responsive.clampWidth(context),
-            ),
-            child: SingleChildScrollView(
-              padding: const EdgeInsets.fromLTRB(
-                AppSpacing.screenHorizontal,
-                12,
-                AppSpacing.screenHorizontal,
-                16,
-              ),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Row(
-                    children: [
-                      ClipRRect(
-                        borderRadius: BorderRadius.circular(11),
-                        child: const HighQualityImage(
-                          source: AppAssets.rentiqLogo,
-                          width: 40,
-                          height: 40,
-                          fit: BoxFit.cover,
-                        ),
-                      ),
-                      const SizedBox(width: 10),
-                      Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.center,
-                          children: [
-                            Text(
-                              AppStrings.appTitle,
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              textAlign: TextAlign.center,
-                              style: AppTypography.headlineMedium().copyWith(
-                                fontSize: 21,
-                              ),
-                            ),
-                            const SizedBox(height: 2),
-                            Text(
-                              'Rent what you love',
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              textAlign: TextAlign.center,
-                              style: AppTypography.bodySmall(
-                                color: AppColors.textSecondary,
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-                      const SizedBox(width: 10),
-                      Stack(
-                        clipBehavior: Clip.none,
-                        children: [
-                          CircleIconButton(
-                            icon: Icons.notifications_none_rounded,
-                            onTap: () => context.push(AppRoutes.notifications),
-                          ),
-                          if (hasUnread)
-                            Positioned(
-                              top: 6,
-                              right: 7,
-                              child: Container(
-                                width: 8,
-                                height: 8,
-                                decoration: const BoxDecoration(
-                                  color: AppColors.emerald,
-                                  shape: BoxShape.circle,
-                                ),
-                              ),
-                            ),
-                        ],
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: 16),
-                  CustomTextField(
-                    hintText: 'Search for products...',
-                    prefixIcon: Icons.search_rounded,
-                    readOnly: true,
-                    verticalPadding: 13,
-                    onTap: () {
-                      ref
-                          .read(searchFilterProvider.notifier)
-                          .applyCategoryRoute(null);
-                      context.push(AppRoutes.search);
-                    },
-                  ),
-                  const SizedBox(height: 16),
-                  bannersAsync.when(
-                    data: (banners) {
-                      final slides = banners.isNotEmpty
-                          ? banners
-                          : popularRentals
-                              .take(5)
-                              .map(
-                                (p) => BannerItem(
-                                  id: p.id,
-                                  title: p.name,
-                                  subtitle: p.category,
-                                  pricePerDayLabel:
-                                      'from ${CurrencyFormatter.format(p.dailyPrice)}/day',
-                                  imageUrl: p.imageAsset,
-                                  productId: p.id,
-                                ),
-                              )
-                              .toList();
-                      if (slides.isEmpty) {
-                        return const SizedBox.shrink();
-                      }
-                      return _FeaturedProductCarousel(
-                        slides: slides,
-                        autoAdvanceDuration: runtimeConfig.carouselDuration,
-                        onTapBanner: (banner) {
-                          final target = banner.resolveNavigationTarget();
-                          switch (target.type) {
-                            case BannerNavType.product:
-                              context.push(
-                                '/product/${Uri.encodeComponent(target.value)}',
-                              );
-                            case BannerNavType.category:
-                              ref
-                                  .read(searchFilterProvider.notifier)
-                                  .applyCategoryRoute(target.value);
-                              context.push(AppRoutes.search);
-                            case BannerNavType.sale:
-                              context.push(AppRoutes.deals);
-                            case BannerNavType.external:
-                              final uri = Uri.tryParse(target.value);
-                              if (uri != null) {
-                                launchUrl(
-                                  uri,
-                                  mode: LaunchMode.externalApplication,
-                                );
-                              }
-                            case BannerNavType.none:
-                              break;
-                          }
-                        },
-                      );
-                    },
-                    loading: () => LayoutBuilder(
-                      builder: (context, constraints) {
-                        final h = (constraints.maxWidth * 0.54).clamp(180.0, 224.0);
-                        return SkeletonBox(
-                          height: h,
-                          borderRadius: AppSpacing.radiusLg,
-                        );
+        backgroundColor: AppColors.pageBg,
+        body: AccentGradientBackground(
+          tintColor: topTint,
+          child: SafeArea(
+            bottom: false,
+            child: Center(
+              child: ConstrainedBox(
+                constraints: BoxConstraints(
+                  maxWidth: Responsive.clampWidth(context),
+                ),
+                child: Stack(
+                  children: [
+                    RefreshIndicator(
+                      color: AppColors.primaryBlue,
+                      onRefresh: () async {
+                        ref.invalidate(bannersProvider);
+                        ref.invalidate(categoriesProvider);
+                        ref.invalidate(productsProvider);
+                        ref.invalidate(topReviewsProvider);
                       },
-                    ),
-                    error: (_, _) => const SizedBox.shrink(),
-                  ),
-                  const SizedBox(height: 20),
-                  _SectionHeader(
-                    title: 'Categories',
-                    actionLabel: 'View all',
-                    onActionTap: () => context.push(AppRoutes.categories),
-                  ),
-                  const SizedBox(height: 10),
-                  categoriesAsync.when(
-                    data: (categories) {
-                      if (categories.isEmpty) {
-                        return Text(
-                          'No categories available yet.',
-                          style: AppTypography.bodySmall(
-                            color: AppColors.textSecondary,
-                          ),
-                        );
-                      }
-                      final selectedId =
-                          _selectedCategoryId ?? categories.first.id;
-                      return SizedBox(
-                        height: 98,
-                        child: ListView.separated(
-                          scrollDirection: Axis.horizontal,
-                          itemCount: categories.length,
-                          separatorBuilder: (_, _) => const SizedBox(width: 12),
-                          itemBuilder: (context, index) {
-                            final category = categories[index];
-                            return HomeCategoryTile(
-                              category: category,
-                              isSelected: selectedId == category.id,
-                              onTap: () {
-                                setState(() => _selectedCategoryId = category.id);
-                                ref
-                                    .read(searchFilterProvider.notifier)
-                                    .applyCategoryRoute(category.name);
-                                context.push(AppRoutes.search);
-                              },
-                            );
-                          },
-                        ),
-                      );
-                    },
-                    loading: () => const SizedBox(
-                      height: 98,
-                      child: Row(
-                        children: [
-                          SkeletonBox(width: 76, height: 86),
-                          SizedBox(width: 12),
-                          SkeletonBox(width: 76, height: 86),
-                          SizedBox(width: 12),
-                          SkeletonBox(width: 76, height: 86),
-                        ],
-                      ),
-                    ),
-                    error: (_, _) => ErrorStateView(
-                      message: 'Unable to load categories.',
-                      onRetry: () => ref.invalidate(categoriesProvider),
-                    ),
-                  ),
-                  const SizedBox(height: 18),
-                  _SectionHeader(
-                    title: 'Popular Rentals',
-                    actionLabel: 'See all',
-                    onActionTap: () {
-                      ref
-                          .read(searchFilterProvider.notifier)
-                          .applyCategoryRoute(null);
-                      context.push(AppRoutes.search);
-                    },
-                  ),
-                  const SizedBox(height: 10),
-                  productsAsync.when(
-                    data: (_) {
-                      if (popularRentals.isEmpty) {
-                        return Padding(
-                          padding: const EdgeInsets.symmetric(vertical: 16),
-                          child: Text(
-                            'No products published yet.',
-                            style: AppTypography.bodySmall(
-                              color: AppColors.textSecondary,
-                            ),
-                          ),
-                        );
-                      }
-                      return SizedBox(
-                        height: 108,
-                        child: ListView.separated(
-                          scrollDirection: Axis.horizontal,
-                          itemCount: popularRentals.length,
-                          separatorBuilder: (_, _) => const SizedBox(width: 12),
-                          itemBuilder: (context, index) {
-                            final product = popularRentals[index];
-                            return PopularRentalCard(
-                              product: product,
-                              isWishlisted: wishlist.contains(product.id),
-                              onToggleWishlist: () => ref
-                                  .read(wishlistProvider.notifier)
-                                  .toggle(product.id),
-                              onTap: () =>
-                                  context.push('/product/${product.id}'),
-                            );
-                          },
-                        ),
-                      );
-                    },
-                    loading: () => const SkeletonBox(height: 108),
-                    error: (_, _) => ErrorStateView(
-                      message: 'Unable to load rentals.',
-                      onRetry: () => ref.invalidate(productsProvider),
-                    ),
-                  ),
-                  if (saleProducts.isNotEmpty) ...[
-                    const SizedBox(height: 22),
-                    _SectionHeader(
-                      title: 'Lowest Prices: Only Live in Sale',
-                      trailingWidget: SaleCountdownChip(
-                        endsAt: activeFlashEndsAt,
-                        initialDuration: runtimeConfig.saleCountdownDuration,
-                      ),
-                      actionLabel: 'View all',
-                      onActionTap: () => context.push('/deals/flashSale'),
-                    ),
-                    const SizedBox(height: 10),
-                    SizedBox(
-                      height: 228,
-                      child: ListView.separated(
-                        scrollDirection: Axis.horizontal,
-                        itemCount: saleProducts.length,
-                        separatorBuilder: (_, _) => const SizedBox(width: 12),
-                        itemBuilder: (context, index) {
-                          final product = saleProducts[index];
-                          return DealProductCard(
-                            product: product,
-                            isSaleMode: true,
-                            isWishlisted: wishlist.contains(product.id),
-                            onTap: () => context.push('/product/${product.id}'),
-                            onToggleWishlist: () => ref
-                                .read(wishlistProvider.notifier)
-                                .toggle(product.id),
-                          );
-                        },
-                      ),
-                    ),
-                  ],
-                  if (valueDeals.isNotEmpty) ...[
-                    const SizedBox(height: 22),
-                    _SectionHeader(
-                      title: 'Top Value Deals',
-                      actionLabel: 'View all',
-                      onActionTap: () => context.push('/deals/topValue'),
-                    ),
-                    const SizedBox(height: 10),
-                    SizedBox(
-                      height: 204,
-                      child: ListView.separated(
-                        scrollDirection: Axis.horizontal,
-                        itemCount: valueDeals.length,
-                        separatorBuilder: (_, _) => const SizedBox(width: 12),
-                        itemBuilder: (context, index) {
-                          final product = valueDeals[index];
-                          return DealProductCard(
-                            product: product,
-                            isSaleMode: false,
-                            isWishlisted: wishlist.contains(product.id),
-                            onTap: () => context.push('/product/${product.id}'),
-                            onToggleWishlist: () => ref
-                                .read(wishlistProvider.notifier)
-                                .toggle(product.id),
-                          );
-                        },
-                      ),
-                    ),
-                  ],
-                ],
-              ),
-            ),
-          ),
-        ),
-      ),
-      bottomNavigationBar: AppBottomNav(
-        currentIndex: 0,
-        onTap: (index) {
-          if (index == 0) return;
-          navigateCustomerTab(context, index);
-        },
-      ),
-      ),
-    );
-  }
-}
-
-class _SectionHeader extends StatelessWidget {
-  const _SectionHeader({
-    required this.title,
-    required this.actionLabel,
-    required this.onActionTap,
-    this.trailingWidget,
-  });
-
-  final String title;
-  final String actionLabel;
-  final VoidCallback onActionTap;
-  final Widget? trailingWidget;
-
-  @override
-  Widget build(BuildContext context) {
-    return Row(
-      children: [
-        Expanded(
-          child: Row(
-            children: [
-              Flexible(
-                child: Text(
-                  title,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: AppTypography.sectionTitle().copyWith(fontSize: 16),
-                ),
-              ),
-              if (trailingWidget != null) ...[
-                const SizedBox(width: 8),
-                trailingWidget!,
-              ],
-            ],
-          ),
-        ),
-        const SizedBox(width: 8),
-        InkWell(
-          onTap: onActionTap,
-          borderRadius: BorderRadius.circular(AppSpacing.radiusPill),
-          child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 8),
-            child: Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Text(
-                  actionLabel,
-                  style: AppTypography.bodySmall(
-                    color: AppColors.textSecondary,
-                  ).copyWith(fontSize: 12.5, fontWeight: FontWeight.w500),
-                ),
-                const SizedBox(width: 3),
-                const Icon(
-                  Icons.arrow_forward_rounded,
-                  size: 14,
-                  color: AppColors.textSecondary,
-                ),
-              ],
-            ),
-          ),
-        ),
-      ],
-    );
-  }
-}
-
-class _FeaturedProductCarousel extends StatefulWidget {
-  const _FeaturedProductCarousel({
-    required this.slides,
-    required this.onTapBanner,
-    this.autoAdvanceDuration = AppConstants.carouselAutoAdvanceDuration,
-  });
-
-  final List<BannerItem> slides;
-  final ValueChanged<BannerItem> onTapBanner;
-  final Duration autoAdvanceDuration;
-
-  @override
-  State<_FeaturedProductCarousel> createState() =>
-      _FeaturedProductCarouselState();
-}
-
-class _FeaturedProductCarouselState extends State<_FeaturedProductCarousel> {
-  static const int _initialVirtualPage = 5000;
-  late final PageController _pageController;
-  Timer? _autoPlayTimer;
-  int _virtualIndex = _initialVirtualPage;
-  bool _isDragging = false;
-
-  @override
-  void initState() {
-    super.initState();
-    _pageController = PageController(initialPage: _initialVirtualPage);
-    _startAutoPlay();
-  }
-
-  @override
-  void didUpdateWidget(covariant _FeaturedProductCarousel oldWidget) {
-    super.didUpdateWidget(oldWidget);
-    if (oldWidget.autoAdvanceDuration != widget.autoAdvanceDuration ||
-        oldWidget.slides.length != widget.slides.length) {
-      _startAutoPlay();
-    }
-  }
-
-  void _startAutoPlay() {
-    _autoPlayTimer?.cancel();
-    if (widget.slides.length <= 1) return;
-    _autoPlayTimer = Timer.periodic(
-      widget.autoAdvanceDuration,
-      (_) {
-        if (!mounted || _isDragging || !_pageController.hasClients) return;
-        _pageController.nextPage(
-          duration: const Duration(milliseconds: 350),
-          curve: Curves.easeOutCubic,
-        );
-      },
-    );
-  }
-
-  void _stopAutoPlay() {
-    _autoPlayTimer?.cancel();
-    _autoPlayTimer = null;
-  }
-
-  void _jumpToDot(int targetDot) {
-    if (!mounted || !_pageController.hasClients || widget.slides.isEmpty) return;
-    final len = widget.slides.length;
-    final currentMod = _virtualIndex % len;
-    final delta = targetDot - currentMod;
-    _pageController.animateToPage(
-      _virtualIndex + delta,
-      duration: const Duration(milliseconds: 300),
-      curve: Curves.easeOutCubic,
-    );
-  }
-
-  @override
-  void dispose() {
-    _stopAutoPlay();
-    _pageController.dispose();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final slides = widget.slides;
-    final activeDot = _virtualIndex % slides.length;
-    final radius = BorderRadius.circular(AppSpacing.radiusLg);
-
-    return LayoutBuilder(
-      builder: (context, outerConstraints) {
-        final bannerWidth = outerConstraints.maxWidth;
-        final bannerHeight = (bannerWidth * 0.54).clamp(180.0, 224.0);
-        final textRightInset = (bannerWidth * 0.30).clamp(72.0, 140.0);
-
-        return ClipRRect(
-          borderRadius: radius,
-          child: Container(
-            height: bannerHeight,
-            width: double.infinity,
-            decoration: BoxDecoration(
-              gradient: const LinearGradient(
-                begin: Alignment.centerLeft,
-                end: Alignment.centerRight,
-                colors: [
-                  AppColors.primaryDark,
-                  AppColors.bannerGradientEnd,
-                ],
-              ),
-              borderRadius: radius,
-            ),
-            child: Stack(
-              children: [
-                Listener(
-                  onPointerDown: (_) {
-                    _isDragging = true;
-                    _stopAutoPlay();
-                  },
-                  onPointerUp: (_) {
-                    if (_isDragging) {
-                      _isDragging = false;
-                      _startAutoPlay();
-                    }
-                  },
-                  onPointerCancel: (_) {
-                    if (_isDragging) {
-                      _isDragging = false;
-                      _startAutoPlay();
-                    }
-                  },
-                  child: NotificationListener<ScrollNotification>(
-                    onNotification: (notification) {
-                      if (notification is ScrollStartNotification &&
-                          notification.dragDetails != null) {
-                        _isDragging = true;
-                        _stopAutoPlay();
-                      } else if (notification is ScrollEndNotification &&
-                          _isDragging) {
-                        _isDragging = false;
-                        _startAutoPlay();
-                      }
-                      return false;
-                    },
-                    child: PageView.builder(
-                      controller: _pageController,
-                      onPageChanged: (idx) {
-                        if (mounted) {
-                          setState(() => _virtualIndex = idx);
-                        }
-                      },
-                      itemBuilder: (context, index) {
-                        final slide = slides[index % slides.length];
-                        final hasImage = slide.imageUrl.trim().isNotEmpty;
-
-                        return GestureDetector(
-                          onTap: () => widget.onTapBanner(slide),
-                          behavior: HitTestBehavior.opaque,
-                          child: Stack(
-                            fit: StackFit.expand,
-                            children: [
-                              if (hasImage)
-                                Positioned.fill(
-                                  child: ClipRRect(
-                                    borderRadius: radius,
-                                    child: HighQualityImage(
-                                      source: slide.imageUrl,
-                                      width: bannerWidth,
-                                      height: bannerHeight,
-                                      fit: BoxFit.cover,
-                                      backgroundColor: AppColors.bannerGradientEnd,
-                                      progressColor: AppColors.mintTint,
-                                      errorIconColor: AppColors.mintTint,
-                                      fallbackIcon: Icons.devices_other_rounded,
-                                    ),
+                      child: CustomScrollView(
+                        controller: _scrollCtrl,
+                        physics: const AlwaysScrollableScrollPhysics(),
+                        slivers: [
+                          // Sticky header bar collapsing smoothly on scroll
+                          SliverAppBar(
+                            pinned: true,
+                            floating: false,
+                            elevation: 0,
+                            automaticallyImplyLeading: false,
+                            toolbarHeight: 62,
+                            backgroundColor: _isCompactHeader
+                                ? AppColors.surface.withValues(alpha: 0.96)
+                                : AppColors.transparent,
+                            surfaceTintColor: AppColors.transparent,
+                            titleSpacing: AppSpacing.screenH,
+                            title: _isCompactHeader
+                                ? Row(
+                                    children: [
+                                      Flexible(
+                                        child: HomeLocationPill(
+                                          city: selectedCity,
+                                          onTap: _openCityPicker,
+                                          compact: true,
+                                        ),
+                                      ),
+                                      const SizedBox(width: 8),
+                                      Expanded(
+                                        child: HomeDateSelectorCard(
+                                          dateRange: dateRange,
+                                          onTap: _pickRentalDates,
+                                          compact: true,
+                                        ),
+                                      ),
+                                    ],
+                                  )
+                                : Row(
+                                    children: [
+                                      Flexible(
+                                        child: HomeLocationPill(
+                                          city: selectedCity,
+                                          onTap: _openCityPicker,
+                                        ),
+                                      ),
+                                      const Spacer(),
+                                      HomeCircleAction(
+                                        icon: Icons.search_rounded,
+                                        semanticLabel: 'Search rentals',
+                                        onTap: () {
+                                          ref
+                                              .read(
+                                                searchFilterProvider.notifier,
+                                              )
+                                              .applyCategoryRoute(null);
+                                          context.push(AppRoutes.search);
+                                        },
+                                      ),
+                                      const SizedBox(width: 8),
+                                      HomeCircleAction(
+                                        icon: Icons.shopping_cart_outlined,
+                                        semanticLabel: 'My orders and cart',
+                                        badgeCount: activeBookingsCount,
+                                        onTap: () =>
+                                            navigateCustomerTab(context, 1),
+                                      ),
+                                    ],
                                   ),
-                                )
-                              else
-                                Positioned(
-                                  right: 20,
-                                  top: 0,
-                                  bottom: 24,
-                                  child: Center(
-                                    child: Container(
-                                      width: 72,
-                                      height: 72,
-                                      decoration: BoxDecoration(
-                                        color: AppColors.textOnDark
-                                            .withValues(alpha: 0.08),
-                                        borderRadius: BorderRadius.circular(18),
-                                      ),
-                                      child: const Icon(
-                                        Icons.devices_other_rounded,
-                                        size: 34,
-                                        color: AppColors.mintTint,
-                                      ),
-                                    ),
+                          ),
+                          SliverToBoxAdapter(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                const SizedBox(height: 6),
+                                // Full-width "Select rental dates" card
+                                Padding(
+                                  padding: AppSpacing.screenPadding,
+                                  child: HomeDateSelectorCard(
+                                    dateRange: dateRange,
+                                    onTap: _pickRentalDates,
                                   ),
                                 ),
-                              // Dark gradient scrim keeps white headline and CTA readable over full-bleed photos.
-                              Positioned.fill(
-                                child: DecoratedBox(
-                                  decoration: BoxDecoration(
-                                    gradient: LinearGradient(
-                                      begin: Alignment.centerLeft,
-                                      end: Alignment.centerRight,
-                                      stops: const [0.0, 0.52, 1.0],
-                                      colors: [
-                                        AppColors.primaryDark
-                                            .withValues(alpha: 0.94),
-                                        AppColors.bannerGradientEnd
-                                            .withValues(alpha: 0.72),
-                                        AppColors.bannerGradientEnd
-                                            .withValues(alpha: hasImage ? 0.16 : 0.0),
+                                const SizedBox(height: 16),
+                                // Auto-advancing banner carousel with next-slide peek
+                                if (bannersAsync.isLoading && slides.isEmpty)
+                                  const Padding(
+                                    padding: AppSpacing.screenPadding,
+                                    child: SkeletonBox(
+                                      height: 186,
+                                      borderRadius: AppSpacing.radiusXl,
+                                    ),
+                                  )
+                                else if (slides.isNotEmpty)
+                                  HomeBannerCarousel(
+                                    slides: slides,
+                                    autoAdvanceDuration:
+                                        runtimeConfig.carouselDuration,
+                                    slideAccentAt: _bannerAccentAt,
+                                    onSlideChanged: (index) {
+                                      setState(
+                                        () => _activeBannerIndex = index,
+                                      );
+                                    },
+                                    onTapBanner: _handleBannerTap,
+                                  ),
+                                const SizedBox(height: 20),
+                                // 2x2 Category bento grid
+                                categoriesAsync.when(
+                                  loading: () => Padding(
+                                    padding: AppSpacing.screenPadding,
+                                    child: GridView.count(
+                                      shrinkWrap: true,
+                                      physics:
+                                          const NeverScrollableScrollPhysics(),
+                                      crossAxisCount: 2,
+                                      crossAxisSpacing: 12,
+                                      mainAxisSpacing: 12,
+                                      childAspectRatio: 0.96,
+                                      children: const [
+                                        SkeletonBox(height: 160),
+                                        SkeletonBox(height: 160),
+                                        SkeletonBox(height: 160),
+                                        SkeletonBox(height: 160),
                                       ],
                                     ),
                                   ),
-                                ),
-                              ),
-                              Positioned(
-                                left: 0,
-                                right: 0,
-                                bottom: 0,
-                                height: 42,
-                                child: DecoratedBox(
-                                  decoration: BoxDecoration(
-                                    gradient: LinearGradient(
-                                      begin: Alignment.bottomCenter,
-                                      end: Alignment.topCenter,
-                                      colors: [
-                                        AppColors.primaryDark
-                                            .withValues(alpha: 0.72),
-                                        AppColors.transparent,
-                                      ],
+                                  error: (e, _) => Padding(
+                                    padding: AppSpacing.screenPadding,
+                                    child: ErrorStateView(
+                                      message: 'Unable to load categories.',
+                                      onRetry: () =>
+                                          ref.invalidate(categoriesProvider),
                                     ),
                                   ),
-                                ),
-                              ),
-                              Padding(
-                                padding: EdgeInsets.fromLTRB(
-                                  16,
-                                  18,
-                                  textRightInset,
-                                  34,
-                                ),
-                                child: Column(
-                                  crossAxisAlignment: CrossAxisAlignment.start,
-                                  mainAxisAlignment:
-                                      MainAxisAlignment.spaceBetween,
-                                  children: [
-                                    Text(
-                                      slide.pricePerDayLabel.isNotEmpty
-                                          ? '${slide.title}\n${slide.pricePerDayLabel}'
-                                          : '${slide.title}\n${slide.subtitle}',
-                                      maxLines: 2,
-                                      overflow: TextOverflow.ellipsis,
-                                      style: AppTypography.headlineMedium(
-                                        color: AppColors.textOnDark,
-                                      ).copyWith(
-                                        fontSize: bannerWidth < 330
-                                            ? 15.5
-                                            : 17.5,
-                                        height: 1.24,
-                                      ),
-                                    ),
-                                    InkWell(
-                                      onTap: () => widget.onTapBanner(slide),
-                                      borderRadius: BorderRadius.circular(
-                                        AppSpacing.radiusPill,
-                                      ),
-                                      child: Container(
-                                        padding: const EdgeInsets.symmetric(
-                                          horizontal: 12,
-                                          vertical: 8,
-                                        ),
-                                        decoration: BoxDecoration(
-                                          color: AppColors.primaryDark
-                                              .withValues(alpha: 0.55),
-                                          borderRadius: BorderRadius.circular(
-                                            AppSpacing.radiusPill,
-                                          ),
-                                          border: Border.all(
-                                            color: AppColors.textOnDark
-                                                .withValues(alpha: 0.5),
-                                            width: 1,
+                                  data: (categories) {
+                                    if (categories.isEmpty) {
+                                      return const SizedBox.shrink();
+                                    }
+                                    final topFour = categories.take(4).toList();
+                                    return Column(
+                                      crossAxisAlignment:
+                                          CrossAxisAlignment.start,
+                                      children: [
+                                        Padding(
+                                          padding: AppSpacing.screenPadding,
+                                          child: GridView.builder(
+                                            shrinkWrap: true,
+                                            physics:
+                                                const NeverScrollableScrollPhysics(),
+                                            itemCount: topFour.length,
+                                            gridDelegate:
+                                                const SliverGridDelegateWithFixedCrossAxisCount(
+                                              crossAxisCount: 2,
+                                              crossAxisSpacing: 12,
+                                              mainAxisSpacing: 12,
+                                              childAspectRatio: 0.84,
+                                            ),
+                                            itemBuilder: (_, idx) {
+                                              final cat = topFour[idx];
+                                              return HomeCategoryBentoCard(
+                                                category: cat,
+                                                onTap: () {
+                                                  ref
+                                                      .read(
+                                                        searchFilterProvider
+                                                            .notifier,
+                                                      )
+                                                      .applyCategoryRoute(
+                                                        cat.name,
+                                                      );
+                                                  context.push(
+                                                    AppRoutes.search,
+                                                  );
+                                                },
+                                              );
+                                            },
                                           ),
                                         ),
-                                        child: Row(
-                                          mainAxisSize: MainAxisSize.min,
-                                          children: [
-                                            Flexible(
-                                              child: Text(
-                                                'Rent Now',
-                                                maxLines: 1,
-                                                overflow: TextOverflow.ellipsis,
-                                                style: AppTypography.caption(
-                                                  color: AppColors.textOnDark,
-                                                ).copyWith(
-                                                  fontSize: 12,
-                                                  fontWeight: FontWeight.w500,
-                                                ),
-                                              ),
-                                            ),
-                                            const SizedBox(width: 5),
-                                            const Icon(
-                                              Icons.arrow_forward_rounded,
-                                              size: 13,
-                                              color: AppColors.textOnDark,
-                                            ),
-                                          ],
+                                        const SizedBox(height: 26),
+                                        // "Top Categories" strip + tinted 3-col sub-category panel
+                                        HomeTopCategoriesPanel(
+                                          categories: categories,
+                                          selectedCategoryId:
+                                              _selectedCategoryId ??
+                                                  categories.first.id,
+                                          products: productsAsync.value ??
+                                              const <Product>[],
+                                          onSelectCategory: (cat) {
+                                            setState(
+                                              () =>
+                                                  _selectedCategoryId = cat.id,
+                                            );
+                                          },
+                                          onViewAll: () => context
+                                              .push(AppRoutes.categories),
+                                          onTapCategory: (cat) {
+                                            ref
+                                                .read(
+                                                  searchFilterProvider.notifier,
+                                                )
+                                                .applyCategoryRoute(cat.name);
+                                            context.push(AppRoutes.search);
+                                          },
+                                          onTapProduct: (prod) => context.push(
+                                            '/product/${Uri.encodeComponent(prod.id)}',
+                                          ),
                                         ),
-                                      ),
-                                    ),
-                                  ],
+                                      ],
+                                    );
+                                  },
                                 ),
-                              ),
-                            ],
-                          ),
-                        );
-                      },
-                    ),
-                  ),
-                ),
-                Positioned(
-                  left: 0,
-                  right: 0,
-                  bottom: 10,
-                  child: Row(
-                    mainAxisAlignment: MainAxisAlignment.center,
-                    children: List.generate(slides.length, (i) {
-                      final isSelected = i == activeDot;
-                      return GestureDetector(
-                        onTap: () => _jumpToDot(i),
-                        behavior: HitTestBehavior.opaque,
-                        child: Padding(
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 3,
-                            vertical: 4,
-                          ),
-                          child: AnimatedContainer(
-                            duration: const Duration(milliseconds: 200),
-                            width: isSelected ? 16 : 6,
-                            height: 6,
-                            decoration: BoxDecoration(
-                              color: isSelected
-                                  ? AppColors.mintTint
-                                  : AppColors.textOnDark.withValues(alpha: 0.35),
-                              borderRadius: BorderRadius.circular(3),
+                                const SizedBox(height: 26),
+                                // "Trending Items" horizontal carousel
+                                Padding(
+                                  padding: AppSpacing.screenPadding,
+                                  child: SectionHeaderTwoTone(
+                                    leadingText: 'Trending',
+                                    accentText: 'Items',
+                                    accentColor: AppColors.accentPinkActive,
+                                    actionLabel: 'View All',
+                                    fontSize: 21,
+                                    onActionTap: () {
+                                      ref
+                                          .read(searchFilterProvider.notifier)
+                                          .applyCategoryRoute(null);
+                                      context.push(AppRoutes.search);
+                                    },
+                                  ),
+                                ),
+                                const SizedBox(height: 12),
+                                productsAsync.when(
+                                  loading: () => const Padding(
+                                    padding: AppSpacing.screenPadding,
+                                    child: SkeletonBox(height: 230),
+                                  ),
+                                  error: (_, _) => Padding(
+                                    padding: AppSpacing.screenPadding,
+                                    child: ErrorStateView(
+                                      message: 'Unable to load rentals.',
+                                      onRetry: () =>
+                                          ref.invalidate(productsProvider),
+                                    ),
+                                  ),
+                                  data: (_) {
+                                    if (popularRentals.isEmpty) {
+                                      return Padding(
+                                        padding: AppSpacing.screenPadding,
+                                        child: Text(
+                                          'No products published yet.',
+                                          style: AppTypography.bodySmall(),
+                                        ),
+                                      );
+                                    }
+                                    return SizedBox(
+                                      height: 274,
+                                      child: ListView.separated(
+                                        scrollDirection: Axis.horizontal,
+                                        padding: AppSpacing.screenPadding,
+                                        itemCount: popularRentals.length,
+                                        separatorBuilder: (_, _) =>
+                                            const SizedBox(width: 12),
+                                        itemBuilder: (context, index) {
+                                          final product = popularRentals[index];
+                                          return HomeTrendingItemCard(
+                                            product: product,
+                                            dateRange: dateRange,
+                                            isWishlisted:
+                                                wishlist.contains(product.id),
+                                            onTap: () => context.push(
+                                              '/product/${Uri.encodeComponent(product.id)}',
+                                            ),
+                                            onAddTap: () => context.push(
+                                              '/rental-duration/${Uri.encodeComponent(product.id)}',
+                                            ),
+                                            onToggleWishlist: () => ref
+                                                .read(wishlistProvider.notifier)
+                                                .toggle(product.id),
+                                          );
+                                        },
+                                      ),
+                                    );
+                                  },
+                                ),
+                                const SizedBox(height: 28),
+                                // "Transparent prices / Zero Surprises" policy carousel
+                                const HomeHighlightCarousel(),
+                                if (topReviews.isNotEmpty) ...[
+                                  const SizedBox(height: 28),
+                                  // "Served more than N orders" + live reviews carousel
+                                  HomeReviewsCarousel(
+                                    ordersLabel: runtimeConfig.ordersServedLabel,
+                                    reviews: topReviews,
+                                  ),
+                                ],
+                                const SizedBox(height: 28),
+                                // "Our Impact" stats card
+                                const HomeImpactCard(),
+                                const SizedBox(height: 20),
+                                // "Rent with peace" dark navy gradient promise card
+                                const HomePromiseCard(),
+                                // Generous bottom clearance so nothing hides behind floating nav
+                                const SizedBox(
+                                  height: AppSpacing.bottomNavClearance,
+                                ),
+                              ],
                             ),
                           ),
-                        ),
-                      );
-                    }),
-                  ),
+                        ],
+                      ),
+                    ),
+                    // Floating bottom pill navigation bar + detached Search button
+                    Positioned(
+                      left: 0,
+                      right: 0,
+                      bottom: 0,
+                      child: FloatingRentiqNav(
+                        currentIndex: 0,
+                        onTap: _onNavTap,
+                        onSearchTap: () {
+                          ref
+                              .read(searchFilterProvider.notifier)
+                              .applyCategoryRoute(null);
+                          context.push(AppRoutes.search);
+                        },
+                        items: const [
+                          FloatingNavItem(
+                            label: 'Home',
+                            icon: Icons.home_outlined,
+                            activeIcon: Icons.home_rounded,
+                          ),
+                          FloatingNavItem(
+                            label: 'Category',
+                            icon: Icons.grid_view_outlined,
+                            activeIcon: Icons.grid_view_rounded,
+                          ),
+                          FloatingNavItem(
+                            label: 'Account',
+                            icon: Icons.person_outline_rounded,
+                            activeIcon: Icons.person_rounded,
+                          ),
+                        ],
+                      ),
+                    ),
+                  ],
                 ),
-              ],
+              ),
             ),
           ),
-        );
-      },
+        ),
+      ),
     );
   }
 }
