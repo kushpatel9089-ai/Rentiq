@@ -3,24 +3,29 @@ import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 import '../../../../core/constants/app_spacing.dart';
 import '../../../../core/theme/app_colors.dart';
+import '../../../../core/theme/app_radius.dart';
+import '../../../../core/theme/app_shadows.dart';
 import '../../../../core/theme/app_typography.dart';
 import '../../../../core/utils/currency_formatter.dart';
 import '../../../../core/utils/responsive.dart';
-import '../../../../core/widgets/app_bottom_nav.dart';
-import '../../../../core/widgets/app_header_bar.dart';
-import '../../../../core/widgets/circle_icon_button.dart';
-import '../../../../core/widgets/custom_text_field.dart';
+import '../../../../core/widgets/accent_gradient_background.dart';
 import '../../../../core/widgets/filter_chip_pill.dart';
+import '../../../../core/widgets/floating_bottom_nav.dart';
+import '../../../../core/widgets/high_quality_image.dart';
 import '../../../../core/widgets/outlined_pill_button.dart';
 import '../../../../core/widgets/primary_pill_button.dart';
-import '../../../../core/widgets/product_cards.dart';
 import '../../../../core/widgets/segmented_pill_toggle.dart';
 import '../../../../core/widgets/state_views.dart';
 import '../../../../routes.dart';
+import '../../../booking/presentation/providers/booking_provider.dart';
+import '../../domain/category.dart';
 import '../../domain/product.dart';
 import '../providers/catalog_provider.dart';
+import '../widgets/home_redesign_widgets.dart';
 
-/// Screen 06: Categories Screen with filter sheet, transparent cards & larger images.
+/// Redesigned Categories Screen with left vertical category rail, smooth accent-tinted
+/// background gradient, 2-column sub-category/item grid, pull-to-refresh spinner,
+/// preserved filter icon (`Icons.tune_rounded`), Cart button, and FloatingRentiqNav.
 class CategoriesScreen extends ConsumerStatefulWidget {
   const CategoriesScreen({super.key});
 
@@ -29,127 +34,314 @@ class CategoriesScreen extends ConsumerStatefulWidget {
 }
 
 class _CategoriesScreenState extends ConsumerState<CategoriesScreen> {
-  String _query = '';
+  String? _selectedCategoryId;
+
+  void _onNavTap(int index) {
+    if (index == 1) return;
+    if (index == 0) {
+      navigateCustomerTab(context, 0);
+      return;
+    }
+    navigateCustomerTab(context, 3);
+  }
 
   @override
   Widget build(BuildContext context) {
     final categoriesAsync = ref.watch(providerCategoryOptionsProvider);
+    final productsAsync = ref.watch(productsProvider);
+    final activeBookingsCount =
+        (ref.watch(bookingsProvider).value ?? const [])
+            .where((b) => b.isActive)
+            .length;
+
+    final rawCategories = categoriesAsync.value ?? const <CategoryItem>[];
+    final categories = rawCategories.where((c) => !c.isMoreTile).toList();
+    final activeCategory = categories.isEmpty
+        ? null
+        : (categories
+                .where((c) => c.id == _selectedCategoryId)
+                .firstOrNull ??
+            categories.first);
+    final activeAccent = activeCategory?.accentColor ?? AppColors.accentPurple;
+    final topTint = AppColors.tintForAccent(activeAccent, strength: 0.22);
 
     return Scaffold(
-      backgroundColor: AppColors.background,
-      body: SafeArea(
-        child: Center(
-          child: ConstrainedBox(
-            constraints: BoxConstraints(
-              maxWidth: Responsive.clampWidth(context),
-            ),
-            child: Column(
-              children: [
-                AppHeaderBar(
-                  title: 'Categories',
-                  onBack: () {
-                    if (context.canPop()) {
-                      context.pop();
-                    } else {
-                      context.go(AppRoutes.home);
-                    }
-                  },
-                  trailing: CircleIconButton(
-                    icon: Icons.tune_rounded,
-                    onTap: () => _openFilterSheet(context),
-                  ),
-                ),
-                Padding(
-                  padding: const EdgeInsets.fromLTRB(
-                    AppSpacing.screenHorizontal,
-                    4,
-                    AppSpacing.screenHorizontal,
-                    14,
-                  ),
-                  child: CustomTextField(
-                    hintText: 'Search categories...',
-                    prefixIcon: Icons.search_rounded,
-                    verticalPadding: 13,
-                    onChanged: (value) => setState(() => _query = value),
-                  ),
-                ),
-                Expanded(
-                  child: categoriesAsync.when(
-                    data: (categories) {
-                      final nonMore =
-                          categories.where((c) => !c.isMoreTile).toList();
-                      final q = _query.trim().toLowerCase();
-                      final filtered = q.isEmpty
-                          ? nonMore
-                          : nonMore
-                              .where((c) => c.name.toLowerCase().contains(q))
-                              .toList();
-                      if (filtered.isEmpty) {
-                        return EmptyStateView(
-                          icon: Icons.category_outlined,
-                          title: q.isEmpty
-                              ? 'No categories available'
-                              : 'No matching categories',
-                          subtitle: q.isEmpty
-                              ? 'Categories will appear here once added.'
-                              : 'Try a different search term.',
-                        );
-                      }
-                      return GridView.builder(
+      backgroundColor: AppColors.pageBg,
+      body: AccentGradientBackground(
+        tintColor: topTint,
+        child: SafeArea(
+          bottom: false,
+          child: Center(
+            child: ConstrainedBox(
+              constraints: BoxConstraints(
+                maxWidth: Responsive.clampWidth(context),
+              ),
+              child: Stack(
+                children: [
+                  Column(
+                    children: [
+                      // Header: "Categories" left, Filter + Cart icons right
+                      Padding(
                         padding: const EdgeInsets.fromLTRB(
-                          AppSpacing.screenHorizontal,
-                          2,
-                          AppSpacing.screenHorizontal,
-                          16,
+                          AppSpacing.screenH,
+                          10,
+                          AppSpacing.screenH,
+                          12,
                         ),
-                        itemCount: filtered.length,
-                        gridDelegate:
-                            const SliverGridDelegateWithFixedCrossAxisCount(
-                          crossAxisCount: 2,
-                          crossAxisSpacing: 14,
-                          mainAxisSpacing: 14,
-                          childAspectRatio: 1.04,
+                        child: Row(
+                          children: [
+                            Expanded(
+                              child: Text(
+                                'Categories',
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: AppTypography.headlineLarge(
+                                  color: AppColors.textPrimary,
+                                ).copyWith(fontSize: 23),
+                              ),
+                            ),
+                            HomeCircleAction(
+                              icon: Icons.tune_rounded,
+                              semanticLabel: 'Filter rentals',
+                              onTap: () => _openFilterSheet(context),
+                            ),
+                            const SizedBox(width: 8),
+                            HomeCircleAction(
+                              icon: Icons.shopping_cart_outlined,
+                              semanticLabel: 'My orders and cart',
+                              badgeCount: activeBookingsCount,
+                              onTap: () => navigateCustomerTab(context, 1),
+                            ),
+                          ],
                         ),
-                        itemBuilder: (context, index) {
-                          final category = filtered[index];
-                          return CategoryGridCard(
-                            category: category,
-                            onTap: () {
-                              ref
-                                  .read(searchFilterProvider.notifier)
-                                  .applyCategoryRoute(category.name);
-                              context.push(AppRoutes.search);
-                            },
-                          );
-                        },
-                      );
-                    },
-                    loading: () => GridView.builder(
-                      padding: const EdgeInsets.all(AppSpacing.screenHorizontal),
-                      itemCount: 6,
-                      gridDelegate:
-                          const SliverGridDelegateWithFixedCrossAxisCount(
-                        crossAxisCount: 2,
-                        crossAxisSpacing: 14,
-                        mainAxisSpacing: 14,
-                        childAspectRatio: 1.04,
                       ),
-                      itemBuilder: (_, _) => const SkeletonBox(height: 140),
-                    ),
-                    error: (e, st) => ErrorStateView(
-                      message: 'Unable to load categories.',
-                      onRetry: () => ref.invalidate(providerCategoryOptionsProvider),
+                      Expanded(
+                        child: categoriesAsync.when(
+                          loading: () => const Padding(
+                            padding: AppSpacing.screenPadding,
+                            child: ListSkeletonView(itemCount: 5),
+                          ),
+                          error: (e, _) {
+                            debugPrint('CategoriesScreen error: $e');
+                            return ErrorStateView(
+                              message: 'Unable to load categories.',
+                              onRetry: () => ref
+                                  .invalidate(providerCategoryOptionsProvider),
+                            );
+                          },
+                          data: (_) {
+                            if (categories.isEmpty || activeCategory == null) {
+                              return const EmptyStateView(
+                                icon: Icons.category_outlined,
+                                title: 'No categories available',
+                                subtitle:
+                                    'Categories will appear here once added.',
+                              );
+                            }
+
+                            final allProducts =
+                                productsAsync.value ?? const <Product>[];
+                            final matchingProducts = allProducts
+                                .where(
+                                  (p) =>
+                                      p.categoryId.toLowerCase() ==
+                                          activeCategory.id.toLowerCase() ||
+                                      p.category.toLowerCase() ==
+                                          activeCategory.name.toLowerCase(),
+                                )
+                                .toList();
+                            final hasSubs =
+                                activeCategory.subCategories.isNotEmpty;
+                            final itemCount = hasSubs
+                                ? activeCategory.subCategories.length
+                                : matchingProducts.length;
+
+                            return Row(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                // Left vertical category rail
+                                SizedBox(
+                                  width: 92,
+                                  child: ListView.separated(
+                                    padding: const EdgeInsets.fromLTRB(
+                                      10,
+                                      4,
+                                      6,
+                                      AppSpacing.bottomNavClearance,
+                                    ),
+                                    itemCount: categories.length,
+                                    separatorBuilder: (_, _) =>
+                                        const SizedBox(height: 12),
+                                    itemBuilder: (context, idx) {
+                                      final cat = categories[idx];
+                                      final selected =
+                                          cat.id == activeCategory.id;
+                                      return _RailCategoryTile(
+                                        category: cat,
+                                        selected: selected,
+                                        onTap: () => setState(
+                                          () => _selectedCategoryId = cat.id,
+                                        ),
+                                      );
+                                    },
+                                  ),
+                                ),
+                                // Right 2-column sub-category / live items grid with pull-to-refresh
+                                Expanded(
+                                  child: RefreshIndicator(
+                                    color: activeAccent,
+                                    onRefresh: () async {
+                                      ref.invalidate(
+                                        providerCategoryOptionsProvider,
+                                      );
+                                      ref.invalidate(productsProvider);
+                                    },
+                                    child: AnimatedSwitcher(
+                                      duration:
+                                          const Duration(milliseconds: 240),
+                                      child: itemCount == 0
+                                          ? ListView(
+                                              key: ValueKey(
+                                                'empty_${activeCategory.id}',
+                                              ),
+                                              physics:
+                                                  const AlwaysScrollableScrollPhysics(),
+                                              padding: const EdgeInsets.fromLTRB(
+                                                8,
+                                                40,
+                                                AppSpacing.screenH,
+                                                AppSpacing.bottomNavClearance,
+                                              ),
+                                              children: [
+                                                EmptyStateView(
+                                                  icon: activeCategory.icon,
+                                                  title:
+                                                      'No items in ${activeCategory.name} yet',
+                                                  subtitle:
+                                                      'Pull down to refresh or browse all rentals.',
+                                                  actionLabel: 'Browse All',
+                                                  onAction: () {
+                                                    ref
+                                                        .read(
+                                                          searchFilterProvider
+                                                              .notifier,
+                                                        )
+                                                        .applyCategoryRoute(
+                                                          activeCategory.name,
+                                                        );
+                                                    context.push(
+                                                      AppRoutes.search,
+                                                    );
+                                                  },
+                                                ),
+                                              ],
+                                            )
+                                          : GridView.builder(
+                                              key: ValueKey(
+                                                'grid_${activeCategory.id}',
+                                              ),
+                                              physics:
+                                                  const AlwaysScrollableScrollPhysics(),
+                                              padding: const EdgeInsets.fromLTRB(
+                                                6,
+                                                4,
+                                                AppSpacing.screenH,
+                                                AppSpacing.bottomNavClearance,
+                                              ),
+                                              itemCount: itemCount,
+                                              gridDelegate:
+                                                  const SliverGridDelegateWithFixedCrossAxisCount(
+                                                crossAxisCount: 2,
+                                                crossAxisSpacing: 10,
+                                                mainAxisSpacing: 10,
+                                                childAspectRatio: 0.78,
+                                              ),
+                                              itemBuilder: (context, idx) {
+                                                if (hasSubs) {
+                                                  final sub = activeCategory
+                                                      .subCategories[idx];
+                                                  return _RightSubCategoryCard(
+                                                    title: sub.name,
+                                                    imageUrl: sub.imageUrl,
+                                                    fallbackIcon:
+                                                        activeCategory.icon,
+                                                    accent: activeAccent,
+                                                    onTap: () {
+                                                      ref
+                                                          .read(
+                                                            searchFilterProvider
+                                                                .notifier,
+                                                          )
+                                                          .applyCategoryRoute(
+                                                            activeCategory.name,
+                                                          );
+                                                      context.push(
+                                                        AppRoutes.search,
+                                                      );
+                                                    },
+                                                  );
+                                                }
+                                                final prod =
+                                                    matchingProducts[idx];
+                                                return _RightSubCategoryCard(
+                                                  title: prod.shortName,
+                                                  imageUrl: prod.imageAsset,
+                                                  fallbackIcon:
+                                                      activeCategory.icon,
+                                                  accent: activeAccent,
+                                                  onTap: () => context.push(
+                                                    '/product/${Uri.encodeComponent(prod.id)}',
+                                                  ),
+                                                );
+                                              },
+                                            ),
+                                    ),
+                                  ),
+                                ),
+                              ],
+                            );
+                          },
+                        ),
+                      ),
+                    ],
+                  ),
+                  Positioned(
+                    left: 0,
+                    right: 0,
+                    bottom: 0,
+                    child: FloatingRentiqNav(
+                      currentIndex: 1,
+                      onTap: _onNavTap,
+                      onSearchTap: () {
+                        ref
+                            .read(searchFilterProvider.notifier)
+                            .applyCategoryRoute(null);
+                        context.push(AppRoutes.search);
+                      },
+                      items: const [
+                        FloatingNavItem(
+                          label: 'Home',
+                          icon: Icons.home_outlined,
+                          activeIcon: Icons.home_rounded,
+                        ),
+                        FloatingNavItem(
+                          label: 'Category',
+                          icon: Icons.grid_view_outlined,
+                          activeIcon: Icons.grid_view_rounded,
+                        ),
+                        FloatingNavItem(
+                          label: 'Account',
+                          icon: Icons.person_outline_rounded,
+                          activeIcon: Icons.person_rounded,
+                        ),
+                      ],
                     ),
                   ),
-                ),
-              ],
+                ],
+              ),
             ),
           ),
         ),
-      ),
-      bottomNavigationBar: AppBottomNav(
-        currentIndex: 0,
-        onTap: (index) => navigateCustomerTab(context, index),
       ),
     );
   }
@@ -163,20 +355,17 @@ class _CategoriesScreenState extends ConsumerState<CategoriesScreen> {
       ...categories.where((c) => !c.isMoreTile).map((c) => c.name),
     ];
 
-    String selectedCat =
-        categoryNames.contains(current.selectedCategory)
-            ? current.selectedCategory
-            : 'All';
+    String selectedCat = categoryNames.contains(current.selectedCategory)
+        ? current.selectedCategory
+        : 'All';
     RangeValues priceRange = RangeValues(current.minPrice, current.maxPrice);
     int durationIndex = (current.rentalDuration ?? RentalPlanType.days).index;
 
     await showModalBottomSheet<void>(
       context: context,
       isScrollControlled: true,
-      backgroundColor: AppColors.background,
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
-      ),
+      backgroundColor: AppColors.surface,
+      shape: const RoundedRectangleBorder(borderRadius: AppRadius.sheetTop),
       builder: (sheetContext) {
         return StatefulBuilder(
           builder: (ctx, setSheetState) {
@@ -184,9 +373,9 @@ class _CategoriesScreenState extends ConsumerState<CategoriesScreen> {
               top: false,
               child: Padding(
                 padding: EdgeInsets.fromLTRB(
-                  AppSpacing.screenHorizontal,
+                  AppSpacing.screenH,
                   14,
-                  AppSpacing.screenHorizontal,
+                  AppSpacing.screenH,
                   MediaQuery.viewInsetsOf(ctx).bottom + 20,
                 ),
                 child: Column(
@@ -197,9 +386,9 @@ class _CategoriesScreenState extends ConsumerState<CategoriesScreen> {
                       child: Container(
                         width: 40,
                         height: 4,
-                        decoration: BoxDecoration(
+                        decoration: const BoxDecoration(
                           color: AppColors.borderSubtle,
-                          borderRadius: BorderRadius.circular(2),
+                          borderRadius: AppRadius.brPill,
                         ),
                       ),
                     ),
@@ -259,7 +448,7 @@ class _CategoriesScreenState extends ConsumerState<CategoriesScreen> {
                       min: 100,
                       max: 25000,
                       divisions: 49,
-                      activeColor: AppColors.primaryDark,
+                      activeColor: AppColors.primaryBlue,
                       inactiveColor: AppColors.border,
                       onChanged: (next) =>
                           setSheetState(() => priceRange = next),
@@ -323,6 +512,148 @@ class _CategoriesScreenState extends ConsumerState<CategoriesScreen> {
           },
         );
       },
+    );
+  }
+}
+
+class _RailCategoryTile extends StatelessWidget {
+  const _RailCategoryTile({
+    required this.category,
+    required this.selected,
+    required this.onTap,
+  });
+
+  final CategoryItem category;
+  final bool selected;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final accent = category.accentColor;
+    return Semantics(
+      selected: selected,
+      button: true,
+      label: category.name,
+      child: GestureDetector(
+        onTap: onTap,
+        child: Column(
+          children: [
+            AnimatedContainer(
+              duration: const Duration(milliseconds: 220),
+              curve: Curves.easeOutCubic,
+              width: 66,
+              height: 66,
+              decoration: BoxDecoration(
+                color: selected
+                    ? AppColors.surface
+                    : AppColors.tintForAccent(accent, strength: 0.12),
+                borderRadius: AppRadius.brMd,
+                border: Border.all(
+                  color: selected ? accent : AppColors.borderLight,
+                  width: selected ? 2.4 : 1,
+                ),
+                boxShadow: selected ? AppShadows.cardSubtle : null,
+              ),
+              clipBehavior: Clip.antiAlias,
+              child: category.imageAsset != null
+                  ? HighQualityImage(
+                      source: category.imageAsset!,
+                      fit: BoxFit.cover,
+                    )
+                  : Icon(
+                      category.icon,
+                      size: 28,
+                      color: selected ? accent : AppColors.textSecondary,
+                    ),
+            ),
+            const SizedBox(height: 5),
+            Text(
+              category.name,
+              maxLines: 2,
+              overflow: TextOverflow.ellipsis,
+              textAlign: TextAlign.center,
+              style: AppTypography.caption(
+                color: selected ? accent : AppColors.textInk,
+              ).copyWith(
+                fontSize: 11,
+                fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
+                height: 1.15,
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _RightSubCategoryCard extends StatelessWidget {
+  const _RightSubCategoryCard({
+    required this.title,
+    required this.imageUrl,
+    required this.fallbackIcon,
+    required this.accent,
+    required this.onTap,
+  });
+
+  final String title;
+  final String? imageUrl;
+  final IconData fallbackIcon;
+  final Color accent;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    return Material(
+      color: AppColors.surface,
+      borderRadius: AppRadius.brLg,
+      child: InkWell(
+        borderRadius: AppRadius.brLg,
+        onTap: onTap,
+        child: Container(
+          padding: const EdgeInsets.all(10),
+          decoration: BoxDecoration(
+            color: AppColors.surface,
+            borderRadius: AppRadius.brLg,
+            boxShadow: AppShadows.cardSubtle,
+            border: Border.all(color: AppColors.borderLight),
+          ),
+          child: Column(
+            children: [
+              Expanded(
+                child: Container(
+                  width: double.infinity,
+                  decoration: BoxDecoration(
+                    color: AppColors.tintForAccent(accent, strength: 0.12),
+                    borderRadius: AppRadius.brMd,
+                  ),
+                  clipBehavior: Clip.antiAlias,
+                  child: (imageUrl != null && imageUrl!.trim().isNotEmpty)
+                      ? HighQualityImage(
+                          source: imageUrl!,
+                          fit: BoxFit.contain,
+                        )
+                      : Icon(fallbackIcon, size: 32, color: accent),
+                ),
+              ),
+              const SizedBox(height: 8),
+              Text(
+                title,
+                maxLines: 2,
+                overflow: TextOverflow.ellipsis,
+                textAlign: TextAlign.center,
+                style: AppTypography.cardTitle(
+                  color: AppColors.textPrimary,
+                ).copyWith(
+                  fontSize: 12.5,
+                  fontWeight: FontWeight.w700,
+                  height: 1.2,
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
     );
   }
 }
