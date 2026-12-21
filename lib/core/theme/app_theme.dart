@@ -1,34 +1,40 @@
-import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
+import 'package:material_ui/material_ui.dart';
 import 'app_colors.dart';
+import 'app_radius.dart';
 import 'app_text_styles.dart';
 
-/// Application-wide Material theme configured with Provider design tokens.
+/// Application-wide Material light theme using sampled royal-blue & clean-card tokens.
 abstract final class AppTheme {
   static ThemeData get light {
     return ThemeData(
       useMaterial3: false,
       fontFamily: AppTextStyles.fontFamily,
-      scaffoldBackgroundColor: AppColors.background,
-      canvasColor: AppColors.background,
+      scaffoldBackgroundColor: AppColors.pageBg,
+      canvasColor: AppColors.pageBg,
       cardColor: AppColors.surface,
-      dividerColor: AppColors.border,
-      primaryColor: AppColors.primaryDark,
+      dividerColor: AppColors.borderLight,
+      primaryColor: AppColors.primaryBlue,
       colorScheme: const ColorScheme.light(
-        primary: AppColors.primaryDark,
+        primary: AppColors.primaryBlue,
         onPrimary: AppColors.surface,
-        secondary: AppColors.mintDeep,
+        secondary: AppColors.walletBadgeAccent,
         onSecondary: AppColors.surface,
         surface: AppColors.surface,
         onSurface: AppColors.textPrimary,
-        error: AppColors.danger,
+        error: AppColors.dangerRed,
         onError: AppColors.surface,
       ),
       appBarTheme: const AppBarTheme(
-        backgroundColor: AppColors.background,
+        backgroundColor: AppColors.transparent,
         foregroundColor: AppColors.textPrimary,
         elevation: 0,
         systemOverlayStyle: SystemUiOverlayStyle.dark,
+      ),
+      cardTheme: const CardThemeData(
+        color: AppColors.surface,
+        elevation: 0,
+        shape: RoundedRectangleBorder(borderRadius: AppRadius.brLg),
       ),
       textTheme: TextTheme(
         headlineMedium: AppTextStyles.heroAmount,
@@ -40,17 +46,21 @@ abstract final class AppTheme {
         labelSmall: AppTextStyles.caption,
       ),
       splashFactory: NoSplash.splashFactory,
-      highlightColor: AppColors.surfaceMuted.withValues(alpha: 0.4),
+      highlightColor: AppColors.primaryBlue.withValues(alpha: 0.06),
+      dialogTheme: const DialogThemeData(
+        backgroundColor: AppColors.surface,
+        shape: RoundedRectangleBorder(borderRadius: AppRadius.brXl),
+      ),
       snackBarTheme: SnackBarThemeData(
-        backgroundColor: AppColors.primaryDark,
+        backgroundColor: AppColors.promiseNavyEnd,
         contentTextStyle: AppTextStyles.bodyRegular.copyWith(
           color: AppColors.textOnDark,
           fontSize: 13,
         ),
-        actionTextColor: AppColors.tealAccent,
+        actionTextColor: AppColors.highlightPurpleSoft,
         behavior: SnackBarBehavior.floating,
-        shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(12),
+        shape: const RoundedRectangleBorder(
+          borderRadius: AppRadius.brMd,
         ),
       ),
     );
