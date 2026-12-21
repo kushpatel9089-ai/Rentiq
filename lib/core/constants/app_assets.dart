@@ -1,13 +1,15 @@
 /// Registered UI brand, vector icon & onboarding illustration asset paths.
+/// Slots marked OPTIONAL are not yet present in `design/assets/`; screens use
+/// clean vector/icon placeholders until the artwork is supplied.
 abstract final class AppAssets {
   static const String _providerBase = 'design/assets';
 
-  // Brand & Vector Icons
+  // Brand & Vector Icons (present in repo)
   static const String rentiqLogo = '$_providerBase/rentiq_logo.png';
   static const String googleGSvg = 'assets/icons/google_g.svg';
   static const String upiLogoSvg = 'assets/icons/upi_logo.svg';
 
-  // Auth / Onboarding & Map Graphic
+  // Auth / Onboarding & Map Graphics (present in repo)
   static const String onboardingLogoSvg = 'assets/images/logo.svg';
   static const String onboardingLogoPng = 'assets/images/logo.png';
   static const String onboardingHeadphones =
@@ -21,4 +23,10 @@ abstract final class AppAssets {
   static const String prodHeadphones = 'assets/images/prod_headphones.png';
   static const String prodMacbook = '$_providerBase/prod_macbook.png';
   static const String prodSonyA7iv = 'assets/images/prod_sony_a7iv.png';
+
+  // OPTIONAL redesign artwork slots (not yet supplied in design/assets/)
+  static const String wordmarkLight = '$_providerBase/rentiq_wordmark_light.png';
+  static const String wordmarkDark = '$_providerBase/rentiq_wordmark_dark.png';
+  static const String badgePromise = '$_providerBase/badge_rentiq_promise.png';
+  static const String badgePolicy = '$_providerBase/badge_rentiq_policy.png';
 }

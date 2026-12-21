@@ -62,7 +62,7 @@ Future<DeliveryAddress?> showAddressFormSheet(
   return showModalBottomSheet<DeliveryAddress>(
     context: context,
     isScrollControlled: true,
-    backgroundColor: AppColors.background,
+    backgroundColor: AppColors.surface,
     shape: const RoundedRectangleBorder(
       borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
     ),
@@ -83,7 +83,7 @@ Future<void> showDeleteAddressDialog(
   final confirmed = await showDialog<bool>(
     context: context,
     builder: (dCtx) => AlertDialog(
-      backgroundColor: AppColors.background,
+      backgroundColor: AppColors.surface,
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
       title: Text('Delete Address', style: AppTypography.sectionTitle()),
       content: Text(
@@ -123,7 +123,7 @@ Future<void> showCheckoutAddressPickerSheet(
   return showModalBottomSheet<void>(
     context: context,
     isScrollControlled: true,
-    backgroundColor: AppColors.background,
+    backgroundColor: AppColors.surface,
     shape: const RoundedRectangleBorder(
       borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
     ),
@@ -273,8 +273,8 @@ Future<void> showCheckoutAddressPickerSheet(
                                         padding: const EdgeInsets.all(12),
                                         decoration: BoxDecoration(
                                           color: isSelected
-                                              ? AppColors.surfaceSubtle
-                                              : AppColors.background,
+                                              ? AppColors.lavenderPayable
+                                              : AppColors.surface,
                                           borderRadius:
                                               BorderRadius.circular(14),
                                           border: Border.all(

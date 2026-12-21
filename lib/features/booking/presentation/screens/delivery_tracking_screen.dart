@@ -114,7 +114,7 @@ class DeliveryTrackingScreen extends ConsumerWidget {
                                         vertical: 6,
                                       ),
                                       decoration: BoxDecoration(
-                                        color: AppColors.background,
+                                        color: AppColors.surface,
                                         borderRadius: BorderRadius.circular(
                                           AppSpacing.radiusPill,
                                         ),
@@ -145,9 +145,9 @@ class DeliveryTrackingScreen extends ConsumerWidget {
                             Container(
                               padding: const EdgeInsets.all(12),
                               decoration: BoxDecoration(
-                                color: AppColors.background,
+                                color: AppColors.surface,
                                 borderRadius: BorderRadius.circular(16),
-                                border: Border.all(color: AppColors.border),
+                                border: Border.all(color: AppColors.borderLight),
                               ),
                               child: Row(
                                 children: [
@@ -262,9 +262,9 @@ class DeliveryTrackingScreen extends ConsumerWidget {
                         16,
                       ),
                       decoration: const BoxDecoration(
-                        color: AppColors.background,
+                        color: AppColors.surface,
                         border: Border(
-                          top: BorderSide(color: AppColors.border),
+                          top: BorderSide(color: AppColors.borderLight),
                         ),
                       ),
                       child: Column(

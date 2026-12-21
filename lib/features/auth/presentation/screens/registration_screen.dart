@@ -156,7 +156,7 @@ class _RegistrationScreenState extends ConsumerState<RegistrationScreen> {
                   child: Container(
                     width: double.infinity,
                     decoration: const BoxDecoration(
-                      color: AppColors.background,
+                      color: AppColors.surface,
                       borderRadius: BorderRadius.vertical(
                         top: Radius.circular(AppSpacing.radiusSheet),
                       ),
@@ -251,7 +251,7 @@ class _RegistrationScreenState extends ConsumerState<RegistrationScreen> {
                                     DropdownButtonFormField<String>(
                                   initialValue: _selectedCategory,
                                   isExpanded: true,
-                                  dropdownColor: AppColors.background,
+                                  dropdownColor: AppColors.surface,
                                   icon: const Icon(
                                     Icons.keyboard_arrow_down_rounded,
                                     color: AppColors.textSecondary,
@@ -265,7 +265,7 @@ class _RegistrationScreenState extends ConsumerState<RegistrationScreen> {
                                       color: AppColors.textMuted,
                                     ),
                                     filled: true,
-                                    fillColor: AppColors.surfaceSubtle,
+                                    fillColor: AppColors.surface,
                                     isDense: true,
                                     contentPadding: const EdgeInsets.symmetric(
                                       horizontal: 14,

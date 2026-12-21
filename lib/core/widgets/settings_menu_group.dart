@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
-import '../constants/app_spacing.dart';
 import '../theme/app_colors.dart';
+import '../theme/app_radius.dart';
+import '../theme/app_shadows.dart';
 import '../theme/app_typography.dart';
 
 class SettingsMenuItem {
@@ -28,9 +29,10 @@ class SettingsMenuGroup extends StatelessWidget {
   Widget build(BuildContext context) {
     return Container(
       decoration: BoxDecoration(
-        color: AppColors.background,
-        borderRadius: BorderRadius.circular(AppSpacing.radiusLg),
-        border: Border.all(color: AppColors.border, width: 1),
+        color: AppColors.surface,
+        borderRadius: AppRadius.brLg,
+        border: Border.all(color: AppColors.borderLight, width: 1),
+        boxShadow: AppShadows.cardSubtle,
       ),
       clipBehavior: Clip.antiAlias,
       child: Column(
@@ -76,7 +78,9 @@ class SettingsMenuGroup extends StatelessWidget {
                 const Divider(
                   height: 1,
                   thickness: 1,
-                  color: AppColors.border,
+                  indent: 16,
+                  endIndent: 16,
+                  color: AppColors.borderLight,
                 ),
             ],
           );

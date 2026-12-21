@@ -460,9 +460,9 @@ class _RentalDurationScreenState extends ConsumerState<RentalDurationScreen> {
                                 vertical: 12,
                               ),
                               decoration: BoxDecoration(
-                                color: AppColors.surfaceSubtle,
-                                borderRadius: BorderRadius.circular(14),
-                                border: Border.all(color: AppColors.border),
+                                color: AppColors.surface,
+                                borderRadius: BorderRadius.circular(16),
+                                border: Border.all(color: AppColors.borderLight),
                               ),
                               child: Column(
                                 children: [
@@ -644,9 +644,14 @@ class _CalendarRangeGrid extends StatelessWidget {
                 constraints: const BoxConstraints(minWidth: 40, minHeight: 40),
                 padding: EdgeInsets.zero,
               ),
-              Text(
-                monthTitle,
-                style: AppTypography.cardTitle().copyWith(fontSize: 15),
+              Expanded(
+                child: Text(
+                  monthTitle,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  textAlign: TextAlign.center,
+                  style: AppTypography.cardTitle().copyWith(fontSize: 15),
+                ),
               ),
               IconButton(
                 onPressed: onNextMonth,
@@ -798,11 +803,11 @@ class _DateInputTile extends StatelessWidget {
     return Container(
       padding: const EdgeInsets.fromLTRB(12, 8, 12, 6),
       decoration: BoxDecoration(
-        color: AppColors.surfaceSubtle,
+        color: AppColors.surface,
         borderRadius: BorderRadius.circular(14),
         border: Border.all(
-          color: isActive ? AppColors.primaryDark : AppColors.border,
-          width: isActive ? 1.3 : 1.0,
+          color: isActive ? AppColors.primaryBlue : AppColors.borderLight,
+          width: isActive ? 1.4 : 1.0,
         ),
       ),
       child: Column(

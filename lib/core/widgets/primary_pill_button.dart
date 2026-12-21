@@ -28,8 +28,11 @@ class PrimaryPillButton extends StatelessWidget {
       width: double.infinity,
       height: height,
       child: Material(
-        color: AppColors.primaryDark,
+        color: onPressed == null
+            ? AppColors.borderSubtle
+            : AppColors.primaryAction,
         borderRadius: BorderRadius.circular(AppSpacing.radiusPill),
+        elevation: 0,
         child: InkWell(
           onTap: isLoading ? null : onPressed,
           borderRadius: BorderRadius.circular(AppSpacing.radiusPill),

@@ -163,9 +163,9 @@ class _SearchFilterScreenState extends ConsumerState<SearchFilterScreen> {
                     child: Container(
                       padding: const EdgeInsets.fromLTRB(14, 12, 14, 6),
                       decoration: BoxDecoration(
-                        color: AppColors.background,
+                        color: AppColors.surface,
                         borderRadius: BorderRadius.circular(16),
-                        border: Border.all(color: AppColors.border, width: 1),
+                        border: Border.all(color: AppColors.borderLight, width: 1),
                       ),
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,

@@ -302,9 +302,9 @@ class _TopBar extends StatelessWidget {
                     button: true,
                     label: 'Previous onboarding page',
                     child: Material(
-                      color: AppColors.background,
+                      color: AppColors.surface,
                       shape: const CircleBorder(
-                        side: BorderSide(color: AppColors.border, width: 1),
+                        side: BorderSide(color: AppColors.borderLight, width: 1),
                       ),
                       child: InkWell(
                         onTap: onBack,

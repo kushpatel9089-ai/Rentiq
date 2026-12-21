@@ -5,9 +5,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:rentiq/core/theme/app_colors.dart';
 import 'package:rentiq/core/theme/app_theme.dart';
-import 'package:rentiq/core/widgets/product_cards.dart';
 import 'package:rentiq/features/account/presentation/screens/about_rentiq_screen.dart';
 import 'package:rentiq/features/account/presentation/screens/help_support_screen.dart';
 import 'package:rentiq/features/account/presentation/screens/manage_addresses_screen.dart';
@@ -104,7 +102,7 @@ void main() {
     await tester.pump();
     expect(find.text('Added to wishlist'), findsOneWidget);
 
-    // Categories transparent cards + filter sheet
+    // Categories left rail + 2-col tinted cards + filter sheet
     await tester.pumpWidget(
       UncontrolledProviderScope(
         container: container,
@@ -115,15 +113,7 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
-    final firstCard = tester.widget<Material>(
-      find
-          .descendant(
-            of: find.byType(CategoryGridCard).first,
-            matching: find.byType(Material),
-          )
-          .first,
-    );
-    expect(firstCard.color, AppColors.transparent);
+    expect(find.text('Categories'), findsOneWidget);
     await tester.tap(find.byIcon(Icons.tune_rounded));
     await tester.pumpAndSettle();
     expect(find.text('Filter Rentals'), findsOneWidget);

@@ -200,11 +200,15 @@ class _AvailabilityCalendarScreenState
                     const SizedBox(height: 16),
                     Row(
                       children: [
-                        Text(
-                          _monthTitle,
-                          style: AppTextStyles.sectionTitle,
+                        Expanded(
+                          child: Text(
+                            _monthTitle,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: AppTextStyles.sectionTitle,
+                          ),
                         ),
-                        const Spacer(),
+                        const SizedBox(width: 8),
                         IconButton(
                           visualDensity: VisualDensity.compact,
                           padding: EdgeInsets.zero,
@@ -269,19 +273,19 @@ class _AvailabilityCalendarScreenState
                       },
                     ),
                     const SizedBox(height: 12),
-                    const Row(
-                      mainAxisAlignment: MainAxisAlignment.center,
+                    const Wrap(
+                      alignment: WrapAlignment.center,
+                      spacing: 16,
+                      runSpacing: 8,
                       children: [
                         _LegendDot(
                           color: AppColors.lavenderSoft,
                           label: 'Booked',
                         ),
-                        SizedBox(width: 16),
                         _LegendDot(
                           color: AppColors.primaryDark,
                           label: 'Blocked',
                         ),
-                        SizedBox(width: 16),
                         _LegendDot(
                           color: AppColors.surface,
                           borderColor: AppColors.border,

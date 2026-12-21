@@ -83,11 +83,15 @@ class ProviderFilterChipRow extends StatelessWidget {
           return Padding(
             padding: EdgeInsets.only(right: i == labels.length - 1 ? 0 : 8),
             child: Material(
-              color: isSelected ? AppColors.primaryDark : AppColors.surface,
+              color: isSelected
+                  ? AppColors.providerHeaderNavy
+                  : AppColors.surface,
               shape: RoundedRectangleBorder(
                 borderRadius: BorderRadius.circular(AppSpacing.radiusPill),
                 side: BorderSide(
-                  color: isSelected ? AppColors.primaryDark : AppColors.border,
+                  color: isSelected
+                      ? AppColors.providerHeaderNavy
+                      : AppColors.borderLight,
                   width: 1,
                 ),
               ),
@@ -162,7 +166,7 @@ class ProviderSegmentedToggle extends StatelessWidget {
                   alignment: Alignment.center,
                   decoration: BoxDecoration(
                     color: isSelected
-                        ? AppColors.primaryDark
+                        ? AppColors.providerHeaderNavy
                         : AppColors.transparent,
                     borderRadius: BorderRadius.circular(AppSpacing.radiusPill),
                   ),

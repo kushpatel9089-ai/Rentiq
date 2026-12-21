@@ -300,9 +300,9 @@ class _ReviewRatingScreenState extends ConsumerState<ReviewRatingScreen> {
                                 vertical: 10,
                               ),
                               decoration: BoxDecoration(
-                                color: AppColors.background,
+                                color: AppColors.surface,
                                 borderRadius: BorderRadius.circular(14),
-                                border: Border.all(color: AppColors.border),
+                                border: Border.all(color: AppColors.borderLight),
                               ),
                               child: TextField(
                                 controller: _reviewController,

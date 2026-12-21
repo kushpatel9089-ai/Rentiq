@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_core/firebase_core.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:material_ui/material_ui.dart';
 
 import '../../../auth/presentation/providers/auth_provider.dart';
 import '../../data/catalog_repository.dart';
@@ -47,6 +48,60 @@ final productByIdProvider =
 final productReviewsProvider =
     StreamProvider.family<List<ProductReview>, String>((ref, productId) {
   return ref.read(catalogRepositoryProvider).watchProductReviews(productId);
+});
+
+/// Selected city shown in the Home location pill & city picker bottom sheet.
+class SelectedCityNotifier extends Notifier<String> {
+  @override
+  String build() => 'Bengaluru';
+
+  void setCity(String city) {
+    final trimmed = city.trim();
+    if (trimmed.isNotEmpty) {
+      state = trimmed;
+    }
+  }
+}
+
+final selectedCityProvider = NotifierProvider<SelectedCityNotifier, String>(
+  SelectedCityNotifier.new,
+);
+
+/// Selected rental date range driving live prices on Home Trending Items cards.
+class SelectedHomeDateRangeNotifier extends Notifier<DateTimeRange?> {
+  @override
+  DateTimeRange? build() => null;
+
+  void setRange(DateTimeRange? range) => state = range;
+}
+
+final selectedHomeDateRangeProvider =
+    NotifierProvider<SelectedHomeDateRangeNotifier, DateTimeRange?>(
+  SelectedHomeDateRangeNotifier.new,
+);
+
+/// Top published reviews across the catalog for the Home reviews carousel.
+/// Sorted client-side to avoid requiring an extra composite index.
+final topReviewsProvider = StreamProvider<List<Map<String, dynamic>>>((ref) {
+  if (Firebase.apps.isEmpty) return Stream.value(const []);
+  return FirebaseFirestore.instance
+      .collection('reviews')
+      .where('status', isEqualTo: 'published')
+      .limit(20)
+      .snapshots()
+      .map((snap) {
+    final list = snap.docs
+        .map((d) => <String, dynamic>{...d.data(), 'id': d.id})
+        .toList();
+    list.sort((a, b) {
+      final ra = (a['rating'] as num?)?.toDouble() ?? 0;
+      final rb = (b['rating'] as num?)?.toDouble() ?? 0;
+      if (rb != ra) return rb.compareTo(ra);
+      return (b['createdAt']?.toString() ?? '')
+          .compareTo(a['createdAt']?.toString() ?? '');
+    });
+    return list.take(10).toList();
+  });
 });
 
 final saleProductsProvider = Provider<List<Product>>((ref) {

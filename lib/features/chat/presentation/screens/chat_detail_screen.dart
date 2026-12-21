@@ -189,9 +189,9 @@ class _ChatDetailScreenState extends ConsumerState<ChatDetailScreen> {
                     10,
                   ),
                   decoration: const BoxDecoration(
-                    color: AppColors.background,
+                    color: AppColors.surface,
                     border: Border(
-                      bottom: BorderSide(color: AppColors.border),
+                      bottom: BorderSide(color: AppColors.borderLight),
                     ),
                   ),
                   child: Row(
@@ -363,9 +363,9 @@ class _ChatDetailScreenState extends ConsumerState<ChatDetailScreen> {
                     12,
                   ),
                   decoration: const BoxDecoration(
-                    color: AppColors.background,
+                    color: AppColors.surface,
                     border: Border(
-                      top: BorderSide(color: AppColors.border),
+                      top: BorderSide(color: AppColors.borderLight),
                     ),
                   ),
                   child: Row(
