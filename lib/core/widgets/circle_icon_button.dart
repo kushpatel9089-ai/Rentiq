@@ -11,8 +11,8 @@ class CircleIconButton extends StatelessWidget {
     this.size = AppSpacing.circleIconSize,
     this.iconSize = 19,
     this.iconColor = AppColors.textPrimary,
-    this.borderColor = AppColors.border,
-    this.backgroundColor = AppColors.background,
+    this.borderColor = AppColors.borderLight,
+    this.backgroundColor = AppColors.surface,
   });
 
   final IconData? icon;

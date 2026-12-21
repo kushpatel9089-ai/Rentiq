@@ -498,9 +498,9 @@ class _InvoiceScreenState extends ConsumerState<InvoiceScreen> {
                               width: double.infinity,
                               padding: const EdgeInsets.all(16),
                               decoration: BoxDecoration(
-                                color: AppColors.background,
+                                color: AppColors.surface,
                                 borderRadius: BorderRadius.circular(18),
-                                border: Border.all(color: AppColors.border),
+                                border: Border.all(color: AppColors.borderLight),
                               ),
                               child: Column(
                                 crossAxisAlignment: CrossAxisAlignment.start,

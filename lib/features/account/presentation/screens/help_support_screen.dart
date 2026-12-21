@@ -440,12 +440,10 @@ class _HelpSupportScreenState extends ConsumerState<HelpSupportScreen> {
                                       Icons.chat_bubble_outline_rounded,
                                       size: 18,
                                     ),
-                                    label: const Flexible(
-                                      child: Text(
-                                        'Chat with Us',
-                                        maxLines: 1,
-                                        overflow: TextOverflow.ellipsis,
-                                      ),
+                                    label: const Text(
+                                      'Chat with Us',
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
                                     ),
                                   ),
                                 ),
@@ -474,12 +472,10 @@ class _HelpSupportScreenState extends ConsumerState<HelpSupportScreen> {
                                       Icons.confirmation_number_outlined,
                                       size: 18,
                                     ),
-                                    label: const Flexible(
-                                      child: Text(
-                                        'Raise a Ticket',
-                                        maxLines: 1,
-                                        overflow: TextOverflow.ellipsis,
-                                      ),
+                                    label: const Text(
+                                      'Raise a Ticket',
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
                                     ),
                                   ),
                                 ),

@@ -76,13 +76,13 @@ class PaymentMethodsScreen extends ConsumerWidget {
                               child: Container(
                                 padding: const EdgeInsets.all(14),
                                 decoration: BoxDecoration(
-                                  color: AppColors.background,
+                                  color: AppColors.surface,
                                   borderRadius: BorderRadius.circular(16),
                                   border: Border.all(
                                     color: method.isPrimary
-                                        ? AppColors.primaryDark
-                                        : AppColors.border,
-                                    width: method.isPrimary ? 1.4 : 1,
+                                        ? AppColors.primaryBlue
+                                        : AppColors.borderLight,
+                                    width: method.isPrimary ? 1.5 : 1,
                                   ),
                                 ),
                                 child: Row(
@@ -188,7 +188,7 @@ class PaymentMethodsScreen extends ConsumerWidget {
     await showModalBottomSheet<void>(
       context: context,
       isScrollControlled: true,
-      backgroundColor: AppColors.background,
+      backgroundColor: AppColors.surface,
       shape: const RoundedRectangleBorder(
         borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
       ),

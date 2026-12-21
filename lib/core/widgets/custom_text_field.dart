@@ -74,7 +74,7 @@ class CustomTextField extends StatelessWidget {
           fontSize: kIsWeb ? 16 : null,
         ),
         filled: true,
-        fillColor: AppColors.surfaceSubtle,
+        fillColor: AppColors.surface,
         isDense: true,
         contentPadding: EdgeInsets.symmetric(
           horizontal: 14,
@@ -98,7 +98,7 @@ class CustomTextField extends StatelessWidget {
         ),
         focusedBorder: OutlineInputBorder(
           borderRadius: BorderRadius.circular(AppSpacing.radiusMd),
-          borderSide: const BorderSide(color: AppColors.primaryDark, width: 1.3),
+          borderSide: const BorderSide(color: AppColors.primaryBlue, width: 1.4),
         ),
         errorBorder: OutlineInputBorder(
           borderRadius: BorderRadius.circular(AppSpacing.radiusMd),

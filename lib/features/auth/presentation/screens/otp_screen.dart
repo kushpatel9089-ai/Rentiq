@@ -280,7 +280,7 @@ class _OtpScreenState extends ConsumerState<OtpScreen> {
                   child: Container(
                     width: double.infinity,
                     decoration: const BoxDecoration(
-                      color: AppColors.background,
+                      color: AppColors.surface,
                       borderRadius: BorderRadius.vertical(
                         top: Radius.circular(AppSpacing.radiusSheet),
                       ),

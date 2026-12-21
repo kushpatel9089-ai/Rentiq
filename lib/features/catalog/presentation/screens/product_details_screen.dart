@@ -5,6 +5,8 @@ import 'package:share_plus/share_plus.dart';
 import '../../../../core/constants/app_spacing.dart';
 import '../../../../core/services/api_client.dart';
 import '../../../../core/theme/app_colors.dart';
+import '../../../../core/theme/app_radius.dart';
+import '../../../../core/theme/app_shadows.dart';
 import '../../../../core/theme/app_typography.dart';
 import '../../../../core/utils/currency_formatter.dart';
 import '../../../../core/utils/responsive.dart';
@@ -433,9 +435,10 @@ class _ProductDetailsScreenState extends ConsumerState<ProductDetailsScreen> {
                             const SizedBox(height: 10),
                             Container(
                               decoration: BoxDecoration(
-                                color: AppColors.background,
-                                borderRadius: BorderRadius.circular(14),
-                                border: Border.all(color: AppColors.border),
+                                color: AppColors.surface,
+                                borderRadius: AppRadius.brLg,
+                                border: Border.all(color: AppColors.borderLight),
+                                boxShadow: AppShadows.cardSubtle,
                               ),
                               child: Column(
                                 children: product.specifications.entries
@@ -455,7 +458,7 @@ class _ProductDetailsScreenState extends ConsumerState<ProductDetailsScreen> {
                                           ? null
                                           : const Border(
                                               bottom: BorderSide(
-                                                color: AppColors.border,
+                                                color: AppColors.borderLight,
                                               ),
                                             ),
                                     ),
@@ -463,10 +466,12 @@ class _ProductDetailsScreenState extends ConsumerState<ProductDetailsScreen> {
                                       mainAxisAlignment:
                                           MainAxisAlignment.spaceBetween,
                                       children: [
-                                        Text(
-                                          entry.value.key,
-                                          style: AppTypography.bodySmall(
-                                            color: AppColors.textSecondary,
+                                        Flexible(
+                                          child: Text(
+                                            entry.value.key,
+                                            style: AppTypography.bodySmall(
+                                              color: AppColors.textSecondary,
+                                            ),
                                           ),
                                         ),
                                         const SizedBox(width: 12),
@@ -497,7 +502,7 @@ class _ProductDetailsScreenState extends ConsumerState<ProductDetailsScreen> {
                                     width: 36,
                                     height: 36,
                                     decoration: const BoxDecoration(
-                                      color: AppColors.background,
+                                      color: AppColors.surface,
                                       shape: BoxShape.circle,
                                     ),
                                     child: const Icon(
@@ -534,9 +539,10 @@ class _ProductDetailsScreenState extends ConsumerState<ProductDetailsScreen> {
                             Container(
                               padding: const EdgeInsets.all(14),
                               decoration: BoxDecoration(
-                                color: AppColors.surfaceSubtle,
-                                borderRadius: BorderRadius.circular(14),
-                                border: Border.all(color: AppColors.border),
+                                color: AppColors.surface,
+                                borderRadius: AppRadius.brLg,
+                                border: Border.all(color: AppColors.borderLight),
+                                boxShadow: AppShadows.cardSubtle,
                               ),
                               child: Row(
                                 children: [
@@ -562,30 +568,36 @@ class _ProductDetailsScreenState extends ConsumerState<ProductDetailsScreen> {
                                       children: [
                                         Text(
                                           product.ownerName,
+                                          maxLines: 1,
+                                          overflow: TextOverflow.ellipsis,
                                           style: AppTypography.cardTitle(),
                                         ),
+                                        const SizedBox(height: 2),
                                         Text(
                                           product.ownerLocation,
+                                          maxLines: 1,
+                                          overflow: TextOverflow.ellipsis,
                                           style: AppTypography.bodySmall(
                                             color: AppColors.textSecondary,
                                           ),
+                                        ),
+                                        const SizedBox(height: 6),
+                                        const StatusBadge(
+                                          label: 'Verified',
+                                          showCheckIcon: true,
                                         ),
                                       ],
                                     ),
                                   ),
                                   if (product.providerId.isNotEmpty) ...[
+                                    const SizedBox(width: 8),
                                     CircleIconButton(
                                       icon: Icons.chat_bubble_outline_rounded,
                                       onTap: _startingChat
                                           ? () {}
                                           : () => _openChat(product),
                                     ),
-                                    const SizedBox(width: 6),
                                   ],
-                                  const StatusBadge(
-                                    label: 'Verified',
-                                    showCheckIcon: true,
-                                  ),
                                 ],
                               ),
                             ),
@@ -601,9 +613,10 @@ class _ProductDetailsScreenState extends ConsumerState<ProductDetailsScreen> {
                                   margin: const EdgeInsets.only(bottom: 10),
                                   padding: const EdgeInsets.all(12),
                                   decoration: BoxDecoration(
-                                    color: AppColors.background,
-                                    borderRadius: BorderRadius.circular(12),
-                                    border: Border.all(color: AppColors.border),
+                                    color: AppColors.surface,
+                                    borderRadius: AppRadius.brMd,
+                                    border: Border.all(color: AppColors.borderLight),
+                                    boxShadow: AppShadows.cardSubtle,
                                   ),
                                   child: Column(
                                     crossAxisAlignment:

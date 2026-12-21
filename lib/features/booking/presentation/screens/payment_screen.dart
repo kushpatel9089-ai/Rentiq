@@ -384,11 +384,11 @@ class _PaymentMethodCard extends StatelessWidget {
       child: Container(
         padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 14),
         decoration: BoxDecoration(
-          color: AppColors.background,
+          color: AppColors.surface,
           borderRadius: BorderRadius.circular(14),
           border: Border.all(
-            color: selected ? AppColors.primaryDark : AppColors.border,
-            width: selected ? 1.4 : 1,
+            color: selected ? AppColors.primaryBlue : AppColors.borderLight,
+            width: selected ? 1.5 : 1,
           ),
         ),
         child: Column(

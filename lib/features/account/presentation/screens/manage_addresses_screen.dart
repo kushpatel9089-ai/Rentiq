@@ -66,13 +66,13 @@ class ManageAddressesScreen extends ConsumerWidget {
                             return Container(
                               padding: const EdgeInsets.all(14),
                               decoration: BoxDecoration(
-                                color: AppColors.background,
+                                color: AppColors.surface,
                                 borderRadius: BorderRadius.circular(16),
                                 border: Border.all(
                                   color: addr.isDefault
-                                      ? AppColors.primaryDark
-                                      : AppColors.border,
-                                  width: addr.isDefault ? 1.3 : 1,
+                                      ? AppColors.primaryBlue
+                                      : AppColors.borderLight,
+                                  width: addr.isDefault ? 1.4 : 1,
                                 ),
                               ),
                               child: Column(

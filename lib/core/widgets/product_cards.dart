@@ -6,6 +6,8 @@ import '../../features/catalog/domain/product.dart';
 import '../constants/app_constants.dart';
 import '../constants/app_spacing.dart';
 import '../theme/app_colors.dart';
+import '../theme/app_radius.dart';
+import '../theme/app_shadows.dart';
 import '../theme/app_typography.dart';
 import '../utils/currency_formatter.dart';
 import 'high_quality_image.dart';
@@ -306,13 +308,18 @@ class PopularRentalCard extends StatelessWidget {
   Widget build(BuildContext context) {
     return SizedBox(
       width: 224,
-      child: Material(
-        color: AppColors.background,
-        shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(16),
-          side: const BorderSide(color: AppColors.border, width: 1),
+      child: Container(
+        decoration: const BoxDecoration(
+          borderRadius: AppRadius.brLg,
+          boxShadow: AppShadows.cardSubtle,
         ),
-        clipBehavior: Clip.antiAlias,
+        child: Material(
+          color: AppColors.surface,
+          shape: RoundedRectangleBorder(
+            borderRadius: AppRadius.brLg,
+            side: const BorderSide(color: AppColors.borderLight, width: 1),
+          ),
+          clipBehavior: Clip.antiAlias,
         child: InkWell(
           onTap: onTap,
           child: Padding(
@@ -432,6 +439,7 @@ class PopularRentalCard extends StatelessWidget {
           ),
         ),
       ),
+      ),
     );
   }
 }
@@ -463,13 +471,18 @@ class DealProductCard extends StatelessWidget {
     final badgeBg = isSaleMode ? AppColors.dangerSoft : AppColors.mintSoft;
     final badgeFg = isSaleMode ? AppColors.danger : AppColors.deepMint;
 
-    final card = Material(
-      color: AppColors.background,
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(16),
-        side: const BorderSide(color: AppColors.border, width: 1),
+    final card = Container(
+      decoration: const BoxDecoration(
+        borderRadius: AppRadius.brLg,
+        boxShadow: AppShadows.cardSubtle,
       ),
-      clipBehavior: Clip.antiAlias,
+      child: Material(
+        color: AppColors.surface,
+        shape: RoundedRectangleBorder(
+          borderRadius: AppRadius.brLg,
+          side: const BorderSide(color: AppColors.borderLight, width: 1),
+        ),
+        clipBehavior: Clip.antiAlias,
       child: InkWell(
         onTap: onTap,
         child: Padding(
@@ -597,6 +610,7 @@ class DealProductCard extends StatelessWidget {
           ),
         ),
       ),
+      ),
     );
 
     if (width != null) {
@@ -629,13 +643,18 @@ class ProductGridCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Material(
-      color: AppColors.background,
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(16),
-        side: const BorderSide(color: AppColors.border, width: 1),
+    return Container(
+      decoration: const BoxDecoration(
+        borderRadius: AppRadius.brLg,
+        boxShadow: AppShadows.cardSubtle,
       ),
-      clipBehavior: Clip.antiAlias,
+      child: Material(
+        color: AppColors.surface,
+        shape: RoundedRectangleBorder(
+          borderRadius: AppRadius.brLg,
+          side: const BorderSide(color: AppColors.borderLight, width: 1),
+        ),
+        clipBehavior: Clip.antiAlias,
       child: InkWell(
         onTap: onTap,
         child: Padding(
@@ -767,6 +786,7 @@ class ProductGridCard extends StatelessWidget {
           ),
         ),
       ),
+      ),
     );
   }
 }
@@ -851,12 +871,13 @@ class _CardHeartButton extends StatelessWidget {
               width: 30,
               height: 30,
               decoration: BoxDecoration(
-                color: AppColors.background.withValues(alpha: 0.94),
+                color: AppColors.surface.withValues(alpha: 0.96),
                 shape: BoxShape.circle,
                 border: Border.all(
-                  color: borderColor ?? AppColors.border,
+                  color: borderColor ?? AppColors.borderLight,
                   width: 1.2,
                 ),
+                boxShadow: AppShadows.cardSubtle,
               ),
               alignment: Alignment.center,
               child: Icon(

@@ -47,6 +47,8 @@ class SegmentedPillToggle extends StatelessWidget {
                 ),
                 child: Text(
                   options[index],
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
                   style: AppTypography.cardTitle(
                     color: isSelected
                         ? AppColors.textOnDark

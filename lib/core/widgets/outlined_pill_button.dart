@@ -30,10 +30,10 @@ class OutlinedPillButton extends StatelessWidget {
       width: double.infinity,
       height: height,
       child: Material(
-        color: AppColors.background,
+        color: AppColors.surface,
         shape: RoundedRectangleBorder(
           borderRadius: BorderRadius.circular(borderRadius),
-          side: const BorderSide(color: AppColors.border, width: 1.2),
+          side: const BorderSide(color: AppColors.borderSubtle, width: 1.2),
         ),
         child: InkWell(
           onTap: isLoading ? null : onPressed,
