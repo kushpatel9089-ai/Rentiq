@@ -36,6 +36,15 @@ void main() {
       expect(AppValidators.phone10('98765432101'), isNotNull); // 11 digits
       expect(AppValidators.phone10(''), isNotNull);
     });
+
+    test('email requires at least 2 letters after the last dot', () {
+      expect(AppValidators.email('a@b.in'), isNull);
+      expect(AppValidators.email('user.name+1@sub.domain.com'), isNull);
+      expect(AppValidators.email('a@b.c'), isNotNull);
+      expect(AppValidators.email('a@b.12'), isNotNull);
+      expect(AppValidators.email('invalid'), isNotNull);
+      expect(AppValidators.email(''), isNotNull);
+    });
   });
 
   group('Empty vs Error State Views', () {

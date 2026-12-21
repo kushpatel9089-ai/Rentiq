@@ -287,6 +287,13 @@ class RentalBooking {
   bool get isCompleted => status == BookingStatus.returned;
   bool get isCancelled => status == BookingStatus.cancelled;
 
+  /// Mirrors backend cancellation rule: allowed only before rental starts (`in_use`) or completes.
+  bool get canCancel =>
+      status == BookingStatus.requested ||
+      status == BookingStatus.confirmed ||
+      status == BookingStatus.qualityChecked ||
+      status == BookingStatus.outForDelivery;
+
   factory RentalBooking.fromMap(String id, Map<String, dynamic> map) {
     final stageRaw = map['stage']?.toString() ?? 'confirmed';
     final status = switch (stageRaw) {

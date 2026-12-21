@@ -155,11 +155,16 @@ class _EditProfileScreenState extends ConsumerState<EditProfileScreen> {
                             focusNode: _emailFocus,
                             hintText: 'Email Address',
                             prefixIcon: Icons.mail_outline_rounded,
+                            suffix: const Icon(
+                              Icons.lock_outline_rounded,
+                              size: 18,
+                              color: AppColors.textSecondary,
+                            ),
+                            readOnly: true,
                             keyboardType: TextInputType.emailAddress,
                             textInputAction: TextInputAction.next,
                             onFieldSubmitted: (_) =>
                                 _phoneFocus.requestFocus(),
-                            validator: AppValidators.email,
                           ),
                           const SizedBox(height: 16),
                           Text(

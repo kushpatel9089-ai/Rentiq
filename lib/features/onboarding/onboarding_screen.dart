@@ -101,7 +101,7 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
     _autoAdvanceTimer?.cancel();
     await ref.read(authProvider.notifier).completeOnboarding();
     if (!mounted) return;
-    context.go(AppRoutes.login);
+    context.go(AppRoutes.home);
   }
 
   void _animateToVirtualPage(int targetVirtual) {
@@ -118,14 +118,6 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
         _restartAutoAdvanceTimer();
       }
     });
-  }
-
-  void _handleNext() {
-    if (_currentPage < _pages.length - 1) {
-      _animateToVirtualPage(_virtualPage + 1);
-    } else {
-      unawaited(_finishOnboarding());
-    }
   }
 
   void _handleBack() {
@@ -226,7 +218,7 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
                             OnboardingNextButton(
                               isLastPage: isLastPage,
                               height: buttonHeight,
-                              onPressed: _handleNext,
+                              onPressed: _finishOnboarding,
                             ),
                             const SizedBox(height: 4),
                           ],
@@ -261,98 +253,69 @@ class _TopBar extends StatelessWidget {
   Widget build(BuildContext context) {
     return SizedBox(
       height: 48,
-      child: Stack(
-        alignment: Alignment.center,
+      child: Row(
+        mainAxisAlignment: MainAxisAlignment.spaceBetween,
         children: [
-          Semantics(
-            label: AppStrings.appTitle,
-            child: Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                ClipRRect(
-                  borderRadius: BorderRadius.circular(11),
-                  child: Image.asset(
-                    AppAssets.rentiqLogo,
-                    width: 36,
-                    height: 36,
-                    fit: BoxFit.cover,
-                    filterQuality: FilterQuality.high,
+          Flexible(
+            child: Semantics(
+              label: AppStrings.appTitle,
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  ClipRRect(
+                    borderRadius: BorderRadius.circular(11),
+                    child: Image.asset(
+                      AppAssets.rentiqLogo,
+                      width: 36,
+                      height: 36,
+                      fit: BoxFit.cover,
+                      filterQuality: FilterQuality.high,
+                    ),
                   ),
-                ),
-                const SizedBox(width: 8),
-                Text(
-                  AppStrings.appTitle,
-                  style: AppTypography.headlineMedium().copyWith(
-                    fontSize: 20,
-                    letterSpacing: -0.4,
+                  const SizedBox(width: 8),
+                  Flexible(
+                    child: Text(
+                      AppStrings.appTitle,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: AppTypography.headlineMedium().copyWith(
+                        fontSize: 20,
+                        letterSpacing: -0.4,
+                      ),
+                    ),
                   ),
-                ),
-              ],
+                ],
+              ),
             ),
           ),
-          Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-            children: [
-              AnimatedOpacity(
-                duration: const Duration(milliseconds: 220),
-                opacity: showBack ? 1 : 0,
-                child: IgnorePointer(
-                  ignoring: !showBack,
-                  child: Semantics(
-                    button: true,
-                    label: 'Previous onboarding page',
-                    child: Material(
-                      color: AppColors.surface,
-                      shape: const CircleBorder(
-                        side: BorderSide(color: AppColors.borderLight, width: 1),
+          AnimatedOpacity(
+            duration: const Duration(milliseconds: 220),
+            opacity: showSkip ? 1 : 0,
+            child: IgnorePointer(
+              ignoring: !showSkip,
+              child: Semantics(
+                button: true,
+                label: 'Skip onboarding',
+                child: Material(
+                  color: AppColors.onboardingSkipBg,
+                  borderRadius: BorderRadius.circular(24),
+                  child: InkWell(
+                    onTap: onSkip,
+                    borderRadius: BorderRadius.circular(24),
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 16,
+                        vertical: 10,
                       ),
-                      child: InkWell(
-                        onTap: onBack,
-                        customBorder: const CircleBorder(),
-                        child: const SizedBox(
-                          width: 44,
-                          height: 44,
-                          child: Icon(
-                            Icons.arrow_back_rounded,
-                            size: 20,
-                            color: AppColors.textPrimary,
-                          ),
-                        ),
+                      child: Text(
+                        'Skip',
+                        style: AppTextStyles.onboardingSkip(),
                       ),
                     ),
                   ),
                 ),
               ),
-              AnimatedOpacity(
-                duration: const Duration(milliseconds: 220),
-                opacity: showSkip ? 1 : 0,
-                child: IgnorePointer(
-                  ignoring: !showSkip,
-                  child: Semantics(
-                    button: true,
-                    label: 'Skip onboarding',
-                    child: Material(
-                      color: AppColors.onboardingSkipBg,
-                      borderRadius: BorderRadius.circular(24),
-                      child: InkWell(
-                        onTap: onSkip,
-                        borderRadius: BorderRadius.circular(24),
-                        child: Padding(
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 16,
-                            vertical: 10,
-                          ),
-                          child: Text(
-                            'Skip',
-                            style: AppTextStyles.onboardingSkip(),
-                          ),
-                        ),
-                      ),
-                    ),
-                  ),
-                ),
-              ),
-            ],
+            ),
           ),
         ],
       ),

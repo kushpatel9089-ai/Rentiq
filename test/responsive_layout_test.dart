@@ -17,6 +17,8 @@ import 'package:rentiq/features/auth/presentation/screens/otp_screen.dart';
 import 'package:rentiq/features/auth/presentation/screens/splash_screen.dart';
 import 'package:rentiq/features/onboarding/onboarding_screen.dart';
 import 'package:rentiq/features/booking/presentation/providers/booking_provider.dart';
+import 'package:rentiq/features/profile/models/provider_profile.dart';
+import 'package:rentiq/features/profile/providers/profile_provider.dart';
 import 'package:rentiq/features/booking/presentation/screens/booking_checkout_screen.dart';
 import 'package:rentiq/features/booking/presentation/screens/invoice_screen.dart';
 import 'package:rentiq/features/booking/presentation/screens/my_rentals_screen.dart';
@@ -70,7 +72,12 @@ void main() {
     addTearDown(tester.view.resetPhysicalSize);
     addTearDown(tester.view.resetDevicePixelRatio);
 
-    final container = ProviderContainer(overrides: buildTestOverrides());
+    final container = ProviderContainer(
+      overrides: [
+        ...buildTestOverrides(),
+        profileProvider.overrideWith(_BankReadyProfileNotifier.new),
+      ],
+    );
     addTearDown(container.dispose);
 
     await tester.pumpWidget(
@@ -120,7 +127,12 @@ void main() {
   });
 
   test('Invoice PDF builder generates valid %PDF document from live invoice', () async {
-    final container = ProviderContainer(overrides: buildTestOverrides());
+    final container = ProviderContainer(
+      overrides: [
+        ...buildTestOverrides(),
+        profileProvider.overrideWith(_BankReadyProfileNotifier.new),
+      ],
+    );
     addTearDown(container.dispose);
     final sub = container.listen(bookingsProvider, (_, _) {});
     addTearDown(sub.close);
@@ -142,7 +154,12 @@ void main() {
     addTearDown(tester.view.resetPhysicalSize);
     addTearDown(tester.view.resetDevicePixelRatio);
 
-    final container = ProviderContainer(overrides: buildTestOverrides());
+    final container = ProviderContainer(
+      overrides: [
+        ...buildTestOverrides(),
+        profileProvider.overrideWith(_BankReadyProfileNotifier.new),
+      ],
+    );
     addTearDown(container.dispose);
 
     await tester.pumpWidget(
@@ -309,4 +326,18 @@ void main() {
       }
     },
   );
+}
+
+class _BankReadyProfileNotifier extends ProfileNotifier {
+  @override
+  ProviderProfile build() => const ProviderProfile(
+        id: 'PRV-001',
+        businessName: 'Apex Rentals',
+        ownerName: 'Aarav Shah',
+        bankName: 'HDFC Bank',
+        accountHolderName: 'Aarav Shah',
+        accountNumberMasked: '•••• 1234',
+        ifscCode: 'HDFC0001234',
+        upiId: 'aarav@okhdfcbank',
+      );
 }

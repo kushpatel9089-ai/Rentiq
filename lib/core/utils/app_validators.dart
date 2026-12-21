@@ -1,7 +1,7 @@
 /// Shared input validation helpers used across Auth, Profile, Checkout, and Provider forms.
 abstract final class AppValidators {
   static final RegExp _emailRegex = RegExp(
-    r'^[\w.\+\-]+@[\w\-]+(\.[\w\-]+)+$',
+    r'^[\w.\+\-]+@[\w\-]+(\.[\w\-]+)*\.[a-zA-Z]{2,}$',
   );
 
   static String? email(String? value) {
@@ -10,7 +10,7 @@ abstract final class AppValidators {
       return 'Please enter your email address';
     }
     if (!_emailRegex.hasMatch(trimmed)) {
-      return 'Please enter a valid email address';
+      return 'Please enter a valid email address (e.g. name@domain.in)';
     }
     return null;
   }
@@ -112,5 +112,17 @@ abstract final class AppValidators {
       emptyMessage: 'Enter account holder name',
       shortMessage: 'Enter full account holder name',
     );
+  }
+
+  /// UPI ID validator requiring `name@bank` format.
+  static String? upi(String? value) {
+    final trimmed = (value ?? '').trim();
+    if (trimmed.isEmpty) {
+      return 'Please enter a UPI ID (e.g. name@bank)';
+    }
+    if (!RegExp(r'^[a-zA-Z0-9.\-_]{2,}@[a-zA-Z]{2,}$').hasMatch(trimmed)) {
+      return 'Enter a valid UPI ID in name@bank format';
+    }
+    return null;
   }
 }

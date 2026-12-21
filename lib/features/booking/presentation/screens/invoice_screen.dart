@@ -13,6 +13,7 @@ import '../../../../core/constants/app_spacing.dart';
 import '../../../../core/theme/app_colors.dart';
 import '../../../../core/theme/app_typography.dart';
 import '../../../../core/utils/currency_formatter.dart';
+import '../../../../core/utils/pdf_file_saver.dart';
 import '../../../../core/utils/responsive.dart';
 import '../../../../core/widgets/app_header_bar.dart';
 import '../../../../core/widgets/high_quality_image.dart';
@@ -303,6 +304,7 @@ class _InvoiceScreenState extends ConsumerState<InvoiceScreen> {
         serverInvoice: serverInvoice,
       );
       final fileName = _invoiceFileName(booking);
+      String? savedPath;
       if (kIsWeb) {
         final ok = await Printing.sharePdf(bytes: bytes, filename: fileName);
         if (!ok) {
@@ -310,22 +312,36 @@ class _InvoiceScreenState extends ConsumerState<InvoiceScreen> {
         }
       } else {
         try {
+          savedPath = await savePdfBytesToDevice(
+            bytes: bytes,
+            fileName: fileName,
+          );
+        } on MissingPluginException {
+          // Desktop/headless fallback: continue to preview/share.
+        }
+        try {
           await Printing.layoutPdf(name: fileName, onLayout: (_) async => bytes);
         } on MissingPluginException {
           // Headless/desktop fallback: still allow immediate Share.
         }
       }
       if (!mounted) return;
-      final xFile = XFile.fromData(
-        bytes,
-        mimeType: 'application/pdf',
-        name: fileName,
-      );
+      final xFile = savedPath != null
+          ? XFile(savedPath, mimeType: 'application/pdf', name: fileName)
+          : XFile.fromData(
+              bytes,
+              mimeType: 'application/pdf',
+              name: fileName,
+            );
       ScaffoldMessenger.of(context)
         ..hideCurrentSnackBar()
         ..showSnackBar(
           SnackBar(
-            content: Text('Invoice downloaded: $fileName'),
+            content: Text(
+              savedPath != null
+                  ? 'Invoice saved: $fileName'
+                  : 'Invoice ready: $fileName',
+            ),
             action: SnackBarAction(
               label: 'Share',
               onPressed: () {

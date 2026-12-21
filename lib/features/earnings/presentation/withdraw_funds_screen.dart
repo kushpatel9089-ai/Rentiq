@@ -440,7 +440,9 @@ class _WithdrawFundsScreenState extends ConsumerState<WithdrawFundsScreen> {
                         const SizedBox(height: 8),
                         _DestinationTile(
                           icon: Icons.qr_code_2_rounded,
-                          title: profile.upiId,
+                          title: profile.upiId.isNotEmpty
+                              ? profile.upiId
+                              : 'No UPI ID linked',
                           subtitle: 'Instant UPI Payout',
                           selected:
                               _destinationKind == PayoutDestinationKind.upi,
@@ -451,11 +453,58 @@ class _WithdrawFundsScreenState extends ConsumerState<WithdrawFundsScreen> {
                       ],
                     ),
                   ),
+                  if ((_destinationKind == PayoutDestinationKind.bank &&
+                          (profile.bankName.trim().isEmpty ||
+                              profile.accountHolderName.trim().isEmpty ||
+                              profile.ifscCode.trim().isEmpty)) ||
+                      (_destinationKind == PayoutDestinationKind.upi &&
+                          profile.upiId.trim().isEmpty)) ...[
+                    const SizedBox(height: 12),
+                    Container(
+                      width: double.infinity,
+                      padding: const EdgeInsets.all(14),
+                      decoration: BoxDecoration(
+                        color: AppColors.lavenderSoft,
+                        borderRadius:
+                            BorderRadius.circular(AppSpacing.radiusMd),
+                        border: Border.all(color: AppColors.border),
+                      ),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            _destinationKind == PayoutDestinationKind.upi
+                                ? 'Please add your UPI ID before requesting a payout.'
+                                : 'Please add your bank account details before requesting a payout.',
+                            style: AppTextStyles.bodyMedium.copyWith(
+                              color: AppColors.textPrimary,
+                            ),
+                          ),
+                          const SizedBox(height: 8),
+                          OutlinedButton.icon(
+                            onPressed: () =>
+                                context.push(AppRoutes.providerBankAccount),
+                            icon: const Icon(
+                              Icons.account_balance_outlined,
+                              size: 18,
+                            ),
+                            label: const Text('Add Bank Details'),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ],
                   const SizedBox(height: 16),
                   ProviderPrimaryButton(
                     label: _isSubmitting ? 'Processing Withdrawal...' : 'Withdraw',
                     showArrow: !_isSubmitting,
-                    onPressed: _isSubmitting
+                    onPressed: (_isSubmitting ||
+                            (_destinationKind == PayoutDestinationKind.bank &&
+                                (profile.bankName.trim().isEmpty ||
+                                    profile.accountHolderName.trim().isEmpty ||
+                                    profile.ifscCode.trim().isEmpty)) ||
+                            (_destinationKind == PayoutDestinationKind.upi &&
+                                profile.upiId.trim().isEmpty))
                         ? null
                         : () => _onWithdrawTap(
                               earnings.availableBalance,

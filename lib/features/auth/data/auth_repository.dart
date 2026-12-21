@@ -641,7 +641,6 @@ class FirebaseApiAuthRepository implements AuthRepository {
     await FirebaseFirestore.instance.collection('users').doc(fbUser.uid).set(
       {
         'name': name,
-        'email': email,
         'phone': phone,
         if (avatarUrl != null && avatarUrl.isNotEmpty) 'avatar': avatarUrl,
         'updatedAt': DateTime.now().toUtc().toIso8601String(),

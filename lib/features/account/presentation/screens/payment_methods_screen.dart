@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../../../core/constants/app_spacing.dart';
 import '../../../../core/theme/app_colors.dart';
 import '../../../../core/theme/app_typography.dart';
+import '../../../../core/utils/app_validators.dart';
 import '../../../../core/utils/responsive.dart';
 import '../../../../core/widgets/app_header_bar.dart';
 import '../../../../core/widgets/custom_text_field.dart';
@@ -184,6 +185,7 @@ class PaymentMethodsScreen extends ConsumerWidget {
     final titleCtrl = TextEditingController();
     final subCtrl = TextEditingController();
     var selectedKind = 0;
+    var isSaving = false;
 
     await showModalBottomSheet<void>(
       context: context,
@@ -225,14 +227,14 @@ class PaymentMethodsScreen extends ConsumerWidget {
                     CustomTextField(
                       controller: titleCtrl,
                       hintText: selectedKind == 0
-                          ? 'yourname@upi'
+                          ? 'yourname@bank'
                           : 'Card Label (e.g. ICICI Mastercard)',
                       validator: (v) {
                         final t = (v ?? '').trim();
-                        if (t.isEmpty) return 'Required';
-                        if (selectedKind == 0 && !t.contains('@')) {
-                          return 'Enter a valid UPI ID';
+                        if (selectedKind == 0) {
+                          return AppValidators.upi(t);
                         }
+                        if (t.isEmpty) return 'Required';
                         return null;
                       },
                     ),
@@ -245,26 +247,47 @@ class PaymentMethodsScreen extends ConsumerWidget {
                     ),
                     const SizedBox(height: 16),
                     PrimaryPillButton(
-                      label: 'Save Payment Method',
-                      onPressed: () {
-                        if (!(formKey.currentState?.validate() ?? false)) return;
-                        ref.read(paymentMethodsProvider.notifier).addMethod(
-                              SavedPaymentMethod(
-                                id: 'pm_${DateTime.now().millisecondsSinceEpoch}',
-                                title: titleCtrl.text.trim(),
-                                subtitle: subCtrl.text.trim().isEmpty
-                                    ? (selectedKind == 0
-                                        ? 'Verified UPI ID'
-                                        : 'Saved Card')
-                                    : subCtrl.text.trim(),
-                                kind: selectedKind == 0
-                                    ? SavedPaymentKind.upi
-                                    : SavedPaymentKind.card,
-                                isPrimary: true,
-                              ),
-                            );
-                        Navigator.of(ctx).pop();
-                      },
+                      label: isSaving ? 'Saving...' : 'Save Payment Method',
+                      isLoading: isSaving,
+                      onPressed: isSaving
+                          ? null
+                          : () async {
+                              if (!(formKey.currentState?.validate() ?? false)) {
+                                return;
+                              }
+                              setSheetState(() => isSaving = true);
+                              try {
+                                await ref
+                                    .read(paymentMethodsProvider.notifier)
+                                    .addMethod(
+                                      SavedPaymentMethod(
+                                        id: 'pm_${DateTime.now().millisecondsSinceEpoch}',
+                                        title: titleCtrl.text.trim(),
+                                        subtitle: subCtrl.text.trim().isEmpty
+                                            ? (selectedKind == 0
+                                                ? 'Verified UPI ID'
+                                                : 'Saved Card')
+                                            : subCtrl.text.trim(),
+                                        kind: selectedKind == 0
+                                            ? SavedPaymentKind.upi
+                                            : SavedPaymentKind.card,
+                                        isPrimary: true,
+                                      ),
+                                    );
+                                if (!ctx.mounted) return;
+                                Navigator.of(ctx).pop();
+                              } catch (e) {
+                                if (!ctx.mounted) return;
+                                setSheetState(() => isSaving = false);
+                                ScaffoldMessenger.of(ctx).showSnackBar(
+                                  SnackBar(
+                                    content: Text(
+                                      'Could not save payment method: $e',
+                                    ),
+                                  ),
+                                );
+                              }
+                            },
                     ),
                   ],
                 ),

@@ -131,7 +131,7 @@ service cloud.firestore {
         isOwner(uid)
         && isNotSuspended()
         && !request.resource.data.diff(resource.data).affectedKeys().hasAny([
-          'kycStatus', 'kycSubmittedAt', 'kycRejectedReason', 'kycPaths', 'aadhaarLast4',
+          'email', 'kycStatus', 'kycSubmittedAt', 'kycRejectedReason', 'kycPaths', 'aadhaarLast4',
           'trustScore', 'depositHeld', 'permissions', 'status',
           'statusReason', 'actedBy', 'actedAt', 'forceLogoutAt',
           'activeRentalsCount', 'activeRentalItems', 'role'

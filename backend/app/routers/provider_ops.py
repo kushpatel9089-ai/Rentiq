@@ -124,6 +124,8 @@ def update_my_provider_profile(payload: ProviderProfileMeUpdate, user: Dict = De
         raise HTTPException(status_code=404, detail="Provider profile not found")
 
     updates = {k: v for k, v in payload.model_dump().items() if v is not None}
+    # Email is immutable after account creation.
+    updates.pop("email", None)
     updates["updatedAt"] = now_iso()
     updated = store.update_doc("providers", uid, updates)
 
@@ -162,6 +164,23 @@ def request_withdrawal(
         raise HTTPException(status_code=400, detail=f"Minimum withdrawal amount is ₹{min_withdrawal:,}.")
 
     bank = provider.get("bankAccount") or {}
+    if payload.destinationKind == "upi":
+        if not str(bank.get("upiId") or "").strip():
+            raise HTTPException(
+                status_code=400,
+                detail="Please add your UPI ID in Bank & Payout Accounts before withdrawing.",
+            )
+    else:
+        if not (
+            str(bank.get("bankName") or "").strip()
+            and str(bank.get("holderName") or "").strip()
+            and str(bank.get("accountLast4") or "").strip()
+            and str(bank.get("ifscCode") or "").strip()
+        ):
+            raise HTTPException(
+                status_code=400,
+                detail="Please add your bank account details before requesting a withdrawal.",
+            )
     destination = (
         bank.get("upiId") or "UPI not linked"
         if payload.destinationKind == "upi"

@@ -47,15 +47,7 @@ void main() {
       expect(find.textContaining('Rent Premium'), findsOneWidget);
       expect(find.text('Skip'), findsOneWidget);
 
-      await tester.tap(find.text('Next'));
-      await tester.pumpAndSettle();
-      expect(find.textContaining('Flexible Rental Plans'), findsOneWidget);
-
-      await tester.tap(find.text('Next'));
-      await tester.pumpAndSettle();
-      expect(find.textContaining('Safe Doorstep Delivery'), findsOneWidget);
-
-      await tester.tap(find.text('Get Started'));
+      await tester.tap(find.text('Skip'));
       await tester.pumpAndSettle();
 
       final prefsAfterOnboarding = await SharedPreferences.getInstance();
@@ -63,6 +55,9 @@ void main() {
         prefsAfterOnboarding.getBool(SessionStorage.keyOnboardingCompleted),
         isTrue,
       );
+      // Guest Mode: lands on Home, then opening Account redirects to Login.
+      await tester.tap(find.text('Account').last);
+      await tester.pumpAndSettle();
       expect(
         prefsAfterOnboarding.getBool(SessionStorage.keyOnboardingSeen),
         isTrue,

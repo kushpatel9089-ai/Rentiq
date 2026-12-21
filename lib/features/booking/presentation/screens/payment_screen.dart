@@ -8,6 +8,7 @@ import '../../../../core/services/api_client.dart';
 import '../../../../core/services/runtime_config_provider.dart';
 import '../../../../core/theme/app_colors.dart';
 import '../../../../core/theme/app_typography.dart';
+import '../../../../core/utils/app_validators.dart';
 import '../../../../core/utils/currency_formatter.dart';
 import '../../../../core/utils/responsive.dart';
 import '../../../../core/widgets/app_header_bar.dart';
@@ -60,14 +61,33 @@ class _PaymentScreenState extends ConsumerState<PaymentScreen> {
       );
       return;
     }
-    if (draft.paymentMethod == PaymentMethodType.upi &&
-        !_upiController.text.trim().contains('@')) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('Please enter a valid UPI ID (e.g. name@upi)'),
-        ),
-      );
-      return;
+    if (draft.paymentMethod == PaymentMethodType.upi) {
+      final upiErr = AppValidators.upi(_upiController.text);
+      if (upiErr != null) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text(upiErr)),
+        );
+        return;
+      }
+      final upiText = _upiController.text.trim();
+      final existing = ref.read(paymentMethodsProvider);
+      if (!existing.any((m) =>
+          m.kind == SavedPaymentKind.upi &&
+          m.title.toLowerCase() == upiText.toLowerCase())) {
+        try {
+          await ref.read(paymentMethodsProvider.notifier).addMethod(
+                SavedPaymentMethod(
+                  id: 'pm_${DateTime.now().millisecondsSinceEpoch}',
+                  title: upiText,
+                  subtitle: 'Saved UPI ID',
+                  kind: SavedPaymentKind.upi,
+                  isPrimary: true,
+                ),
+              );
+        } catch (_) {
+          // Non-fatal during checkout; user can still save via Payment Methods screen.
+        }
+      }
     }
     setState(() => _isProcessing = true);
     try {
@@ -279,20 +299,6 @@ class _PaymentScreenState extends ConsumerState<PaymentScreen> {
                             color: AppColors.primaryDark,
                           ),
                           title: 'Net Banking',
-                        ),
-                        const SizedBox(height: 10),
-                        _PaymentMethodCard(
-                          selected: effectiveDraft.paymentMethod ==
-                              PaymentMethodType.wallets,
-                          onTap: () => ref
-                              .read(bookingDraftProvider.notifier)
-                              .setPaymentMethod(PaymentMethodType.wallets),
-                          leading: const Icon(
-                            Icons.account_balance_wallet_outlined,
-                            size: 20,
-                            color: AppColors.primaryDark,
-                          ),
-                          title: 'Wallets',
                         ),
                         const SizedBox(height: 18),
                         Row(

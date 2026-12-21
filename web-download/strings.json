@@ -1,7 +1,7 @@
 {
   "appName": "Rentiq",
-  "badge": "Rentiq Official App • v1.0.11+12",
-  "badgeAndroid": "Android v1.0.11+12 • Signed Release APK",
+  "badge": "Rentiq Official App • v1.0.12+13",
+  "badgeAndroid": "Android v1.0.12+13 • Signed Release APK",
   "badgeIos": "iPhone & iPad • Free Install (PWA)",
   "badgeDesktop": "Android & iPhone • Official App",
   "subtitle": "Rent flagship cameras, MacBooks, gaming consoles, bikes, and gear for a day, week, or month — or list your items as a verified Provider.",
@@ -35,10 +35,22 @@
       "title": "Install Rentiq on iPhone",
       "requiresCopy": false,
       "steps": [
-        { "icon": "share", "text": "Tap the Share button at the bottom or top of Safari." },
-        { "icon": "add", "text": "Scroll down and choose \"Add to Home Screen\"." },
-        { "icon": "check", "text": "Tap \"Add\" in the top corner." },
-        { "icon": "home", "text": "Open Rentiq from your home screen." }
+        {
+          "icon": "share",
+          "text": "Tap the Share button at the bottom or top of Safari."
+        },
+        {
+          "icon": "add",
+          "text": "Scroll down and choose \"Add to Home Screen\"."
+        },
+        {
+          "icon": "check",
+          "text": "Tap \"Add\" in the top corner."
+        },
+        {
+          "icon": "home",
+          "text": "Open Rentiq from your home screen."
+        }
       ]
     },
     "iosThirdPartyModern": {
@@ -46,10 +58,22 @@
       "title": "Install Rentiq on iPhone",
       "requiresCopy": false,
       "steps": [
-        { "icon": "share", "text": "Tap the Share icon or browser menu (•••) in your address bar." },
-        { "icon": "add", "text": "Choose \"Add to Home Screen\"." },
-        { "icon": "check", "text": "Tap \"Add\" to save the app icon." },
-        { "icon": "home", "text": "Open Rentiq from your home screen." }
+        {
+          "icon": "share",
+          "text": "Tap the Share icon or browser menu (•••) in your address bar."
+        },
+        {
+          "icon": "add",
+          "text": "Choose \"Add to Home Screen\"."
+        },
+        {
+          "icon": "check",
+          "text": "Tap \"Add\" to save the app icon."
+        },
+        {
+          "icon": "home",
+          "text": "Open Rentiq from your home screen."
+        }
       ]
     },
     "iosThirdPartyLegacy": {
@@ -57,10 +81,22 @@
       "title": "Open this link in Safari",
       "requiresCopy": true,
       "steps": [
-        { "icon": "safari", "text": "This iOS version requires Safari for Home Screen install (iOS 16.4+ needed for other browsers)." },
-        { "icon": "copy", "text": "Open this link in Safari by tapping \"Copy link\" below and pasting it into Safari." },
-        { "icon": "add", "text": "In Safari, tap Share \u2192 choose \"Add to Home Screen\" \u2192 tap \"Add\"." },
-        { "icon": "home", "text": "Open Rentiq from your home screen." }
+        {
+          "icon": "safari",
+          "text": "This iOS version requires Safari for Home Screen install (iOS 16.4+ needed for other browsers)."
+        },
+        {
+          "icon": "copy",
+          "text": "Open this link in Safari by tapping \"Copy link\" below and pasting it into Safari."
+        },
+        {
+          "icon": "add",
+          "text": "In Safari, tap Share \u2192 choose \"Add to Home Screen\" \u2192 tap \"Add\"."
+        },
+        {
+          "icon": "home",
+          "text": "Open Rentiq from your home screen."
+        }
       ]
     },
     "inApp": {
@@ -68,10 +104,22 @@
       "title": "Open in Safari or Chrome",
       "requiresCopy": true,
       "steps": [
-        { "icon": "dots", "text": "In-app browsers block installing apps. Tap the three dots menu (•••) or Share button." },
-        { "icon": "safari", "text": "Choose \"Open in Safari\" or \"Open in Chrome\" (or tap \"Copy link\" below)." },
-        { "icon": "add", "text": "Tap Share \u2192 \"Add to Home Screen\" \u2192 \"Add\"." },
-        { "icon": "home", "text": "Open Rentiq from your home screen." }
+        {
+          "icon": "dots",
+          "text": "In-app browsers block installing apps. Tap the three dots menu (•••) or Share button."
+        },
+        {
+          "icon": "safari",
+          "text": "Choose \"Open in Safari\" or \"Open in Chrome\" (or tap \"Copy link\" below)."
+        },
+        {
+          "icon": "add",
+          "text": "Tap Share \u2192 \"Add to Home Screen\" \u2192 \"Add\"."
+        },
+        {
+          "icon": "home",
+          "text": "Open Rentiq from your home screen."
+        }
       ]
     }
   }

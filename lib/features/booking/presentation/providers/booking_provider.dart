@@ -572,6 +572,24 @@ class BookingsNotifier extends AsyncNotifier<List<RentalBooking>> {
         if (b.id == bookingId) b.copyWith(hasReviewed: true) else b,
     ]);
   }
+
+  Future<void> cancelBooking(String bookingId, {String? reason}) async {
+    await ref.read(bookingRepositoryProvider).cancelBooking(
+          bookingId,
+          reason: reason,
+        );
+    final current = state.value;
+    if (current != null) {
+      state = AsyncData([
+        for (final b in current)
+          if (b.id == bookingId)
+            b.copyWith(status: BookingStatus.cancelled)
+          else
+            b,
+      ]);
+    }
+    ref.invalidate(bookingsStreamProvider);
+  }
 }
 
 final bookingsProvider =

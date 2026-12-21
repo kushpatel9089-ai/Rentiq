@@ -277,22 +277,53 @@ StatefulShellBranch _isolatedBranch({
 String resolvePostAuthRoute(AuthState auth) {
   if (!auth.isInitialized) return AppRoutes.splash;
   if (!auth.hasSeenOnboarding) return AppRoutes.onboarding;
-  if (!auth.isAuthenticated) return AppRoutes.login;
+  if (!auth.isAuthenticated) return AppRoutes.home;
   if (auth.currentUser.needsProfileSetup) {
     return auth.currentUser.role == UserRole.provider && auth.currentUser.hasRole
         ? AppRoutes.providerBusinessDetails
         : AppRoutes.editProfile;
+  }
+  final pending = AuthNotifier.consumePendingRedirect();
+  if (pending != null && pending.isNotEmpty) {
+    final isProviderRoute = pending.startsWith('/provider-');
+    if ((auth.currentUser.role == UserRole.provider && isProviderRoute) ||
+        (auth.currentUser.role != UserRole.provider && !isProviderRoute)) {
+      return pending;
+    }
   }
   return auth.currentUser.role == UserRole.provider
       ? AppRoutes.providerDashboard
       : AppRoutes.home;
 }
 
-/// Centralized AuthGate redirect covering Splash hold, Onboarding, Login,
-/// User/Provider dashboards, and incomplete profile setup routes.
+bool isGuestAllowedLocation(String matchedLocation) {
+  const exactAllowed = {
+    AppRoutes.login,
+    AppRoutes.register,
+    AppRoutes.otp,
+    AppRoutes.home,
+    AppRoutes.categories,
+    AppRoutes.search,
+    AppRoutes.deals,
+    AppRoutes.support,
+    AppRoutes.about,
+  };
+  if (exactAllowed.contains(matchedLocation)) return true;
+  if (matchedLocation.startsWith('/product/') ||
+      matchedLocation.startsWith('/rental-duration/') ||
+      matchedLocation.startsWith('/legal/') ||
+      matchedLocation.startsWith('/about/')) {
+    return true;
+  }
+  return false;
+}
+
+/// Centralized AuthGate redirect covering Splash hold, Onboarding, Guest browsing,
+/// Login/OTP return redirect, User/Provider dashboards, and profile setup routes.
 String? resolveAuthRedirect({
   required AuthState auth,
   required String matchedLocation,
+  bool capturePendingRedirect = false,
 }) {
   if (!auth.isInitialized) {
     return matchedLocation == AppRoutes.splash ? null : AppRoutes.splash;
@@ -306,13 +337,14 @@ String? resolveAuthRedirect({
     return AppRoutes.onboarding;
   }
 
-  const unauthAllowed = {
-    AppRoutes.login,
-    AppRoutes.register,
-    AppRoutes.otp,
-  };
   if (!auth.isAuthenticated) {
-    return unauthAllowed.contains(matchedLocation) ? null : AppRoutes.login;
+    if (isGuestAllowedLocation(matchedLocation)) return null;
+    if (capturePendingRedirect &&
+        matchedLocation != AppRoutes.splash &&
+        matchedLocation != AppRoutes.onboarding) {
+      AuthNotifier.pendingRedirectRoute = matchedLocation;
+    }
+    return AppRoutes.login;
   }
 
   if (auth.currentUser.needsProfileSetup) {
@@ -361,6 +393,7 @@ final GoRouter appRouter = GoRouter(
     return resolveAuthRedirect(
       auth: auth,
       matchedLocation: state.matchedLocation,
+      capturePendingRedirect: true,
     );
   },
   routes: [

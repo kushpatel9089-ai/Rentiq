@@ -63,13 +63,13 @@ void main() {
       );
     });
 
-    test('logged-out returning user routes to Login and blocks dashboards', () {
+    test('logged-out returning user browses in guest mode and is gated on account actions', () {
       const loggedOut = AuthState(
         isInitialized: true,
         hasSeenOnboarding: true,
         isAuthenticated: false,
       );
-      expect(resolvePostAuthRoute(loggedOut), AppRoutes.login);
+      expect(resolvePostAuthRoute(loggedOut), AppRoutes.home);
       expect(
         resolveAuthRedirect(auth: loggedOut, matchedLocation: AppRoutes.login),
         isNull,
@@ -84,8 +84,17 @@ void main() {
       );
       expect(
         resolveAuthRedirect(auth: loggedOut, matchedLocation: AppRoutes.home),
+        isNull,
+      );
+      expect(
+        resolveAuthRedirect(
+          auth: loggedOut,
+          matchedLocation: AppRoutes.checkout,
+          capturePendingRedirect: true,
+        ),
         AppRoutes.login,
       );
+      expect(AuthNotifier.pendingRedirectRoute, AppRoutes.checkout);
       expect(
         resolveAuthRedirect(
           auth: loggedOut,
@@ -93,6 +102,7 @@ void main() {
         ),
         AppRoutes.login,
       );
+      AuthNotifier.pendingRedirectRoute = null;
     });
 
     test('authenticated renter and provider route straight to their dashboards', () {

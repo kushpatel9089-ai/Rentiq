@@ -559,9 +559,12 @@ class AuthNotifier extends Notifier<AuthState> {
       );
     }
 
+    final immutableEmail = state.currentUser.email.isNotEmpty
+        ? state.currentUser.email
+        : email;
     final updatedUser = state.currentUser.copyWith(
       name: name,
-      email: email,
+      email: immutableEmail,
       phone: phone,
       avatarPath: remoteUrl,
       hasRole: true,
@@ -580,7 +583,7 @@ class AuthNotifier extends Notifier<AuthState> {
     );
     await ref.read(authRepositoryProvider).syncProfile(
           name: name,
-          email: email,
+          email: immutableEmail,
           phone: phone,
           avatarUrl: remoteUrl,
         );
@@ -633,6 +636,15 @@ class AuthNotifier extends Notifier<AuthState> {
   /// on logout or account switch.
   static void Function(Ref ref)? onInvalidateUserScopedProviders;
 
+  /// Remembers a protected route a guest tried to access so login returns them there.
+  static String? pendingRedirectRoute;
+
+  static String? consumePendingRedirect() {
+    final next = pendingRedirectRoute;
+    pendingRedirectRoute = null;
+    return next;
+  }
+
   Future<void> handleSessionInvalidated(String message) async {
     if (_handlingInvalidSession || !state.isAuthenticated) return;
     _handlingInvalidSession = true;
@@ -653,6 +665,7 @@ class AuthNotifier extends Notifier<AuthState> {
         ),
       );
       onInvalidateUserScopedProviders?.call(ref);
+      pendingRedirectRoute = null;
       await _clearFirestorePersistenceSafe();
       _handlingInvalidSession = false;
     }
@@ -683,6 +696,7 @@ class AuthNotifier extends Notifier<AuthState> {
         ),
       );
       onInvalidateUserScopedProviders?.call(ref);
+      pendingRedirectRoute = null;
       await _clearFirestorePersistenceSafe();
     } finally {
       _handlingInvalidSession = false;

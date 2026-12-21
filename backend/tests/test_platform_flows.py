@@ -178,6 +178,31 @@ def test_booking_transaction_double_booking_and_settlement():
 
 
 def test_withdrawal_validation_and_admin_refund_on_failure():
+    # Ensure missing bank details returns 400
+    orig_bank = (store.get_doc("providers", "PRV-001") or {}).get("bankAccount")
+    store.update_doc("providers", "PRV-001", {"bankAccount": {}})
+    missing_bank = client.post(
+        "/api/v1/withdrawals",
+        headers=PROVIDER_HEADERS,
+        json={"amount": 1000, "destinationKind": "bank"},
+    )
+    assert missing_bank.status_code == 400
+
+    # Configure valid bank account details
+    store.update_doc(
+        "providers",
+        "PRV-001",
+        {
+            "bankAccount": {
+                "bankName": "HDFC Bank",
+                "holderName": "Aarav Shah",
+                "accountLast4": "1234",
+                "ifscCode": "HDFC0001234",
+                "upiId": "aarav@okhdfcbank",
+            }
+        },
+    )
+
     # Ensure wallet has funds & below min fails
     low = client.post(
         "/api/v1/withdrawals",
@@ -203,6 +228,8 @@ def test_withdrawal_validation_and_admin_refund_on_failure():
         json={"status": "failed", "failureReason": "IFSC mismatch"},
     )
     assert fail_res.status_code == 200
+    if orig_bank is not None:
+        store.update_doc("providers", "PRV-001", {"bankAccount": orig_bank})
     assert store.get_doc("wallets", "PRV-001")["availableBalance"] == wallet_before
 
 

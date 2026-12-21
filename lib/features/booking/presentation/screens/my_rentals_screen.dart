@@ -175,13 +175,62 @@ class _MyRentalsScreenState extends ConsumerState<MyRentalsScreen> {
   }
 }
 
-class _RentalItemCard extends StatelessWidget {
+class _RentalItemCard extends ConsumerWidget {
   const _RentalItemCard({required this.booking});
 
   final RentalBooking booking;
 
+  Future<void> _confirmCancel(BuildContext context, WidgetRef ref) async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (dialogCtx) => AlertDialog(
+        backgroundColor: AppColors.background,
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
+        title: Text('Cancel Order?', style: AppTypography.sectionTitle()),
+        content: Text(
+          'Are you sure you want to cancel this order? The provider will be notified and booked dates will be released. Refunds are processed manually because automated gateway refunds are not configured.',
+          style: AppTypography.bodySmall(color: AppColors.textSecondary),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(dialogCtx).pop(false),
+            child: Text(
+              'Keep Order',
+              style: AppTypography.bodySmall(color: AppColors.textSecondary),
+            ),
+          ),
+          TextButton(
+            onPressed: () => Navigator.of(dialogCtx).pop(true),
+            child: Text(
+              'Cancel Order',
+              style: AppTypography.bodySmall(color: AppColors.danger)
+                  .copyWith(fontWeight: FontWeight.w600),
+            ),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true || !context.mounted) return;
+
+    try {
+      await ref.read(bookingsProvider.notifier).cancelBooking(
+            booking.id,
+            reason: 'Cancelled by renter',
+          );
+      if (!context.mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Order cancelled.')),
+      );
+    } catch (e) {
+      if (!context.mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Unable to cancel order: $e')),
+      );
+    }
+  }
+
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
     final startStr = DateFormat('dd MMM').format(booking.startDate);
     final endStr = DateFormat('dd MMM, yyyy').format(booking.endDate);
     final unitPrice = booking.product.priceForPlan(booking.planType);
@@ -253,20 +302,47 @@ class _RentalItemCard extends StatelessWidget {
           ),
         ],
       ),
-      footer: OutlinedPillButton(
-        label: 'View Details',
-        height: 40,
-        borderRadius: 10,
-        onPressed: () {
-          final encoded = Uri.encodeComponent(booking.id);
-          if (booking.isActive) {
-            context.push('/tracking/$encoded');
-          } else if (booking.isCompleted && !booking.hasReviewed) {
-            context.push('/review/$encoded');
-          } else {
-            context.push('/invoice/$encoded');
-          }
-        },
+      footer: Row(
+        children: [
+          Expanded(
+            child: OutlinedPillButton(
+              label: 'View Details',
+              height: 40,
+              borderRadius: 10,
+              onPressed: () {
+                final encoded = Uri.encodeComponent(booking.id);
+                if (booking.isActive) {
+                  context.push('/tracking/$encoded');
+                } else if (booking.isCompleted && !booking.hasReviewed) {
+                  context.push('/review/$encoded');
+                } else {
+                  context.push('/invoice/$encoded');
+                }
+              },
+            ),
+          ),
+          if (booking.canCancel) ...[
+            const SizedBox(width: 10),
+            Expanded(
+              child: OutlinedButton(
+                onPressed: () => _confirmCancel(context, ref),
+                style: OutlinedButton.styleFrom(
+                  foregroundColor: AppColors.danger,
+                  side: const BorderSide(color: AppColors.danger),
+                  minimumSize: const Size(0, 40),
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(10),
+                  ),
+                ),
+                child: const Text(
+                  'Cancel Order',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                ),
+              ),
+            ),
+          ],
+        ],
       ),
     );
   }
