@@ -5,9 +5,10 @@ import 'package:image_picker/image_picker.dart';
 import 'package:material_ui/material_ui.dart';
 import '../../../core/constants/app_spacing.dart';
 import '../../../core/theme/app_colors.dart';
+import '../../../core/theme/app_radius.dart';
+import '../../../core/theme/app_shadows.dart';
 import '../../../core/theme/app_text_styles.dart';
 import '../../../core/widgets/provider_bottom_nav.dart';
-import '../../../core/widgets/provider_header_bar.dart';
 import '../../../core/widgets/provider_pills.dart';
 import '../../../core/widgets/provider_product_thumb.dart';
 import '../../../routes/app_router.dart';
@@ -41,101 +42,164 @@ class ProviderProfileScreen extends ConsumerWidget {
     return RootTabPopScope(
       isRootTab: true,
       child: Scaffold(
-      backgroundColor: AppColors.background,
-      body: SafeArea(
-        bottom: false,
-        child: Column(
-          children: [
-            ProviderHeaderBar(
-              title: 'Provider Profile',
-              onBack: () =>
-                  navigateProviderTab(context, AppRoutes.providerDashboard),
+      backgroundColor: AppColors.pageBg,
+      body: Column(
+        children: [
+          // Signature Provider Navy rounded header matching renter Profile hierarchy
+          Container(
+            width: double.infinity,
+            decoration: const BoxDecoration(
+              color: AppColors.providerHeaderNavy,
+              borderRadius: AppRadius.headerBottom,
             ),
-            Expanded(
-              child: ListView(
-                padding: AppSpacing.screenPadding.copyWith(top: 10, bottom: 16),
-                children: [
-                  Row(
-                    crossAxisAlignment: CrossAxisAlignment.center,
-                    children: [
-                      GestureDetector(
-                        onTap: () => _pickAvatarSourceSheet(context, ref),
-                        child: Stack(
-                          clipBehavior: Clip.none,
-                          children: [
-                            const ProviderBrandAvatar(size: 64),
-                            Positioned(
-                              right: -2,
-                              bottom: 0,
-                              child: Container(
-                                width: 22,
-                                height: 22,
-                                decoration: BoxDecoration(
-                                  color: AppColors.primaryDark,
-                                  shape: BoxShape.circle,
-                                  border: Border.all(
-                                    color: AppColors.background,
-                                    width: 1.5,
+            child: SafeArea(
+              bottom: false,
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(8, 6, 16, 22),
+                child: Column(
+                  children: [
+                    Row(
+                      children: [
+                        Semantics(
+                          button: true,
+                          label: 'Back',
+                          child: InkWell(
+                            borderRadius: AppRadius.brPill,
+                            onTap: () => navigateProviderTab(
+                              context,
+                              AppRoutes.providerDashboard,
+                            ),
+                            child: const SizedBox(
+                              width: AppSpacing.minTapTarget,
+                              height: AppSpacing.minTapTarget,
+                              child: Icon(
+                                Icons.chevron_left_rounded,
+                                color: AppColors.surface,
+                                size: 28,
+                              ),
+                            ),
+                          ),
+                        ),
+                        Expanded(
+                          child: Text(
+                            'Provider Profile',
+                            textAlign: TextAlign.center,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: AppTextStyles.screenTitle.copyWith(
+                              color: AppColors.surface,
+                              fontSize: 19,
+                            ),
+                          ),
+                        ),
+                        const SizedBox(width: AppSpacing.minTapTarget),
+                      ],
+                    ),
+                    const SizedBox(height: 12),
+                    Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: 8),
+                      child: Row(
+                        crossAxisAlignment: CrossAxisAlignment.center,
+                        children: [
+                          GestureDetector(
+                            onTap: () => _pickAvatarSourceSheet(context, ref),
+                            child: Stack(
+                              clipBehavior: Clip.none,
+                              children: [
+                                const ProviderBrandAvatar(size: 62),
+                                Positioned(
+                                  right: -2,
+                                  bottom: -2,
+                                  child: Container(
+                                    width: 22,
+                                    height: 22,
+                                    decoration: BoxDecoration(
+                                      color: AppColors.primaryBlue,
+                                      shape: BoxShape.circle,
+                                      border: Border.all(
+                                        color: AppColors.providerHeaderNavy,
+                                        width: 1.5,
+                                      ),
+                                    ),
+                                    alignment: Alignment.center,
+                                    child: const Icon(
+                                      Icons.camera_alt_outlined,
+                                      size: 12,
+                                      color: AppColors.surface,
+                                    ),
                                   ),
                                 ),
-                                alignment: Alignment.center,
-                                child: const Icon(
-                                  Icons.camera_alt_outlined,
-                                  size: 12,
-                                  color: AppColors.textOnDark,
+                              ],
+                            ),
+                          ),
+                          const SizedBox(width: 14),
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(
+                                  activeBusiness,
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: AppTextStyles.screenTitle.copyWith(
+                                    color: AppColors.surface,
+                                    fontSize: 18,
+                                    fontVariations: const [
+                                      FontVariation('wght', 700),
+                                    ],
+                                  ),
                                 ),
-                              ),
+                                const SizedBox(height: 2),
+                                Text(
+                                  activeOwner,
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: AppTextStyles.subtitle.copyWith(
+                                    color: AppColors.surface
+                                        .withValues(alpha: 0.9),
+                                  ),
+                                ),
+                                Text(
+                                  activeEmail,
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: AppTextStyles.caption.copyWith(
+                                    color: AppColors.surface
+                                        .withValues(alpha: 0.78),
+                                  ),
+                                ),
+                                const SizedBox(height: 6),
+                                ProviderStatusPill(
+                                  label: profile.kycBadge,
+                                  leadingIcon: Icons.check_circle_outline,
+                                  backgroundColor: AppColors.walletBadgeFill,
+                                  textColor: AppColors.walletBadgeAccent,
+                                ),
+                              ],
                             ),
-                          ],
-                        ),
+                          ),
+                        ],
                       ),
-                      const SizedBox(width: 14),
-                      Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text(
-                              activeBusiness,
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: AppTextStyles.screenTitle.copyWith(
-                                fontSize: 17,
-                                fontVariations: const [
-                                  FontVariation('wght', 700),
-                                ],
-                              ),
-                            ),
-                            const SizedBox(height: 2),
-                            Text(
-                              activeOwner,
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: AppTextStyles.subtitle,
-                            ),
-                            Text(
-                              activeEmail,
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: AppTextStyles.caption,
-                            ),
-                            const SizedBox(height: 6),
-                            ProviderStatusPill(
-                              label: profile.kycBadge,
-                              leadingIcon: Icons.check_circle_outline,
-                            ),
-                          ],
-                        ),
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: 12),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+          Expanded(
+            child: ListView(
+              padding: AppSpacing.screenPadding.copyWith(top: 16, bottom: 20),
+              children: [
                   Container(
-                    padding: const EdgeInsets.symmetric(vertical: 12),
+                    padding: const EdgeInsets.symmetric(vertical: 14),
                     decoration: BoxDecoration(
                       color: AppColors.surface,
-                      borderRadius:
-                          BorderRadius.circular(AppSpacing.radiusLg),
-                      border: Border.all(color: AppColors.border, width: 1),
+                      borderRadius: AppRadius.brLg,
+                      border: Border.all(
+                        color: AppColors.borderLight,
+                        width: 1,
+                      ),
+                      boxShadow: AppShadows.cardSubtle,
                     ),
                     child: IntrinsicHeight(
                       child: Row(
@@ -148,7 +212,7 @@ class ProviderProfileScreen extends ConsumerWidget {
                           ),
                           const VerticalDivider(
                             width: 1,
-                            color: AppColors.border,
+                            color: AppColors.borderLight,
                           ),
                           Expanded(
                             child: _StatCell(
@@ -158,28 +222,36 @@ class ProviderProfileScreen extends ConsumerWidget {
                           ),
                           const VerticalDivider(
                             width: 1,
-                            color: AppColors.border,
+                            color: AppColors.borderLight,
                           ),
                           Expanded(
-                            child: Center(
-                              child: Row(
-                                mainAxisSize: MainAxisSize.min,
-                                children: [
-                                  Text(
-                                    profile.rating.toStringAsFixed(1),
-                                    style: AppTextStyles.screenTitle.copyWith(
-                                      fontVariations: const [
-                                        FontVariation('wght', 700),
-                                      ],
-                                    ),
+                            child: Padding(
+                              padding:
+                                  const EdgeInsets.symmetric(horizontal: 4),
+                              child: Center(
+                                child: FittedBox(
+                                  fit: BoxFit.scaleDown,
+                                  child: Row(
+                                    mainAxisSize: MainAxisSize.min,
+                                    children: [
+                                      Text(
+                                        profile.rating.toStringAsFixed(1),
+                                        style:
+                                            AppTextStyles.screenTitle.copyWith(
+                                          fontVariations: const [
+                                            FontVariation('wght', 700),
+                                          ],
+                                        ),
+                                      ),
+                                      const SizedBox(width: 3),
+                                      const Icon(
+                                        Icons.star_rounded,
+                                        size: 18,
+                                        color: AppColors.starGold,
+                                      ),
+                                    ],
                                   ),
-                                  const SizedBox(width: 3),
-                                  const Icon(
-                                    Icons.star,
-                                    size: 17,
-                                    color: AppColors.textPrimary,
-                                  ),
-                                ],
+                                ),
                               ),
                             ),
                           ),
@@ -187,14 +259,18 @@ class ProviderProfileScreen extends ConsumerWidget {
                       ),
                     ),
                   ),
-                  const SizedBox(height: 12),
+                  const SizedBox(height: 14),
                   Container(
                     decoration: BoxDecoration(
                       color: AppColors.surface,
-                      borderRadius:
-                          BorderRadius.circular(AppSpacing.radiusLg),
-                      border: Border.all(color: AppColors.border, width: 1),
+                      borderRadius: AppRadius.brLg,
+                      border: Border.all(
+                        color: AppColors.borderLight,
+                        width: 1,
+                      ),
+                      boxShadow: AppShadows.cardSubtle,
                     ),
+                    clipBehavior: Clip.antiAlias,
                     child: Column(
                       children: [
                         _MenuRow(
@@ -256,14 +332,16 @@ class ProviderProfileScreen extends ConsumerWidget {
                   Container(
                     decoration: BoxDecoration(
                       color: AppColors.surface,
-                      borderRadius:
-                          BorderRadius.circular(AppSpacing.radiusLg),
-                      border: Border.all(color: AppColors.border, width: 1),
+                      borderRadius: AppRadius.brLg,
+                      border: Border.all(
+                        color: AppColors.borderLight,
+                        width: 1,
+                      ),
+                      boxShadow: AppShadows.cardSubtle,
                     ),
                     child: InkWell(
                       onTap: () => _confirmLogout(context, ref),
-                      borderRadius:
-                          BorderRadius.circular(AppSpacing.radiusLg),
+                      borderRadius: AppRadius.brLg,
                       child: Padding(
                         padding: const EdgeInsets.symmetric(
                           horizontal: 14,
@@ -303,7 +381,6 @@ class ProviderProfileScreen extends ConsumerWidget {
             ),
           ],
         ),
-      ),
       bottomNavigationBar: ProviderBottomNav(
         variant: ProviderNavVariant.walletTabs,
         activeIndex: 3,
@@ -445,18 +522,31 @@ class _StatCell extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Column(
-      mainAxisAlignment: MainAxisAlignment.center,
-      children: [
-        Text(
-          value,
-          style: AppTextStyles.screenTitle.copyWith(
-            fontVariations: const [FontVariation('wght', 700)],
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 4),
+      child: Column(
+        mainAxisAlignment: MainAxisAlignment.center,
+        children: [
+          FittedBox(
+            fit: BoxFit.scaleDown,
+            child: Text(
+              value,
+              maxLines: 1,
+              style: AppTextStyles.screenTitle.copyWith(
+                fontVariations: const [FontVariation('wght', 700)],
+              ),
+            ),
           ),
-        ),
-        const SizedBox(height: 2),
-        Text(label, style: AppTextStyles.caption),
-      ],
+          const SizedBox(height: 2),
+          Text(
+            label,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            textAlign: TextAlign.center,
+            style: AppTextStyles.caption,
+          ),
+        ],
+      ),
     );
   }
 }

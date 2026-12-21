@@ -4,11 +4,12 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import '../../../core/constants/app_spacing.dart';
 import '../../../core/theme/app_colors.dart';
+import '../../../core/theme/app_radius.dart';
+import '../../../core/theme/app_shadows.dart';
 import '../../../core/theme/app_text_styles.dart';
 import '../../../core/utils/currency_formatter.dart';
 import '../../../core/widgets/provider_bottom_nav.dart';
 import '../../../core/widgets/provider_buttons.dart';
-import '../../../core/widgets/provider_header_bar.dart';
 import '../../../core/widgets/provider_pills.dart';
 import '../../../core/widgets/provider_product_thumb.dart';
 import '../../../routes/app_router.dart';
@@ -44,31 +45,58 @@ class ProviderDashboardScreen extends ConsumerWidget {
         }
       },
       child: Scaffold(
-        backgroundColor: AppColors.background,
-      body: SafeArea(
-        bottom: false,
-        child: SingleChildScrollView(
-          padding: AppSpacing.screenPadding.copyWith(top: 10, bottom: 20),
+        backgroundColor: AppColors.pageBg,
+        body: SingleChildScrollView(
+          padding: const EdgeInsets.only(bottom: 24),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              _DashboardTopBar(
-                businessName: profile.businessName.isNotEmpty
-                    ? profile.businessName
-                    : 'Rentiq Provider',
-                kycBadge: profile.kycBadge,
-                unreadCount: unreadNotifications,
-                onProfileTap: () =>
-                    navigateProviderTab(context, AppRoutes.providerProfile),
-                onBellTap: () => context.push(AppRoutes.providerNotifications),
+              // Signature Provider Navy rounded header wrapping top bar & earnings hero
+              Container(
+                width: double.infinity,
+                decoration: const BoxDecoration(
+                  color: AppColors.providerHeaderNavy,
+                  borderRadius: AppRadius.headerBottom,
+                ),
+                child: SafeArea(
+                  bottom: false,
+                  child: Padding(
+                    padding: AppSpacing.screenPadding
+                        .copyWith(top: 10, bottom: 20),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        _DashboardTopBar(
+                          businessName: profile.businessName.isNotEmpty
+                              ? profile.businessName
+                              : 'Rentiq Provider',
+                          kycBadge: profile.kycBadge,
+                          unreadCount: unreadNotifications,
+                          onProfileTap: () => navigateProviderTab(
+                            context,
+                            AppRoutes.providerProfile,
+                          ),
+                          onBellTap: () =>
+                              context.push(AppRoutes.providerNotifications),
+                        ),
+                        const SizedBox(height: 16),
+                        _TotalEarningsHeroCard(
+                          amount: earnings.totalEarnings,
+                          onWithdrawTap: () =>
+                              context.push(AppRoutes.providerWithdraw),
+                          onAnalyticsTap: () =>
+                              context.push(AppRoutes.providerAnalytics),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
               ),
-              const SizedBox(height: 16),
-              _TotalEarningsHeroCard(
-                amount: earnings.totalEarnings,
-                onWithdrawTap: () => context.push(AppRoutes.providerWithdraw),
-                onAnalyticsTap: () => context.push(AppRoutes.providerAnalytics),
-              ),
-              const SizedBox(height: 12),
+              Padding(
+                padding: AppSpacing.screenPadding.copyWith(top: 16),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
               _MetricsGrid(
                 activeRentals: ordersState.activeOrderCount,
                 pendingRequests: ordersState.pendingRequestCount,
@@ -170,9 +198,10 @@ class ProviderDashboardScreen extends ConsumerWidget {
                   width: double.infinity,
                   padding: const EdgeInsets.all(16),
                   decoration: BoxDecoration(
-                    color: AppColors.surfaceMuted,
-                    borderRadius: BorderRadius.circular(AppSpacing.radiusLg),
-                    border: Border.all(color: AppColors.border),
+                    color: AppColors.surface,
+                    borderRadius: AppRadius.brLg,
+                    border: Border.all(color: AppColors.borderLight),
+                    boxShadow: AppShadows.cardSubtle,
                   ),
                   child: Row(
                     children: [
@@ -190,10 +219,12 @@ class ProviderDashboardScreen extends ConsumerWidget {
                     ],
                   ),
                 ),
+                  ],
+                ),
+              ),
             ],
           ),
         ),
-      ),
       bottomNavigationBar: ProviderBottomNav(
         variant: ProviderNavVariant.dashboardTabs,
         activeIndex: 0,
@@ -236,24 +267,58 @@ class _DashboardTopBar extends StatelessWidget {
                 businessName,
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
-                style: AppTextStyles.sectionTitle,
+                style: AppTextStyles.sectionTitle
+                    .copyWith(color: AppColors.surface),
               ),
               const SizedBox(height: 4),
               ProviderStatusPill(
                 label: kycBadge,
                 leadingIcon: Icons.check_circle_outline,
-                backgroundColor: AppColors.mintSoft,
-                textColor: AppColors.mintDeep,
+                backgroundColor: AppColors.walletBadgeFill,
+                textColor: AppColors.walletBadgeAccent,
               ),
             ],
           ),
         ),
         const SizedBox(width: 8),
-        ProviderCircleIconButton(
-          icon: Icons.notifications_none_rounded,
-          tooltip: 'Notifications',
-          badgeCount: unreadCount,
-          onTap: onBellTap,
+        Semantics(
+          button: true,
+          label: 'Notifications',
+          child: Material(
+            color: AppColors.surface.withValues(alpha: 0.14),
+            shape: const CircleBorder(),
+            child: InkWell(
+              customBorder: const CircleBorder(),
+              onTap: onBellTap,
+              child: SizedBox(
+                width: AppSpacing.minTapTarget,
+                height: AppSpacing.minTapTarget,
+                child: Stack(
+                  alignment: Alignment.center,
+                  children: [
+                    const Icon(
+                      Icons.notifications_none_rounded,
+                      color: AppColors.surface,
+                      size: 22,
+                    ),
+                    if (unreadCount > 0)
+                      Positioned(
+                        top: 10,
+                        right: 11,
+                        child: Container(
+                          width: 8,
+                          height: 8,
+                          decoration: const BoxDecoration(
+                            color: AppColors.promiseIconLime,
+                            shape: BoxShape.circle,
+                          ),
+                        ),
+                      ),
+                  ],
+                ),
+              ),
+            ),
+          ),
         ),
       ],
     );
@@ -277,8 +342,18 @@ class _TotalEarningsHeroCard extends StatelessWidget {
       width: double.infinity,
       padding: const EdgeInsets.all(18),
       decoration: BoxDecoration(
-        color: AppColors.heroDark,
-        borderRadius: BorderRadius.circular(AppSpacing.radiusHero),
+        gradient: const LinearGradient(
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+          colors: [
+            AppColors.promiseNavyStart,
+            AppColors.promiseNavyEnd,
+          ],
+        ),
+        borderRadius: AppRadius.brXl,
+        border: Border.all(
+          color: AppColors.surface.withValues(alpha: 0.12),
+        ),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,

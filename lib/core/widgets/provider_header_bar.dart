@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 import '../constants/app_spacing.dart';
 import '../theme/app_colors.dart';
+import '../theme/app_shadows.dart';
 import '../theme/app_text_styles.dart';
 
 /// Circular 38dp icon button with hairline border matching Provider headers.
@@ -26,7 +27,8 @@ class ProviderCircleIconButton extends StatelessWidget {
       decoration: BoxDecoration(
         color: AppColors.surface,
         shape: BoxShape.circle,
-        border: Border.all(color: AppColors.border, width: 1),
+        border: Border.all(color: AppColors.borderLight, width: 1),
+        boxShadow: AppShadows.cardSubtle,
       ),
       alignment: Alignment.center,
       child: Icon(icon, size: 19, color: AppColors.textPrimary),

@@ -6,9 +6,8 @@ import 'package:package_info_plus/package_info_plus.dart';
 import 'package:rentiq/app.dart';
 import 'package:rentiq/core/constants/app_strings.dart';
 import 'package:rentiq/core/theme/app_theme.dart';
-import 'package:rentiq/core/widgets/app_bottom_nav.dart';
+import 'package:rentiq/core/widgets/floating_bottom_nav.dart';
 import 'package:rentiq/core/widgets/product_cards.dart';
-import 'package:rentiq/core/widgets/settings_menu_group.dart';
 import 'package:rentiq/features/account/presentation/providers/account_provider.dart';
 import 'package:rentiq/features/account/presentation/screens/about_rentiq_screen.dart';
 import 'package:rentiq/features/account/presentation/screens/help_support_screen.dart';
@@ -233,17 +232,15 @@ void main() {
         );
         await tester.pumpAndSettle();
 
-        // Go to Profile tab
-        await tester.tap(find.text('Profile').last);
+        // Go to Account / Profile tab
+        await tester.tap(find.text('Account').last);
         await tester.pumpAndSettle();
         expect(find.byType(ProfileSettingsScreen), findsOneWidget);
 
-        // Profile > Wishlist > Header Back -> Profile (not Home) and Profile tab stays active
-        final wishlistMenuRow = find.descendant(
-          of: find.byType(SettingsMenuGroup),
-          matching: find.text('Wishlist'),
-        );
+        // Profile > My Wishlist > Header Back -> Profile (not Home) and Account tab stays active
+        final wishlistMenuRow = find.text('My Wishlist');
         await tester.ensureVisible(wishlistMenuRow);
+        await tester.pumpAndSettle();
         await tester.tap(wishlistMenuRow);
         await tester.pumpAndSettle();
         expect(find.byType(WishlistScreen), findsOneWidget);
@@ -252,9 +249,11 @@ void main() {
         await tester.pumpAndSettle();
         expect(find.byType(ProfileSettingsScreen), findsOneWidget);
 
-        // Profile > My Bookings > System Back -> Profile (not Home)
-        await tester.ensureVisible(find.text('My Bookings'));
-        await tester.tap(find.text('My Bookings'));
+        // Profile > My Orders > System Back -> Profile (not Home)
+        final myOrdersRow = find.text('My Orders');
+        await tester.ensureVisible(myOrdersRow);
+        await tester.pumpAndSettle();
+        await tester.tap(myOrdersRow);
         await tester.pumpAndSettle();
         expect(find.byType(MyRentalsScreen), findsOneWidget);
 
@@ -262,13 +261,13 @@ void main() {
         await tester.pumpAndSettle();
         expect(find.byType(ProfileSettingsScreen), findsOneWidget);
 
-        // Settings + Support/Terms/Privacy rows removed directly from Customer Profile
+        // Redesigned Profile exposes Support/Terms/Privacy directly (no separate Settings row)
         expect(find.text('Settings'), findsNothing);
-        expect(find.text('Help & Support'), findsNothing);
-        expect(find.text('Terms & Conditions'), findsNothing);
-        expect(find.text('Privacy Policy'), findsNothing);
+        expect(find.text('Help & Support'), findsOneWidget);
+        expect(find.text('Terms & Conditions'), findsOneWidget);
+        expect(find.text('Privacy Policy'), findsOneWidget);
 
-        // Profile > About Rentiq > Help & Support / Terms / Privacy > Back returns to About > Back returns to Profile
+        // Profile version footer > About Rentiq > Help & Support / Terms / Privacy > Back returns to About > Back returns to Profile
         PackageInfo.setMockInitialValues(
           appName: 'Rentiq',
           packageName: 'com.rentiq.rentiq',
@@ -276,8 +275,12 @@ void main() {
           buildNumber: '6',
           buildSignature: '',
         );
-        await tester.ensureVisible(find.text('About Rentiq'));
-        await tester.tap(find.text('About Rentiq'));
+        container.invalidate(appPackageVersionProvider);
+        await tester.pumpAndSettle();
+        final versionFooter = find.text('Rentiq v1.0.5 (6)');
+        await tester.scrollUntilVisible(versionFooter, 250);
+        await tester.pumpAndSettle();
+        await tester.tap(versionFooter);
         await tester.pumpAndSettle();
         expect(find.byType(AboutRentiqScreen), findsOneWidget);
         expect(find.text('Version 1.0.5+6'), findsOneWidget);
@@ -288,7 +291,7 @@ void main() {
         await tester.tap(find.text('Help & Support'));
         await tester.pumpAndSettle();
         expect(find.byType(HelpSupportScreen), findsOneWidget);
-        await tester.tap(find.byIcon(Icons.arrow_back_rounded).first);
+        await tester.tap(find.byIcon(Icons.chevron_left_rounded).first);
         await tester.pumpAndSettle();
         expect(find.byType(AboutRentiqScreen), findsOneWidget);
 
@@ -314,9 +317,8 @@ void main() {
         await tester.pumpAndSettle();
         expect(find.byType(ProfileSettingsScreen), findsOneWidget);
 
-        // Profile > Notification Settings > Persist toggle -> Back -> Profile
-        await tester.ensureVisible(find.text('Notification Settings'));
-        await tester.tap(find.text('Notification Settings'));
+        // Profile header gear > Notification Settings > Persist toggle -> Back -> Profile
+        await tester.tap(find.byIcon(Icons.settings_outlined).first);
         await tester.pumpAndSettle();
         expect(find.byType(NotificationSettingsScreen), findsOneWidget);
 
@@ -341,24 +343,26 @@ void main() {
           isTrue,
         );
 
-        // Back from Notification Settings returns to Profile
+        // Back from Notification Settings returns to Profile with Account selected
         await tester.tap(find.byIcon(Icons.arrow_back_rounded).first);
         await tester.pumpAndSettle();
         expect(find.byType(ProfileSettingsScreen), findsOneWidget);
         expect(
-          tester.widget<AppBottomNav>(find.byType(AppBottomNav)).currentIndex,
-          3,
+          tester
+              .widget<FloatingRentiqNav>(find.byType(FloatingRentiqNav))
+              .currentIndex,
+          2,
         );
 
-        // Bookings tab preserves filter state across bottom-nav switches
-        await tester.tap(find.text('Bookings').last);
+        // Cart icon opens Bookings tab & preserves filter state across bottom-nav switches
+        await tester.tap(find.byIcon(Icons.shopping_cart_outlined).first);
         await tester.pumpAndSettle();
         expect(find.byType(MyRentalsScreen), findsOneWidget);
         await tester.tap(find.text('Completed'));
         await tester.pumpAndSettle();
         await tester.tap(find.text('Home').last);
         await tester.pumpAndSettle();
-        await tester.tap(find.text('Bookings').last);
+        await tester.tap(find.byIcon(Icons.shopping_cart_outlined).first);
         await tester.pumpAndSettle();
         expect(find.byType(MyRentalsScreen), findsOneWidget);
         expect(find.text('MacBook Pro M3'), findsOneWidget);

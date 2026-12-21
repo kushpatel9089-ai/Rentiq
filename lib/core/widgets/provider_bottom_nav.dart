@@ -1,6 +1,8 @@
 import 'package:material_ui/material_ui.dart';
 import '../constants/app_spacing.dart';
 import '../theme/app_colors.dart';
+import '../theme/app_radius.dart';
+import '../theme/app_shadows.dart';
 import '../theme/app_text_styles.dart';
 
 /// Bottom navigation configurations matching the three bar variants in the design sheets.
@@ -131,47 +133,78 @@ class ProviderBottomNav extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final items = _items;
-    return Container(
-      decoration: const BoxDecoration(
-        color: AppColors.surface,
-        border: Border(top: BorderSide(color: AppColors.border, width: 1)),
-      ),
-      child: SafeArea(
-        top: false,
-        child: SizedBox(
-          height: AppSpacing.bottomNavHeight,
+    return SafeArea(
+      top: false,
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(
+          AppSpacing.floatingNavMargin,
+          4,
+          AppSpacing.floatingNavMargin,
+          AppSpacing.sm,
+        ),
+        child: Container(
+          height: AppSpacing.floatingNavHeight,
+          padding: const EdgeInsets.all(6),
+          decoration: BoxDecoration(
+            color: AppColors.surface,
+            borderRadius: AppRadius.brPill,
+            boxShadow: AppShadows.floatingNav,
+            border: Border.all(
+              color: AppColors.borderLight.withValues(alpha: 0.7),
+            ),
+          ),
           child: Row(
             children: List.generate(items.length, (i) {
               final item = items[i];
               final isSelected = i == activeIndex;
-              final color =
-                  isSelected ? AppColors.primaryDark : AppColors.textMuted;
+              final color = isSelected
+                  ? AppColors.providerHeaderNavy
+                  : AppColors.textInk;
               return Expanded(
-                child: InkWell(
-                  onTap: () => onSelectRoute(item.route),
-                  child: Column(
-                    mainAxisAlignment: MainAxisAlignment.center,
-                    children: [
-                      Icon(
-                        isSelected ? item.activeIcon : item.icon,
-                        size: 22,
-                        color: color,
+                child: Semantics(
+                  selected: isSelected,
+                  button: true,
+                  label: item.label,
+                  child: InkWell(
+                    borderRadius: AppRadius.brPill,
+                    onTap: () => onSelectRoute(item.route),
+                    child: AnimatedContainer(
+                      duration: const Duration(milliseconds: 220),
+                      curve: Curves.easeOutCubic,
+                      constraints: const BoxConstraints(
+                        minHeight: AppSpacing.minTapTarget,
                       ),
-                      const SizedBox(height: 4),
-                      Text(
-                        item.label,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: AppTextStyles.caption.copyWith(
-                          color: isSelected
-                              ? AppColors.textPrimary
-                              : AppColors.textSecondary,
-                          fontVariations: [
-                            FontVariation('wght', isSelected ? 600 : 400),
-                          ],
-                        ),
+                      decoration: BoxDecoration(
+                        color: isSelected
+                            ? AppColors.navActivePillBg
+                            : AppColors.transparent,
+                        borderRadius: AppRadius.brPill,
                       ),
-                    ],
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        mainAxisAlignment: MainAxisAlignment.center,
+                        children: [
+                          Icon(
+                            isSelected ? item.activeIcon : item.icon,
+                            size: 22,
+                            color: color,
+                          ),
+                          const SizedBox(height: 2),
+                          Text(
+                            item.label,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: AppTextStyles.caption.copyWith(
+                              fontSize: 10.5,
+                              color: color,
+                              fontWeight: isSelected
+                                  ? FontWeight.w700
+                                  : FontWeight.w500,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
                   ),
                 ),
               );

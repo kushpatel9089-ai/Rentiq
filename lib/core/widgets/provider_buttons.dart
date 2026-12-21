@@ -11,7 +11,7 @@ class ProviderPrimaryButton extends StatelessWidget {
     required this.onPressed,
     this.showArrow = false,
     this.height = 48,
-    this.backgroundColor = AppColors.primaryDark,
+    this.backgroundColor = AppColors.providerHeaderNavy,
     this.foregroundColor = AppColors.surface,
     this.fullWidth = true,
     this.horizontalPadding = 20,
@@ -78,7 +78,7 @@ class ProviderOutlinedButton extends StatelessWidget {
     required this.label,
     required this.onPressed,
     this.height = 42,
-    this.borderColor = AppColors.primaryDark,
+    this.borderColor = AppColors.providerHeaderNavy,
     this.fullWidth = true,
   });
 

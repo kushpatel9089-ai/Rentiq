@@ -4,6 +4,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:rentiq/app.dart';
 import 'package:rentiq/core/constants/app_strings.dart';
+import 'package:rentiq/core/widgets/floating_bottom_nav.dart';
 import 'package:rentiq/core/widgets/rent_brand_logo.dart';
 import 'package:rentiq/features/auth/data/session_storage.dart';
 import 'package:rentiq/features/auth/domain/auth_state.dart';
@@ -252,7 +253,8 @@ void main() {
       await tester.pump(const Duration(milliseconds: 1600));
       await tester.pumpAndSettle();
       expect(find.byType(HomeScreen), findsOneWidget);
-      expect(find.text(AppStrings.appTitle), findsOneWidget);
+      expect(find.byType(FloatingRentiqNav), findsOneWidget);
+      expect(find.text('Select rental dates'), findsOneWidget);
       expect(find.textContaining('Hello,'), findsNothing);
     },
   );
