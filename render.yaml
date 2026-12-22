@@ -40,3 +40,9 @@ services:
         sync: false
       - key: RAZORPAY_WEBHOOK_SECRET
         sync: false
+      - key: TRACKING_FAST_TEST_MODE
+        value: "false"
+      - key: MAX_RENTAL_DAYS
+        value: "90"
+      - key: CRON_SECRET
+        sync: false
