@@ -21,7 +21,7 @@ abstract class CatalogRepository {
   Stream<List<CategoryItem>> watchCategories();
   Stream<List<BannerItem>> watchBanners();
   Stream<List<SaleCampaign>> watchActiveSales();
-  Stream<List<Product>> watchProducts({int limit = 30});
+  Stream<List<Product>> watchProducts({int limit = 150});
   Stream<Product?> watchProductById(String id);
   Stream<List<ProductReview>> watchProductReviews(String productId);
   Future<PaginatedProductsResult> fetchProductsPage({
@@ -72,7 +72,7 @@ class FirestoreCatalogRepository implements CatalogRepository {
   }
 
   @override
-  Stream<List<Product>> watchProducts({int limit = 30}) {
+  Stream<List<Product>> watchProducts({int limit = 150}) {
     if (Firebase.apps.isEmpty) return Stream.value(const []);
     return _db
         .collection('products')

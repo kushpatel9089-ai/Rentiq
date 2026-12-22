@@ -38,7 +38,7 @@ final activeSalesProvider = StreamProvider<List<SaleCampaign>>((ref) {
 });
 
 final productsProvider = StreamProvider<List<Product>>((ref) {
-  return ref.read(catalogRepositoryProvider).watchProducts(limit: 40);
+  return ref.read(catalogRepositoryProvider).watchProducts(limit: 150);
 });
 
 final productByIdProvider =
