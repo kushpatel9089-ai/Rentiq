@@ -31,6 +31,19 @@ const {
   CATALOG_BY_CATEGORY_KEY,
   generateFallbackProducts,
 } = require('./seed-products-data');
+const {
+  IMAGE_PROMPT_VERSION,
+  DEFAULT_DAILY_NEURON_BUDGET,
+  DEFAULT_GEN_SIZE,
+  DEFAULT_OUTPUT_SIZE,
+  loadEnvFile,
+  buildProductImagePrompts,
+  hashToSeed,
+  buildCacheKey,
+  modifyPromptForAttempt,
+  getProvider,
+  ImageGenSession,
+} = require('./lib/imageGen');
 
 const SEED_BATCH_ID = 'products-seed-2026-12';
 const SEED_CREATED_BY = 'seed-script';
@@ -52,6 +65,15 @@ function parseArgs(argv) {
     cleanup: false,
     confirmProd: false,
     skipImageVerify: false,
+    generateImages: false,
+    maxImages: Infinity,
+    maxNeurons: Number(process.env.DAILY_NEURON_BUDGET || DEFAULT_DAILY_NEURON_BUDGET),
+    onlyCategory: '',
+    regenerate: '',
+    concurrency: 2,
+    imagesPerProduct: 3,
+    imageFormat: 'jpeg',
+    samplePerCat: 0,
     categoriesFile: '',
     serviceAccountPath: '',
     assetsDir: path.resolve(__dirname, 'seed-assets'),
@@ -72,6 +94,40 @@ function parseArgs(argv) {
       opts.confirmProd = true;
     } else if (a === '--skip-image-verify') {
       opts.skipImageVerify = true;
+    } else if (a === '--generate-images') {
+      opts.generateImages = true;
+    } else if (a === '--max-images' && argv[i + 1]) {
+      opts.maxImages = Number(argv[++i]);
+    } else if (a.startsWith('--max-images=')) {
+      opts.maxImages = Number(a.slice('--max-images='.length));
+    } else if (a === '--max-neurons' && argv[i + 1]) {
+      opts.maxNeurons = Number(argv[++i]);
+    } else if (a.startsWith('--max-neurons=')) {
+      opts.maxNeurons = Number(a.slice('--max-neurons='.length));
+    } else if (a === '--only-category' && argv[i + 1]) {
+      opts.onlyCategory = String(argv[++i]).trim();
+    } else if (a.startsWith('--only-category=')) {
+      opts.onlyCategory = a.slice('--only-category='.length).trim();
+    } else if (a === '--regenerate' && argv[i + 1]) {
+      opts.regenerate = String(argv[++i]).trim();
+    } else if (a.startsWith('--regenerate=')) {
+      opts.regenerate = a.slice('--regenerate='.length).trim();
+    } else if (a === '--concurrency' && argv[i + 1]) {
+      opts.concurrency = Math.max(1, Math.min(6, Math.round(Number(argv[++i]) || 2)));
+    } else if (a.startsWith('--concurrency=')) {
+      opts.concurrency = Math.max(1, Math.min(6, Math.round(Number(a.slice('--concurrency='.length)) || 2)));
+    } else if (a === '--images-per-product' && argv[i + 1]) {
+      opts.imagesPerProduct = Math.max(1, Math.min(4, Math.round(Number(argv[++i]) || 3)));
+    } else if (a.startsWith('--images-per-product=')) {
+      opts.imagesPerProduct = Math.max(1, Math.min(4, Math.round(Number(a.slice('--images-per-product='.length)) || 3)));
+    } else if (a === '--image-format' && argv[i + 1]) {
+      opts.imageFormat = String(argv[++i]).trim().toLowerCase();
+    } else if (a.startsWith('--image-format=')) {
+      opts.imageFormat = a.slice('--image-format='.length).trim().toLowerCase();
+    } else if (a === '--sample-per-cat' && argv[i + 1]) {
+      opts.samplePerCat = Math.max(0, Math.round(Number(argv[++i]) || 0));
+    } else if (a.startsWith('--sample-per-cat=')) {
+      opts.samplePerCat = Math.max(0, Math.round(Number(a.slice('--sample-per-cat='.length)) || 0));
     } else if (a === '--env' && argv[i + 1]) {
       opts.env = String(argv[++i]).toLowerCase();
     } else if (a.startsWith('--env=')) {
@@ -87,15 +143,24 @@ function parseArgs(argv) {
 Usage: node backend/tools/seed-products.js [options]
 
 Options:
-  --dry-run                Preview all documents without writing (default)
-  --env dev|prod           Target environment (default: dev)
-  --commit                 Actually write provider, images, products & counts
-  --confirm-prod           Required alongside --env prod --commit / --cleanup
-  --cleanup                Delete ONLY docs & uploaded images from ${SEED_BATCH_ID}
-  --categories-file <path> Read categories from local JSON snapshot (dry-run)
-  --service-account <path> Explicit Firebase service account JSON path
-  --assets-dir <path>      Local images dir (default: backend/tools/seed-assets)
-  --skip-image-verify      Skip HTTP 200 content-type verification pass
+  --dry-run                  Preview all documents/prompts without writing (default)
+  --env dev|prod             Target environment (default: dev)
+  --commit                   Actually write provider, images, products & counts
+  --confirm-prod             Required alongside --env prod --commit / --cleanup
+  --cleanup                  Delete ONLY docs & uploaded images from ${SEED_BATCH_ID}
+  --generate-images          Generate AI product images (Cloudflare Workers AI free tier)
+  --max-images <N>           Hard cap on new AI API image calls for this run
+  --max-neurons <N>          Daily neuron safety cap (default: ${DEFAULT_DAILY_NEURON_BUDGET})
+  --only-category <slug|id>  Limit run to a single category slug or Firestore ID
+  --regenerate <productId>   Force-regenerate images for one specific product ID
+  --concurrency <N>          Parallel product workers for AI generation (default: 2, max: 6)
+  --images-per-product <3|4> Number of view angles per product (default: 3)
+  --image-format <jpeg|webp> Post-processed output format (default: jpeg)
+  --sample-per-cat <N>       Only process first N products per category (e.g. 3 for review)
+  --categories-file <path>   Read categories from local JSON snapshot (dry-run)
+  --service-account <path>   Explicit Firebase service account JSON path
+  --assets-dir <path>        Local images dir (default: backend/tools/seed-assets)
+  --skip-image-verify        Skip HTTP 200 content-type verification pass
 `);
       process.exit(0);
     }
@@ -103,6 +168,15 @@ Options:
 
   if (!['dev', 'prod'].includes(opts.env)) {
     throw new Error(`Invalid --env "${opts.env}". Use "dev" or "prod".`);
+  }
+  if (!['jpeg', 'webp'].includes(opts.imageFormat)) {
+    throw new Error(`Invalid --image-format "${opts.imageFormat}". Use "jpeg" or "webp".`);
+  }
+  if (opts.maxImages !== Infinity && (!Number.isFinite(opts.maxImages) || opts.maxImages < 0)) {
+    throw new Error(`Invalid --max-images "${opts.maxImages}". Provide a non-negative integer.`);
+  }
+  if (!Number.isFinite(opts.maxNeurons) || opts.maxNeurons < 0) {
+    throw new Error(`Invalid --max-neurons "${opts.maxNeurons}". Provide a non-negative number.`);
   }
   return opts;
 }
@@ -441,12 +515,12 @@ async function uploadBufferToCloudinary(buffer, filename, folder, cloudCfg) {
   const signature = crypto.createHash('sha1').update(paramsToSign).digest('hex');
 
   const form = new FormData();
-  const isSvg = filename.endsWith('.svg');
-  form.append(
-    'file',
-    new Blob([buffer], { type: isSvg ? 'image/svg+xml' : 'image/jpeg' }),
-    filename,
-  );
+  const mimeType = filename.endsWith('.svg')
+    ? 'image/svg+xml'
+    : filename.endsWith('.webp')
+      ? 'image/webp'
+      : 'image/jpeg';
+  form.append('file', new Blob([buffer], { type: mimeType }), filename);
   form.append('api_key', cloudCfg.apiKey);
   form.append('timestamp', String(timestamp));
   form.append('folder', folder);
@@ -691,14 +765,392 @@ async function runCleanup(opts, adminCtx) {
 }
 
 // ---------------------------------------------------------------------------
+// Bounded concurrency runner + AI image generation workflow
+// ---------------------------------------------------------------------------
+async function runWithConcurrency(items, concurrency, workerFn, shouldStop) {
+  let cursor = 0;
+  async function worker() {
+    while (cursor < items.length) {
+      if (shouldStop && shouldStop()) return;
+      const idx = cursor;
+      cursor += 1;
+      await workerFn(items[idx], idx);
+    }
+  }
+  const workers = Array.from({ length: Math.min(concurrency, items.length || 1) }, () => worker());
+  await Promise.all(workers);
+}
+
+function hasValidAiImages(existingDoc, minCount) {
+  if (!existingDoc || existingDoc.imageSource !== 'ai-generated') return false;
+  const imgs = Array.isArray(existingDoc.images) ? existingDoc.images : [];
+  if (imgs.length < minCount) return false;
+  return imgs.every((u) => typeof u === 'string' && u.startsWith('https://') && !/\.svg(\?|$)/i.test(u));
+}
+
+async function runAiImageWorkflow({ opts, activeCategories, adminCtx, cloudCfg, providerDoc, nowIso }) {
+  const provider = getProvider();
+  const perImg = provider.estimateUsage({
+    width: DEFAULT_GEN_SIZE,
+    height: DEFAULT_GEN_SIZE,
+    steps: provider.defaultSteps,
+  });
+
+  // Load existing seeded docs (only when Admin SDK is available) for resumable skipping
+  const existingDocsById = {};
+  if (adminCtx) {
+    const snap = await adminCtx.db.collection('products').where('seedBatchId', '==', SEED_BATCH_ID).get();
+    for (const d of snap.docs) {
+      existingDocsById[d.id] = d.data();
+    }
+  }
+
+  // Build target task list honoring --only-category, --sample-per-cat, and --regenerate
+  const targets = [];
+  for (let cIdx = 0; cIdx < activeCategories.length; cIdx += 1) {
+    const cat = activeCategories[cIdx];
+    const catSlug = slugify(cat.name) || cat.id.toLowerCase();
+    const { items } = resolveCatalogItemsForCategory(cat);
+    const limit = opts.samplePerCat > 0 ? Math.min(opts.samplePerCat, items.length) : items.length;
+
+    for (let i = 0; i < limit; i += 1) {
+      const item = items[i];
+      const nn = String(i + 1).padStart(2, '0');
+      const productId = `seed_${catSlug}_${nn}`;
+      if (opts.regenerate && productId !== opts.regenerate) continue;
+
+      const prompts = buildProductImagePrompts(item, cat.name, opts.imagesPerProduct);
+      const city = CITIES[(cIdx * 3 + i) % CITIES.length];
+      targets.push({
+        productId,
+        cat,
+        catSlug,
+        item,
+        city,
+        indexInCat: i,
+        prompts,
+        existing: existingDocsById[productId] || null,
+      });
+    }
+  }
+
+  if (opts.regenerate && targets.length === 0) {
+    throw new Error(`Product "${opts.regenerate}" not found in selected categories.`);
+  }
+
+  const skippedAlreadyAi = [];
+  const pending = [];
+  for (const t of targets) {
+    if (!opts.regenerate && hasValidAiImages(t.existing, opts.imagesPerProduct)) {
+      skippedAlreadyAi.push(t.productId);
+    } else {
+      pending.push(t);
+    }
+  }
+
+  console.log('--- AI IMAGE GENERATION PLAN ---');
+  console.log(`Provider: ${provider.name} | Model: ${provider.model} | Steps: ${perImg.steps}`);
+  console.log(`Output: ${DEFAULT_GEN_SIZE}x${DEFAULT_GEN_SIZE} -> sharp upscale/pad to ${DEFAULT_OUTPUT_SIZE}x${DEFAULT_OUTPUT_SIZE} ${opts.imageFormat.toUpperCase()} (q85)`);
+  console.log(`Images/product: ${opts.imagesPerProduct} | Concurrency: ${opts.concurrency} | Prompt version: ${IMAGE_PROMPT_VERSION}`);
+  console.log(`Targets matched: ${targets.length} | Already AI-generated (skipped): ${skippedAlreadyAi.length} | Pending: ${pending.length}`);
+  console.log(`Per-image neurons: ${perImg.neurons} (ref overage: $${perImg.overageUsd.toFixed(5)}) | Daily free cap: 10,000 Neurons (script buffer cap: ${opts.maxNeurons})`);
+
+  const totalPendingImages = pending.length * opts.imagesPerProduct;
+  const estMaxApiImages = Math.min(totalPendingImages, opts.maxImages);
+  const estTotalNeurons = totalPendingImages * perImg.neurons;
+  const estFreeDays = opts.maxNeurons > 0 ? Math.ceil(estTotalNeurons / opts.maxNeurons) : 1;
+  const estOverageUsd = (estTotalNeurons / 1000) * 0.011;
+
+  console.log(`Total pending image slots: ${totalPendingImages} | Run --max-images cap: ${opts.maxImages === Infinity ? 'none' : opts.maxImages}`);
+  console.log(`Estimated full run: ${estTotalNeurons.toFixed(1)} Neurons (~${estFreeDays} free daily run(s) at ${opts.maxNeurons}/day) | Free tier cost: $0.00 (paid overage equiv: $${estOverageUsd.toFixed(2)})\n`);
+
+  // DRY-RUN: print exact prompt for every pending image and generate NOTHING
+  if (!opts.commit) {
+    const cacheDir = path.resolve(__dirname, '.image-cache');
+    let cachedCount = 0;
+    console.log('--- EXACT PROMPTS (DRY-RUN — NO IMAGES GENERATED) ---');
+    for (const t of pending) {
+      console.log(`\n[${t.productId}] ${t.item.title} (${t.cat.name})`);
+      for (const p of t.prompts) {
+        const seed = hashToSeed(`${t.productId}|v${p.viewIndex}|a0|`);
+        const promptAttempt0 = modifyPromptForAttempt(p.prompt, 0);
+        const key = buildCacheKey({
+          provider: provider.name,
+          model: provider.model,
+          prompt: promptAttempt0,
+          width: DEFAULT_GEN_SIZE,
+          height: DEFAULT_GEN_SIZE,
+          steps: perImg.steps,
+          seed,
+        });
+        const hit = !opts.regenerate && fs.existsSync(path.join(cacheDir, `${key}.png`));
+        if (hit) cachedCount += 1;
+        console.log(`  (${p.viewIndex + 1}) [${p.viewKey}]${hit ? ' [CACHE HIT]' : ''} seed=${seed}`);
+        console.log(`      ${p.prompt}`);
+      }
+    }
+    console.log(`\n[DRY-RUN COMPLETE] Cached locally: ${cachedCount}/${totalPendingImages} | Would call API for up to: ${Math.max(0, Math.min(totalPendingImages - cachedCount, estMaxApiImages))} image(s).`);
+    console.log('Zero writes were made to Cloudflare, Cloudinary, or Firestore.');
+    return;
+  }
+
+  // COMMIT: verify credentials & sharp upfront before spending any quota
+  if (!provider.isConfigured()) {
+    throw new Error(
+      'Missing Cloudflare credentials. Set CLOUDFLARE_ACCOUNT_ID and CLOUDFLARE_API_TOKEN in backend/.env or your shell.',
+    );
+  }
+  if (!cloudCfg) {
+    throw new Error(
+      'Missing Cloudinary credentials (CLOUDINARY_CLOUD_NAME, CLOUDINARY_API_KEY, CLOUDINARY_API_SECRET).',
+    );
+  }
+  if (pending.length === 0) {
+    console.log('\nAll targeted products already have valid AI-generated images. Nothing to do.');
+    return;
+  }
+
+  // Ensure Rentiq Official provider doc exists when seeding fresh items
+  const hasNewProducts = pending.some((t) => !t.existing);
+  if (hasNewProducts) {
+    await adminCtx.db.collection('providers').doc(SEED_PROVIDER_ID).set(providerDoc, { merge: true });
+  }
+
+  const session = new ImageGenSession({
+    provider,
+    maxImages: opts.maxImages,
+    maxNeurons: opts.maxNeurons,
+    format: opts.imageFormat,
+    quality: 85,
+    outputSize: DEFAULT_OUTPUT_SIZE,
+    genSize: DEFAULT_GEN_SIZE,
+    steps: perImg.steps,
+    bypassCache: Boolean(opts.regenerate),
+    seedSalt: opts.regenerate ? String(Date.now()) : '',
+  });
+
+  const folder = `products/${SEED_PROVIDER_ID}`;
+  const updatedProducts = [];
+  const reviewProducts = [];
+  const upscaledProducts = [];
+  const verifyFailures = [];
+  let stopRequested = false;
+  let fatalError = null;
+  let deletedOldAssets = 0;
+
+  await runWithConcurrency(
+    pending,
+    opts.concurrency,
+    async (t) => {
+      if (stopRequested) return;
+      const urls = [];
+      const publicIds = [];
+      const credits = [];
+      let needsReview = false;
+      let productUpscaled = false;
+
+      for (const p of t.prompts) {
+        if (stopRequested) return;
+        let slotRes;
+        try {
+          slotRes = await session.generateProcessedSlot({
+            productId: t.productId,
+            viewIndex: p.viewIndex,
+            basePrompt: p.prompt,
+          });
+        } catch (err) {
+          if (err.isQuotaExhausted || err.isBudgetCap) {
+            stopRequested = true;
+            console.log(`\n[STOP] ${err.message}`);
+            return;
+          }
+          fatalError = err;
+          stopRequested = true;
+          return;
+        }
+
+        if (!slotRes.ok) {
+          needsReview = true;
+          console.warn(`  [REVIEW] ${t.productId} view=${p.viewKey} failed after retries: ${slotRes.error}`);
+          continue;
+        }
+
+        if (slotRes.processed.upscaled) productUpscaled = true;
+
+        const filename = `${t.productId}_${p.viewIndex + 1}.${slotRes.processed.extension}`;
+        const uploaded = await uploadBufferToCloudinary(
+          slotRes.processed.buffer,
+          filename,
+          folder,
+          cloudCfg,
+        );
+
+        if (!opts.skipImageVerify) {
+          const ok = await verifyImageUrl(uploaded.url);
+          if (!ok) {
+            verifyFailures.push(`${t.productId}: ${uploaded.url}`);
+            console.warn(`  [WARN] HTTP 200 image verify failed: ${t.productId} -> ${uploaded.url}`);
+          }
+        }
+
+        urls.push(uploaded.url);
+        publicIds.push(uploaded.publicId);
+        credits.push({
+          source: 'ai-generated',
+          view: p.viewKey,
+          model: slotRes.model,
+          fromCache: slotRes.fromCache,
+        });
+        console.log(
+          `  [OK] ${t.productId} [${p.viewKey}] ${slotRes.processed.originalWidth}x${slotRes.processed.originalHeight}` +
+            ` -> ${slotRes.processed.width}x${slotRes.processed.height} ${slotRes.processed.format.toUpperCase()}` +
+            ` (${Math.round(slotRes.processed.bytes / 1024)}KB)${slotRes.fromCache ? ' [cache]' : ''}`,
+        );
+      }
+
+      if (urls.length === 0) {
+        if (!stopRequested) {
+          reviewProducts.push(t.productId);
+          await adminCtx.db.collection('products').doc(t.productId).set(
+            { imageNeedsReview: true, updatedAt: new Date().toISOString() },
+            { merge: true },
+          );
+        }
+        return;
+      }
+
+      if (productUpscaled) upscaledProducts.push(t.productId);
+      if (needsReview || urls.length < t.prompts.length) {
+        needsReview = true;
+        reviewProducts.push(t.productId);
+      }
+
+      const generatedAt = new Date().toISOString();
+      const imagePatch = {
+        images: urls,
+        imageUrl: urls[0],
+        imagePublicIds: publicIds,
+        imageCredits: credits,
+        imageSource: 'ai-generated',
+        imageModel: provider.model,
+        imageGeneratedAt: generatedAt,
+        imagePromptVersion: IMAGE_PROMPT_VERSION,
+        imageNeedsReview: needsReview,
+        updatedAt: generatedAt,
+      };
+
+      if (t.existing) {
+        await adminCtx.db.collection('products').doc(t.productId).set(imagePatch, { merge: true });
+      } else {
+        const tags = [t.cat.name, SEED_PROVIDER_NAME, t.city, t.item.subType].filter(Boolean);
+        const keywords = buildSearchKeywords(t.item.title, t.cat.name, SEED_PROVIDER_NAME, [
+          t.city,
+          t.item.subType,
+          ...Object.values(t.item.specifications || {}),
+        ]);
+        await adminCtx.db.collection('products').doc(t.productId).set(
+          {
+            id: t.productId,
+            title: t.item.title,
+            shortName: t.item.shortName,
+            sku: skuCode(t.catSlug, t.indexInCat + 1),
+            description: t.item.description,
+            categoryId: t.cat.id,
+            categoryName: t.cat.name,
+            providerId: SEED_PROVIDER_ID,
+            providerName: SEED_PROVIDER_NAME,
+            providerStatus: 'live',
+            ownerLocation: t.city,
+            condition: t.item.condition,
+            specifications: t.item.specifications,
+            specs: formatSpecsString(t.item.specifications),
+            pricePerDay: t.item.pricePerDay,
+            pricePerWeek: t.item.pricePerWeek,
+            pricePerMonth: t.item.pricePerMonth,
+            depositAmount: t.item.depositAmount,
+            stock: t.item.stock,
+            available: true,
+            instantBooking: true,
+            status: 'live',
+            featured: false,
+            rating: 0,
+            reviewCount: 0,
+            bookingCount: 0,
+            isFlashSale: false,
+            isTopValueDeal: false,
+            blockedDates: [],
+            bookedDates: [],
+            tags,
+            searchKeywords: keywords,
+            ...imagePatch,
+            isSeed: true,
+            isDemo: true,
+            seedBatchId: SEED_BATCH_ID,
+            createdBy: SEED_CREATED_BY,
+            createdAt: nowIso,
+          },
+          { merge: true },
+        );
+      }
+
+      // Clean up replaced old placeholder SVG assets so Cloudinary stays tidy
+      const oldPubIds = Array.isArray(t.existing?.imagePublicIds) ? t.existing.imagePublicIds : [];
+      const newSet = new Set(publicIds);
+      for (const oldId of oldPubIds) {
+        if (!newSet.has(oldId)) {
+          const ok = await deleteCloudinaryPublicId(oldId, cloudCfg);
+          if (ok) deletedOldAssets += 1;
+        }
+      }
+
+      updatedProducts.push(t.productId);
+    },
+    () => stopRequested,
+  );
+
+  // Refresh category counts if any brand-new product docs were created
+  if (hasNewProducts && updatedProducts.length > 0) {
+    const countOps = [];
+    for (const cat of activeCategories) {
+      const snap = await adminCtx.db.collection('products').where('categoryId', '==', cat.id).get();
+      countOps.push({
+        type: 'update',
+        ref: adminCtx.db.collection('categories').doc(cat.id),
+        data: { count: snap.size, updatedAt: new Date().toISOString() },
+      });
+    }
+    await commitOpsInBatches(adminCtx.db, countOps);
+  }
+
+  console.log('\n--- AI IMAGE RUN SUMMARY ---');
+  console.log(`Products updated: ${updatedProducts.length}`);
+  console.log(`Products skipped (already AI): ${skippedAlreadyAi.length}`);
+  console.log(`Products needing review: ${reviewProducts.length}${reviewProducts.length ? ` (${reviewProducts.join(', ')})` : ''}`);
+  console.log(`Products upscaled (${DEFAULT_GEN_SIZE} -> ${DEFAULT_OUTPUT_SIZE}): ${upscaledProducts.length}`);
+  console.log(`API images generated: ${session.stats.apiGenerated} | Cache hits: ${session.stats.cacheHits} | Failed slots: ${session.stats.failedSlots}`);
+  console.log(`Old Cloudinary assets cleaned: ${deletedOldAssets} | HTTP verify failures: ${verifyFailures.length}`);
+  console.log(`Estimated Neurons used: ${session.stats.neuronsUsed.toFixed(1)} | Free tier cost: $0.00 (overage equiv: $${session.stats.overageUsdEquiv.toFixed(4)})`);
+  if (session.stats.stoppedBy) {
+    console.log(`Stopped safely by: ${session.stats.stoppedBy}. Re-run the exact same command tomorrow after 00:00 UTC to resume!`);
+  }
+  if (fatalError) {
+    throw fatalError;
+  }
+}
+
+// ---------------------------------------------------------------------------
 // Main seed / dry-run flow
 // ---------------------------------------------------------------------------
 async function main() {
+  const envInfo = loadEnvFile();
   const opts = parseArgs(process.argv.slice(2));
 
   console.log('===================================================================');
   console.log(`Rentiq Product Seeder | batch="${SEED_BATCH_ID}" | env=${opts.env}`);
-  console.log(`Mode: ${opts.cleanup ? 'CLEANUP' : opts.commit ? 'COMMIT (WRITES ENABLED)' : 'DRY-RUN (NO WRITES)'}`);
+  console.log(`Mode: ${opts.cleanup ? 'CLEANUP' : opts.commit ? 'COMMIT (WRITES ENABLED)' : 'DRY-RUN (NO WRITES)'}${opts.generateImages ? ' + AI IMAGES' : ''}`);
+  if (envInfo.loaded) {
+    console.log(`Loaded .env: backend/.env (${envInfo.keysCount} unset var(s) populated)`);
+  }
   console.log('REMINDER: Back up Firestore before running --commit on production:');
   console.log('  gcloud firestore export gs://<your-backup-bucket>/pre-seed-2026-12');
   console.log('===================================================================\n');
@@ -747,11 +1199,25 @@ async function main() {
 
   rawCategories.sort((a, b) => Number(a.sortOrder ?? 999) - Number(b.sortOrder ?? 999));
 
-  const activeCategories = rawCategories.filter((c) => (c.status || 'active') === 'active');
+  let activeCategories = rawCategories.filter((c) => (c.status || 'active') === 'active');
   const inactiveCategories = rawCategories.filter((c) => (c.status || 'active') !== 'active');
 
+  if (opts.onlyCategory) {
+    const filterKey = slugify(opts.onlyCategory);
+    const matched = activeCategories.filter(
+      (c) =>
+        slugify(c.name) === filterKey ||
+        String(c.id || '').toLowerCase() === opts.onlyCategory.toLowerCase(),
+    );
+    if (matched.length === 0) {
+      const avail = activeCategories.map((c) => `${slugify(c.name)} (${c.id})`).join(', ');
+      throw new Error(`No active category matched --only-category "${opts.onlyCategory}". Available: ${avail}`);
+    }
+    activeCategories = matched;
+  }
+
   console.log(`Target: ${targetLabel}`);
-  console.log(`Categories found: ${rawCategories.length} total (${activeCategories.length} active, ${inactiveCategories.length} inactive)`);
+  console.log(`Categories found: ${rawCategories.length} total (${activeCategories.length} selected active, ${inactiveCategories.length} inactive)`);
   if (inactiveCategories.length > 0) {
     console.log('Skipped inactive categories:', inactiveCategories.map((c) => `${c.name} (${c.id}, status=${c.status})`).join(', '));
   }
@@ -761,19 +1227,6 @@ async function main() {
   }
 
   const cloudCfg = getCloudinaryConfig();
-  const hasImageApi = Boolean(process.env.UNSPLASH_ACCESS_KEY || process.env.PEXELS_API_KEY);
-  console.log(
-    `Image pipeline: local(${fs.existsSync(opts.assetsDir) ? 'present' : 'missing'}) -> api(${
-      process.env.UNSPLASH_ACCESS_KEY ? 'unsplash' : process.env.PEXELS_API_KEY ? 'pexels' : 'none'
-    }) -> neutral SVG placeholders | Cloudinary upload: ${cloudCfg ? 'configured' : 'NOT configured'}\n`,
-  );
-
-  if (opts.commit && !cloudCfg) {
-    throw new Error(
-      'CLOUDINARY_CLOUD_NAME, CLOUDINARY_API_KEY, and CLOUDINARY_API_SECRET are required for --commit so images upload cleanly (matching Rentiq StorageService).',
-    );
-  }
-
   const nowIso = new Date().toISOString();
   const providerDoc = {
     id: SEED_PROVIDER_ID,
@@ -809,6 +1262,24 @@ async function main() {
     createdAt: nowIso,
     updatedAt: nowIso,
   };
+
+  if (opts.generateImages) {
+    await runAiImageWorkflow({ opts, activeCategories, adminCtx, cloudCfg, providerDoc, nowIso });
+    return;
+  }
+
+  const hasImageApi = Boolean(process.env.UNSPLASH_ACCESS_KEY || process.env.PEXELS_API_KEY);
+  console.log(
+    `Image pipeline: local(${fs.existsSync(opts.assetsDir) ? 'present' : 'missing'}) -> api(${
+      process.env.UNSPLASH_ACCESS_KEY ? 'unsplash' : process.env.PEXELS_API_KEY ? 'pexels' : 'none'
+    }) -> neutral SVG placeholders | Cloudinary upload: ${cloudCfg ? 'configured' : 'NOT configured'}\n`,
+  );
+
+  if (opts.commit && !cloudCfg) {
+    throw new Error(
+      'CLOUDINARY_CLOUD_NAME, CLOUDINARY_API_KEY, and CLOUDINARY_API_SECRET are required for --commit so images upload cleanly (matching Rentiq StorageService).',
+    );
+  }
 
   const plannedDocs = [];
   const summaryRows = [];

@@ -15,10 +15,54 @@ Never commit keys or `.env` files to git. Pass secrets via shell environment var
 | `CLOUDINARY_CLOUD_NAME` | `--commit` | Required for product image uploads (Rentiq uses Cloudinary Free Tier, not Firebase Storage) |
 | `CLOUDINARY_API_KEY` | `--commit` | Same Cloudinary project as Render backend |
 | `CLOUDINARY_API_SECRET` | `--commit` | Used to sign uploads & delete assets on `--cleanup` |
-| `UNSPLASH_ACCESS_KEY` *(optional)* | Real stock images | Official Unsplash API (saves photographer attribution in `imageCredits`) |
-| `PEXELS_API_KEY` *(optional)* | Real stock images | Official Pexels API fallback if Unsplash key is unset |
+| `IMAGE_GEN_PROVIDER` *(optional)* | `--generate-images` | Default `cloudflare` (free daily tier) |
+| `CLOUDFLARE_ACCOUNT_ID` | `--generate-images --commit` | Cloudflare dashboard → Workers & Pages → Account ID |
+| `CLOUDFLARE_API_TOKEN` | `--generate-images --commit` | Token with **Workers AI: Read** permission (no card needed) |
+| `CLOUDFLARE_IMAGE_MODEL` *(optional)* | `--generate-images` | Default `@cf/black-forest-labs/flux-1-schnell` |
+| `CLOUDFLARE_IMAGE_STEPS` *(optional)* | `--generate-images` | `1..8`, default `4` (~172.8 Neurons/img → ~55 free/day) |
+| `DAILY_NEURON_BUDGET` *(optional)* | `--generate-images` | Default `9500` (500-neuron buffer under 10,000/day free limit) |
+| `UNSPLASH_ACCESS_KEY` *(optional)* | Real stock images | Official Unsplash API (demo: 50 req/hr free) |
 
-Optional compression: run `npm install sharp` inside `backend/tools/` to auto-resize images to max **1600px** / **JPEG quality 85**.
+Put these in `backend/.env` (gitignored!) so you don't need to retype them in PowerShell. The script loads `backend/.env` automatically without overriding shell variables or printing secrets.
+
+Install `sharp` once inside `backend/tools/` for auto-trim, 1:1 padding (`#F2F3F5`), `1024→1600` lanczos3 upscaling, EXIF stripping, and JPEG/WebP quality 85 compression:
+
+```powershell
+npm --prefix backend/tools install sharp
+```
+
+## AI Image Generation (`--generate-images`, 100% Free Tier)
+
+Uses **Cloudflare Workers AI (`@cf/black-forest-labs/flux-1-schnell`)** — **10,000 free Neurons/day** (resets `00:00 UTC`, no credit card required).
+
+- At `4` steps (`1024×1024`), each image uses `172.8` Neurons → **~55 free images/day** inside the `9,500` safety budget.
+- Every original image is cached under `backend/tools/.image-cache/<hash>.png` (gitignored), so re-runs never burn quota twice.
+- Products already saved with `imageSource: "ai-generated"` are automatically skipped on subsequent daily runs — making it 100% resumable across days.
+- Old SVG placeholders on Cloudinary are deleted automatically after replacement succeeds.
+
+### AI Workflow Commands
+
+```powershell
+# 1. Dry-run: print exact prompts, cache hits, neurons & free daily runs (writes NOTHING)
+node backend/tools/seed-products.js --dry-run --generate-images --sample-per-cat 3
+
+# 2. Sample run (first 3 products of one category, hard-capped at 9 images)
+node backend/tools/seed-products.js --env prod --commit --confirm-prod --generate-images --only-category gaming_devices --max-images 9
+
+# 3. Full resumable daily run (stops safely at 9,500 Neurons; re-run tomorrow after 00:00 UTC)
+node backend/tools/seed-products.js --env prod --commit --confirm-prod --generate-images --concurrency 2
+
+# 4. Regenerate one specific product with fresh seeds
+node backend/tools/seed-products.js --env prod --commit --confirm-prod --generate-images --regenerate seed_gaming_devices_01
+
+# 5. Optional WebP output or 4 images/product
+node backend/tools/seed-products.js --env prod --commit --confirm-prod --generate-images --images-per-product 4 --image-format webp
+```
+
+Provenance fields written to each updated product (no API keys or raw prompts stored):
+`imageSource: "ai-generated"`, `imageModel`, `imageGeneratedAt`, `imagePromptVersion`, `imageNeedsReview`.
+
+*(Note: Without `--generate-images`, the script behaves identically to before.)*
 
 ## Image Precedence Order
 
