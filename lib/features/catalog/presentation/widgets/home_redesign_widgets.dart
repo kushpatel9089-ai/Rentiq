@@ -13,6 +13,7 @@ import '../../../../core/theme/app_typography.dart';
 import '../../../../core/utils/currency_formatter.dart';
 import '../../../../core/utils/rental_pricing.dart';
 import '../../../../core/widgets/high_quality_image.dart';
+import '../../../../core/widgets/product_cards.dart';
 import '../../../../core/widgets/section_header_two_tone.dart';
 import '../../domain/category.dart';
 import '../../domain/product.dart';
@@ -1139,6 +1140,12 @@ class HomeTrendingItemCard extends StatelessWidget {
                           ),
                         ),
                       ),
+                      if (product.isAiGenerated)
+                        const Positioned(
+                          top: 6,
+                          left: 6,
+                          child: AiImageLabel(compact: true),
+                        ),
                       Positioned(
                         top: 4,
                         right: 4,

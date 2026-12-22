@@ -220,6 +220,7 @@ class Product {
     this.isTopValueDeal = false,
     this.status = 'live',
     this.cities = const [],
+    this.imageSource,
   });
 
   final String id;
@@ -253,6 +254,7 @@ class Product {
   final bool isTopValueDeal;
   final String status;
   final List<String> cities;
+  final String? imageSource;
 
   /// True when the listing is active/live and can be rented or viewed.
   bool get isLiveListing {
@@ -267,6 +269,10 @@ class Product {
     return cities.any((c) => c.trim().toLowerCase() == target) ||
         ownerLocation.trim().toLowerCase().contains(target);
   }
+
+  /// True only for seeded/illustrative AI-generated photos; clears automatically
+  /// once a real provider uploads their own listing photos.
+  bool get isAiGenerated => imageSource == 'ai-generated';
 
   bool isDateUnavailable(DateTime day) {
     final key =
@@ -355,6 +361,7 @@ class Product {
       isTopValueDeal: map['isTopValueDeal'] as bool? ?? false,
       status: map['status']?.toString() ?? 'live',
       cities: List<String>.from(map['cities'] ?? const []),
+      imageSource: map['imageSource']?.toString().trim(),
       reviews: const [],
     );
   }

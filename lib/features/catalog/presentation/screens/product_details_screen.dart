@@ -14,6 +14,7 @@ import '../../../../core/widgets/app_header_bar.dart';
 import '../../../../core/widgets/circle_icon_button.dart';
 import '../../../../core/widgets/high_quality_image.dart';
 import '../../../../core/widgets/primary_pill_button.dart';
+import '../../../../core/widgets/product_cards.dart';
 import '../../../../core/widgets/segmented_pill_toggle.dart';
 import '../../../../core/widgets/state_views.dart';
 import '../../../../core/widgets/status_badge.dart';
@@ -230,6 +231,12 @@ class _ProductDetailsScreenState extends ConsumerState<ProductDetailsScreen> {
                                                         Icons.inventory_2_outlined,
                                                   ),
                                                 ),
+                                                if (product.isAiGenerated)
+                                                  const Positioned(
+                                                    top: 12,
+                                                    left: 12,
+                                                    child: AiImageLabel(),
+                                                  ),
                                                 if (gallery.length > 1)
                                                   Positioned(
                                                     left: 0,

@@ -12,6 +12,43 @@ import '../theme/app_typography.dart';
 import '../utils/currency_formatter.dart';
 import 'high_quality_image.dart';
 
+/// Subtle overlay pill displayed on AI-generated catalog photos so users know
+/// the picture is illustrative. Uses `IgnorePointer` so taps pass through.
+class AiImageLabel extends StatelessWidget {
+  const AiImageLabel({
+    super.key,
+    this.compact = false,
+  });
+
+  final bool compact;
+
+  @override
+  Widget build(BuildContext context) {
+    return IgnorePointer(
+      child: Container(
+        padding: EdgeInsets.symmetric(
+          horizontal: compact ? 6 : 8,
+          vertical: compact ? 2 : 3,
+        ),
+        decoration: BoxDecoration(
+          color: AppColors.textPrimary.withValues(alpha: 0.68),
+          borderRadius: BorderRadius.circular(AppSpacing.radiusPill),
+        ),
+        child: Text(
+          compact ? 'Illustrative' : 'Illustrative image',
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+          style: AppTypography.caption(color: AppColors.textOnDark).copyWith(
+            fontSize: compact ? 9 : 10.5,
+            fontWeight: FontWeight.w500,
+            height: 1.15,
+          ),
+        ),
+      ),
+    );
+  }
+}
+
 /// Horizontal category tile used on Screen 05 (Home) with larger artwork & selected state.
 class HomeCategoryTile extends StatelessWidget {
   const HomeCategoryTile({
@@ -539,6 +576,12 @@ class DealProductCard extends StatelessWidget {
                             onTap: onToggleWishlist,
                           ),
                         ),
+                        if (product.isAiGenerated)
+                          const Positioned(
+                            bottom: 6,
+                            left: 6,
+                            child: AiImageLabel(compact: true),
+                          ),
                       ],
                     ),
                   ),
@@ -686,6 +729,12 @@ class ProductGridCard extends StatelessWidget {
                             borderColor: heartAccentBorderColor,
                           ),
                         ),
+                        if (product.isAiGenerated)
+                          const Positioned(
+                            bottom: 6,
+                            left: 6,
+                            child: AiImageLabel(compact: true),
+                          ),
                       ],
                     ),
                   ),

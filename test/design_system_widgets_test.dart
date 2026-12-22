@@ -5,7 +5,9 @@ import 'package:rentiq/core/theme/app_theme.dart';
 import 'package:rentiq/core/widgets/accent_gradient_background.dart';
 import 'package:rentiq/core/widgets/dashed_empty_card.dart';
 import 'package:rentiq/core/widgets/floating_bottom_nav.dart';
+import 'package:rentiq/core/widgets/product_cards.dart';
 import 'package:rentiq/core/widgets/section_header_two_tone.dart';
+import 'package:rentiq/features/catalog/domain/product.dart';
 
 void main() {
   testWidgets('FloatingRentiqNav renders 3 tabs + Search button and handles taps', (tester) async {
@@ -99,5 +101,55 @@ void main() {
     expect(AppColors.categoryAccentAt(1, name: 'Outdoor Gear'), AppColors.accentGreen);
     expect(AppColors.categoryAccentAt(2, name: 'Photography'), AppColors.accentOrange);
     expect(AppColors.categoryAccentAt(3, name: 'Entertainment'), AppColors.accentPink);
+  });
+
+  testWidgets('AiImageLabel renders only when Product.isAiGenerated is true', (tester) async {
+    final aiProduct = Product.fromFirestore('seed_cam_01', {
+      'title': 'Mirrorless Camera',
+      'pricePerDay': 899,
+      'imageSource': 'ai-generated',
+    });
+    final realProduct = Product.fromFirestore('real_cam_01', {
+      'title': 'Real Camera',
+      'pricePerDay': 799,
+    });
+
+    expect(aiProduct.isAiGenerated, isTrue);
+    expect(realProduct.isAiGenerated, isFalse);
+
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: AppTheme.light,
+        home: Scaffold(
+          body: Row(
+            children: [
+              SizedBox(
+                width: 170,
+                height: 220,
+                child: ProductGridCard(
+                  product: aiProduct,
+                  isWishlisted: false,
+                  onTap: () {},
+                  onToggleWishlist: () {},
+                ),
+              ),
+              SizedBox(
+                width: 170,
+                height: 220,
+                child: ProductGridCard(
+                  product: realProduct,
+                  isWishlisted: false,
+                  onTap: () {},
+                  onToggleWishlist: () {},
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+
+    expect(find.text('Illustrative'), findsOneWidget);
+    expect(find.byType(AiImageLabel), findsOneWidget);
   });
 }
