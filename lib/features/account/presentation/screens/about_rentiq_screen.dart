@@ -5,6 +5,7 @@ import 'package:package_info_plus/package_info_plus.dart';
 import '../../../../core/constants/app_assets.dart';
 import '../../../../core/constants/app_spacing.dart';
 import '../../../../core/constants/app_strings.dart';
+import '../../../../core/services/app_update_service.dart';
 import '../../../../core/services/runtime_config_provider.dart';
 import '../../../../core/theme/app_colors.dart';
 import '../../../../core/theme/app_radius.dart';
@@ -120,6 +121,20 @@ class AboutRentiqScreen extends ConsumerWidget {
                       const SizedBox(height: 16),
                       SettingsMenuGroup(
                         items: [
+                          SettingsMenuItem(
+                            icon: Icons.system_update_rounded,
+                            label: ref.watch(appUpdateInfoProvider).hasUpdate
+                                ? 'Update Available (v${ref.watch(appUpdateInfoProvider).latestVersion})'
+                                : 'Check for Updates',
+                            onTap: () {
+                              final info = ref.read(appUpdateInfoProvider);
+                              if (info.hasUpdate) {
+                                launchAppUpdateUrl(context, info.downloadUrl);
+                              } else {
+                                runManualUpdateCheck(context, ref);
+                              }
+                            },
+                          ),
                           SettingsMenuItem(
                             icon: Icons.headset_mic_outlined,
                             label: 'Help & Support',

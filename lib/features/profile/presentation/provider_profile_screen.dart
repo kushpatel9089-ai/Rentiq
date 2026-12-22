@@ -4,6 +4,7 @@ import 'package:go_router/go_router.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:material_ui/material_ui.dart';
 import '../../../core/constants/app_spacing.dart';
+import '../../../core/services/app_update_service.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../core/theme/app_radius.dart';
 import '../../../core/theme/app_shadows.dart';
@@ -327,6 +328,15 @@ class ProviderProfileScreen extends ConsumerWidget {
                         ),
                       ],
                     ),
+                  ),
+                  const SizedBox(height: 14),
+                  AppUpdateCard(
+                    info: ref.watch(appUpdateInfoProvider),
+                    onUpdateTap: () => launchAppUpdateUrl(
+                      context,
+                      ref.read(appUpdateInfoProvider).downloadUrl,
+                    ),
+                    onCheckTap: () => runManualUpdateCheck(context, ref),
                   ),
                   const SizedBox(height: 14),
                   Container(

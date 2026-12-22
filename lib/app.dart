@@ -1,9 +1,7 @@
 import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:url_launcher/url_launcher.dart';
-import 'core/constants/app_constants.dart';
-import 'core/services/runtime_config_provider.dart';
+import 'core/services/app_update_service.dart';
 import 'core/theme/app_colors.dart';
 import 'core/theme/app_text_styles.dart';
 import 'core/theme/app_theme.dart';
@@ -93,49 +91,15 @@ class _RentiqProviderAppState extends ConsumerState<RentiqProviderApp> {
       },
     );
 
-    ref.listen<AsyncValue<RuntimeAppConfig>>(runtimeAppConfigProvider, (
-      _,
-      next,
-    ) {
+    ref.listen<AppUpdateInfo>(appUpdateInfoProvider, (_, info) {
       if (kIsWeb) return;
-      final cfg = next.value;
-      if (cfg == null) return;
-      final latest = cfg.latestVersion;
-      final apkUrl = cfg.apkUrl;
-      if (apkUrl.isEmpty || latest == _promptedVersion) return;
-      if (!RuntimeAppConfig.isVersionNewer(latest, AppConstants.appVersion)) {
-        return;
-      }
+      if (!info.hasUpdate || info.latestVersion == _promptedVersion) return;
 
-      _promptedVersion = latest;
+      _promptedVersion = info.latestVersion;
       WidgetsBinding.instance.addPostFrameCallback((_) {
         final navCtx = appRouter.routerDelegate.navigatorKey.currentContext;
         if (navCtx == null || !navCtx.mounted) return;
-        showDialog<void>(
-          context: navCtx,
-          builder: (dialogCtx) => AlertDialog(
-            title: const Text('Update Available'),
-            content: Text(
-              'A newer version of Rentiq ($latest) is ready. Download the latest APK to get the newest fixes and features.',
-            ),
-            actions: [
-              TextButton(
-                onPressed: () => Navigator.of(dialogCtx).pop(),
-                child: const Text('Later'),
-              ),
-              FilledButton(
-                onPressed: () async {
-                  Navigator.of(dialogCtx).pop();
-                  final uri = Uri.tryParse(apkUrl);
-                  if (uri != null) {
-                    await launchUrl(uri, mode: LaunchMode.externalApplication);
-                  }
-                },
-                child: const Text('Download Update'),
-              ),
-            ],
-          ),
-        );
+        showAppUpdateDialog(navCtx, info: info);
       });
     });
 

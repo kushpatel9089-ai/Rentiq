@@ -45,19 +45,39 @@ class RuntimeAppConfig {
         seconds: saleCountdownSeconds.clamp(60, 86400 * 7),
       );
 
-  /// Compares dotted semantic versions like `1.0.1` > `1.0.0`.
+  /// Compares dotted semantic versions AND optional build numbers,
+  /// e.g. `v1.0.15` > `1.0.14`, and `1.0.14+16` > `1.0.14+15`.
   static bool isVersionNewer(String latest, String current) {
-    final l = latest.trim().split('+').first;
-    final c = current.trim().split('+').first;
-    if (l.isEmpty || c.isEmpty) return false;
-    final lp = l.split('.').map((s) => int.tryParse(s.trim()) ?? 0).toList();
-    final cp = c.split('.').map((s) => int.tryParse(s.trim()) ?? 0).toList();
+    final cleanedLatest = latest.trim().replaceFirst(RegExp(r'^[vV]'), '');
+    final cleanedCurrent = current.trim().replaceFirst(RegExp(r'^[vV]'), '');
+    if (cleanedLatest.isEmpty || cleanedCurrent.isEmpty) return false;
+
+    final latestParts = cleanedLatest.split('+');
+    final currentParts = cleanedCurrent.split('+');
+
+    final lp = latestParts.first
+        .split('.')
+        .map((s) => int.tryParse(s.trim()) ?? 0)
+        .toList();
+    final cp = currentParts.first
+        .split('.')
+        .map((s) => int.tryParse(s.trim()) ?? 0)
+        .toList();
     final len = lp.length > cp.length ? lp.length : cp.length;
     for (var i = 0; i < len; i++) {
       final a = i < lp.length ? lp[i] : 0;
       final b = i < cp.length ? cp[i] : 0;
       if (a > b) return true;
       if (a < b) return false;
+    }
+
+    // Equal semantic version — compare +build number if both are present.
+    final lb =
+        latestParts.length > 1 ? int.tryParse(latestParts[1].trim()) : null;
+    final cb =
+        currentParts.length > 1 ? int.tryParse(currentParts[1].trim()) : null;
+    if (lb != null && cb != null) {
+      return lb > cb;
     }
     return false;
   }

@@ -3,10 +3,10 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:url_launcher/url_launcher.dart';
 import '../../../../core/constants/app_spacing.dart';
 import '../../../../core/constants/app_strings.dart';
 import '../../../../core/services/api_client.dart';
+import '../../../../core/services/app_update_service.dart';
 import '../../../../core/services/runtime_config_provider.dart';
 import '../../../../core/theme/app_colors.dart';
 import '../../../../core/theme/app_radius.dart';
@@ -57,28 +57,6 @@ class ProfileSettingsScreen extends ConsumerWidget {
     context.push(AppRoutes.categories);
   }
 
-  Future<void> _openUpdateLink(BuildContext context, String apkUrl) async {
-    final cleaned = apkUrl.trim();
-    if (cleaned.isEmpty) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('No update link is configured yet. Check back soon.'),
-        ),
-      );
-      return;
-    }
-    final uri = Uri.tryParse(cleaned);
-    if (uri == null) return;
-    try {
-      await launchUrl(uri, mode: LaunchMode.externalApplication);
-    } catch (_) {
-      if (!context.mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Unable to open the update link.')),
-      );
-    }
-  }
-
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final auth = ref.watch(authProvider);
@@ -93,9 +71,17 @@ class ProfileSettingsScreen extends ConsumerWidget {
     final bundleVersion = ref.watch(appPackageVersionProvider).value ?? '';
     final displayVersion =
         bundleVersion.isNotEmpty ? bundleVersion : runtimeCfg.appVersion;
-    final hasUpdate = RuntimeAppConfig.isVersionNewer(
-      runtimeCfg.latestVersion,
-      displayVersion,
+    final updateInfo = ref.watch(appUpdateInfoProvider);
+    final resolvedUpdateInfo = AppUpdateInfo(
+      currentVersion: displayVersion,
+      latestVersion: updateInfo.latestVersion,
+      downloadUrl: updateInfo.downloadUrl,
+      hasUpdate: RuntimeAppConfig.isVersionNewer(
+        updateInfo.latestVersion,
+        displayVersion,
+      ),
+      releaseNotes: updateInfo.releaseNotes,
+      source: updateInfo.source,
     );
     final isVerified = kyc.status == KycVerificationStatus.verified;
     final isPending = kyc.status == KycVerificationStatus.pending;
@@ -557,26 +543,17 @@ class ProfileSettingsScreen extends ConsumerWidget {
                               const SizedBox(height: 22),
                             ],
 
-                            // Update ready card OR latest-version note
-                            if (hasUpdate) ...[
-                              _UpdateReadyCard(
-                                onAction: () => _openUpdateLink(
-                                  context,
-                                  runtimeCfg.apkUrl,
-                                ),
+                            // Update available card OR Check for updates card
+                            AppUpdateCard(
+                              info: resolvedUpdateInfo,
+                              onUpdateTap: () => launchAppUpdateUrl(
+                                context,
+                                resolvedUpdateInfo.downloadUrl,
                               ),
-                              const SizedBox(height: 14),
-                            ] else ...[
-                              Center(
-                                child: Text(
-                                  "You're on the latest version",
-                                  style: AppTypography.bodySmall(
-                                    color: AppColors.textMuted,
-                                  ).copyWith(fontSize: 13),
-                                ),
-                              ),
-                              const SizedBox(height: 6),
-                            ],
+                              onCheckTap: () =>
+                                  runManualUpdateCheck(context, ref),
+                            ),
+                            const SizedBox(height: 14),
                             Center(
                               child: InkWell(
                                 borderRadius: AppRadius.brSm,
@@ -1076,76 +1053,6 @@ class _KycMiniBadge extends StatelessWidget {
           fontSize: 11,
           fontWeight: FontWeight.w700,
         ),
-      ),
-    );
-  }
-}
-
-class _UpdateReadyCard extends StatelessWidget {
-  const _UpdateReadyCard({required this.onAction});
-
-  final VoidCallback onAction;
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 14),
-      decoration: const BoxDecoration(
-        color: AppColors.surface,
-        borderRadius: AppRadius.brLg,
-        boxShadow: AppShadows.cardSubtle,
-      ),
-      child: Row(
-        children: [
-          Container(
-            width: 30,
-            height: 30,
-            decoration: const BoxDecoration(
-              color: AppColors.primaryAction,
-              shape: BoxShape.circle,
-            ),
-            alignment: Alignment.center,
-            child: const Icon(
-              Icons.refresh_rounded,
-              size: 18,
-              color: AppColors.surface,
-            ),
-          ),
-          const SizedBox(width: 12),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  'Update ready',
-                  style: AppTypography.cardTitle(
-                    color: AppColors.textPrimary,
-                  ).copyWith(fontSize: 14.5),
-                ),
-                const SizedBox(height: 2),
-                Text(
-                  'Install the latest update for new improvements.',
-                  style: AppTypography.caption(color: AppColors.textMuted)
-                      .copyWith(fontSize: 12, height: 1.3),
-                ),
-              ],
-            ),
-          ),
-          const SizedBox(width: 8),
-          TextButton(
-            onPressed: onAction,
-            style: TextButton.styleFrom(
-              foregroundColor: AppColors.primaryAction,
-              padding: const EdgeInsets.symmetric(horizontal: 8),
-              minimumSize: const Size(0, AppSpacing.minTapTarget),
-            ),
-            child: Text(
-              'Update now',
-              style: AppTypography.button(color: AppColors.primaryAction)
-                  .copyWith(fontSize: 13),
-            ),
-          ),
-        ],
       ),
     );
   }
