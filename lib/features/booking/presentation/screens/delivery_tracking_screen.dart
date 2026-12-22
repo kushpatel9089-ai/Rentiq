@@ -1,22 +1,26 @@
+import 'dart:async';
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:intl/intl.dart';
 import 'package:material_ui/material_ui.dart';
 import '../../../../core/constants/app_assets.dart';
 import '../../../../core/constants/app_spacing.dart';
+import '../../../../core/services/api_client.dart';
 import '../../../../core/theme/app_colors.dart';
 import '../../../../core/theme/app_typography.dart';
 import '../../../../core/utils/responsive.dart';
 import '../../../../core/widgets/app_header_bar.dart';
 import '../../../../core/widgets/high_quality_image.dart';
 import '../../../../core/widgets/circle_icon_button.dart';
+import '../../../../core/widgets/rentiq_loader.dart';
 import '../../../../core/widgets/state_views.dart';
 import '../../../../core/widgets/status_timeline.dart';
 import '../../../../routes.dart';
 import '../providers/booking_provider.dart';
 
-/// Screen 17: Delivery Tracking matching `sheet_17_20_post_rental.jpg` Col 1.
-class DeliveryTrackingScreen extends ConsumerWidget {
+/// Screen 17: Server-driven Delivery Tracking with lazy API sync on open.
+class DeliveryTrackingScreen extends ConsumerStatefulWidget {
   const DeliveryTrackingScreen({
     super.key,
     required this.orderId,
@@ -25,9 +29,31 @@ class DeliveryTrackingScreen extends ConsumerWidget {
   final String orderId;
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  ConsumerState<DeliveryTrackingScreen> createState() =>
+      _DeliveryTrackingScreenState();
+}
+
+class _DeliveryTrackingScreenState
+    extends ConsumerState<DeliveryTrackingScreen> {
+  @override
+  void initState() {
+    super.initState();
+    // Ask the Render server to perform a safe lazy tracking check (no client timers).
+    final cleanId = Uri.decodeComponent(widget.orderId);
+    if (cleanId.isNotEmpty) {
+      unawaited(
+        ref
+            .read(apiClientProvider)
+            .get('/bookings/${Uri.encodeComponent(cleanId)}/live')
+            .catchError((_) => <String, dynamic>{}),
+      );
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
     final bookingsAsync = ref.watch(bookingsProvider);
-    final decodedId = Uri.decodeComponent(orderId);
+    final decodedId = Uri.decodeComponent(widget.orderId);
 
     return bookingsAsync.when(
       data: (bookings) {
@@ -241,6 +267,40 @@ class DeliveryTrackingScreen extends ConsumerWidget {
                               ),
                             ),
                             const SizedBox(height: 20),
+                            if (booking.isCancelled) ...[
+                              Container(
+                                width: double.infinity,
+                                margin: const EdgeInsets.only(bottom: 14),
+                                padding: const EdgeInsets.all(14),
+                                decoration: BoxDecoration(
+                                  color: AppColors.dangerSoft,
+                                  borderRadius: BorderRadius.circular(14),
+                                  border: Border.all(
+                                    color: AppColors.dangerRed
+                                        .withValues(alpha: 0.35),
+                                  ),
+                                ),
+                                child: Row(
+                                  children: [
+                                    const Icon(
+                                      Icons.cancel_outlined,
+                                      color: AppColors.dangerRed,
+                                    ),
+                                    const SizedBox(width: 10),
+                                    Expanded(
+                                      child: Text(
+                                        booking.cancellationReason.isNotEmpty
+                                            ? 'Order Cancelled · ${booking.cancellationReason}'
+                                            : 'This order was cancelled. No further delivery steps will occur.',
+                                        style: AppTypography.bodySmall(
+                                          color: AppColors.dangerRed,
+                                        ).copyWith(fontWeight: FontWeight.w600),
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                            ],
                             Padding(
                               padding: const EdgeInsets.symmetric(
                                 horizontal: 4,
@@ -297,7 +357,7 @@ class DeliveryTrackingScreen extends ConsumerWidget {
         );
       },
       loading: () => const Scaffold(
-        body: Center(child: CircularProgressIndicator()),
+        body: RentiqLoader.fullScreen(message: 'Loading live tracking...'),
       ),
       error: (e, st) => const Scaffold(
         body: Center(child: Text('Unable to load delivery tracking')),

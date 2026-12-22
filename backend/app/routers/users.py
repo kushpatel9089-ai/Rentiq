@@ -244,6 +244,87 @@ def force_logout_user(user_id: str, admin: Dict = Depends(require_roles(["kyc_of
     return {"forcedLogout": True, "forceLogoutAt": ts, "id": user_id}
 
 
+ACTIVE_BOOKING_STAGES_FOR_DELETE = {
+    "requested",
+    "confirmed",
+    "qr_verified",
+    "pending_handover",
+    "out_for_delivery",
+    "in_transit",
+    "in_use",
+    "return_inspection",
+    "overdue",
+}
+
+
+def _perform_self_account_deletion(uid: str) -> Dict:
+    active_bookings = [
+        b for b in store.list_collection("bookings")
+        if b.get("userId") == uid and str(b.get("stage", "")).lower() in ACTIVE_BOOKING_STAGES_FOR_DELETE
+    ]
+    if active_bookings:
+        raise HTTPException(
+            status_code=409,
+            detail=f"You have {len(active_bookings)} active or pending order(s). Complete or cancel them before deleting your account.",
+        )
+
+    ts = now_iso()
+    # Anonymize past bookings/orders (keep financial records for invoices & tax compliance).
+    for b in store.list_collection("bookings"):
+        if b.get("userId") == uid:
+            addr = dict(b.get("addressSnapshot") or {})
+            if addr:
+                addr["name"] = "Deleted User"
+                addr["phone"] = ""
+                addr["houseFlat"] = ""
+                addr["street"] = ""
+            store.update_doc(
+                "bookings",
+                b["id"],
+                {
+                    "userName": "Deleted User",
+                    "addressSnapshot": addr,
+                    "anonymizedAt": ts,
+                },
+            )
+
+    # Remove wishlist & subcollections in live Firestore.
+    store.delete_doc("wishlists", uid)
+    if not get_settings().demo_mode:
+        try:
+            from app.core.firebase import get_db
+            db = get_db()
+            user_ref = db.collection("users").document(uid)
+            for sub_name in ("addresses", "payment_methods"):
+                for snap in user_ref.collection(sub_name).stream():
+                    snap.reference.delete()
+        except Exception:
+            pass
+
+    store.delete_doc("users", uid)
+
+    if not get_settings().demo_mode:
+        try:
+            get_auth().delete_user(uid)
+        except Exception:
+            pass
+
+    store.add_audit(f"User {uid} self-deleted & anonymized account")
+    return {"deleted": True, "id": uid, "anonymizedAt": ts}
+
+
+@router.delete("/me")
+def delete_my_account(user: Dict = Depends(verify_user_token)):
+    """Self-service account deletion: blocks if active orders exist, anonymizes history, deletes Auth user."""
+    return _perform_self_account_deletion(str(user["uid"]))
+
+
+@router.post("/delete-account")
+def delete_my_account_post(user: Dict = Depends(verify_user_token)):
+    """POST alias for self-service account deletion."""
+    return _perform_self_account_deletion(str(user["uid"]))
+
+
 @router.delete("/{user_id}")
 def delete_user_and_account(user_id: str, _admin: Dict = Depends(require_roles(["super_admin"]))):
     """Permanently delete a user's Firestore profile and Firebase Auth account."""

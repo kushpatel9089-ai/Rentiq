@@ -462,12 +462,32 @@ void main() {
         await tester.pumpAndSettle();
 
         expect(find.byType(RegistrationScreen), findsOneWidget);
-        final googleBtn = find.widgetWithText(
+        // Section 16: Google button must NOT appear on Provider Registration.
+        expect(
+          find.widgetWithText(OutlinedPillButton, 'Continue with Google'),
+          findsNothing,
+        );
+
+        // User sign-up still supports Continue with Google.
+        appRouter.go('${AppRoutes.register}?mode=user');
+        await tester.pumpAndSettle();
+        final userGoogleBtn = find.widgetWithText(
           OutlinedPillButton,
           'Continue with Google',
         );
-        await tester.ensureVisible(googleBtn);
-        await tester.tap(googleBtn);
+        expect(userGoogleBtn, findsOneWidget);
+
+        // Provider Google sign-in flows from LoginScreen -> BusinessDetailsScreen.
+        appRouter.go(AppRoutes.login);
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('Provider'));
+        await tester.pumpAndSettle();
+        final loginGoogleBtn = find.widgetWithText(
+          OutlinedPillButton,
+          'Continue with Google',
+        );
+        await tester.ensureVisible(loginGoogleBtn);
+        await tester.tap(loginGoogleBtn);
         await tester.pumpAndSettle();
 
         expect(find.byType(BusinessDetailsScreen), findsOneWidget);

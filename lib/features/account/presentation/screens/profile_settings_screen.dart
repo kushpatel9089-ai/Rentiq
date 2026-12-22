@@ -6,12 +6,12 @@ import 'package:material_ui/material_ui.dart';
 import 'package:url_launcher/url_launcher.dart';
 import '../../../../core/constants/app_spacing.dart';
 import '../../../../core/constants/app_strings.dart';
+import '../../../../core/services/api_client.dart';
 import '../../../../core/services/runtime_config_provider.dart';
 import '../../../../core/theme/app_colors.dart';
 import '../../../../core/theme/app_radius.dart';
 import '../../../../core/theme/app_shadows.dart';
 import '../../../../core/theme/app_typography.dart';
-import '../../../../core/utils/currency_formatter.dart';
 import '../../../../core/utils/responsive.dart';
 import '../../../../core/widgets/floating_bottom_nav.dart';
 import '../../../../core/widgets/high_quality_image.dart';
@@ -88,9 +88,6 @@ class ProfileSettingsScreen extends ConsumerWidget {
     final kyc = ref.watch(kycProvider);
     final bookings = ref.watch(bookingsProvider).value ?? const [];
     final activeBookingsCount = bookings.where((b) => b.isActive).length;
-    final activeDeposit = bookings
-        .where((b) => b.isActive)
-        .fold<int>(0, (sum, b) => sum + b.securityDeposit);
     final runtimeCfg =
         ref.watch(runtimeAppConfigProvider).value ?? const RuntimeAppConfig();
     final bundleVersion = ref.watch(appPackageVersionProvider).value ?? '';
@@ -428,18 +425,6 @@ class ProfileSettingsScreen extends ConsumerWidget {
                                     onTap: () => context
                                         .push(AppRoutes.manageAddresses),
                                   ),
-                                  _ProfileMenuRow(
-                                    icon:
-                                        Icons.account_balance_wallet_outlined,
-                                    label: '${AppStrings.appTitle} Wallet',
-                                    trailingWidget: _WalletBadgePill(
-                                      amountLabel: CurrencyFormatter.format(
-                                        activeDeposit,
-                                      ),
-                                    ),
-                                    onTap: () => context
-                                        .push(AppRoutes.paymentMethods),
-                                  ),
                                 ],
                               ),
                               const SizedBox(height: 16),
@@ -510,6 +495,17 @@ class ProfileSettingsScreen extends ConsumerWidget {
                                     color: AppColors.dangerRed,
                                     showChevron: false,
                                     onTap: () => _confirmLogout(context, ref),
+                                  ),
+                                  _ProfileMenuRow(
+                                    icon: Icons.delete_forever_outlined,
+                                    label: 'Delete Account',
+                                    color: AppColors.dangerRed,
+                                    showChevron: false,
+                                    onTap: () => _confirmDeleteAccount(
+                                      context,
+                                      ref,
+                                      activeBookingsCount: activeBookingsCount,
+                                    ),
                                   ),
                                 ],
                               ),
@@ -826,6 +822,133 @@ class ProfileSettingsScreen extends ConsumerWidget {
     if (!context.mounted) return;
     context.go(AppRoutes.login);
   }
+
+  Future<void> _confirmDeleteAccount(
+    BuildContext context,
+    WidgetRef ref, {
+    required int activeBookingsCount,
+  }) async {
+    if (activeBookingsCount > 0) {
+      await showDialog<void>(
+        context: context,
+        builder: (dCtx) => AlertDialog(
+          backgroundColor: AppColors.surface,
+          shape: const RoundedRectangleBorder(borderRadius: AppRadius.brLg),
+          title: Text(
+            'Cannot Delete Account',
+            style: AppTypography.sectionTitle(),
+          ),
+          content: Text(
+            'You currently have $activeBookingsCount active or pending order(s). Please complete or cancel them before deleting your account.',
+            style: AppTypography.body(color: AppColors.textSecondary),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.of(dCtx).pop(),
+              child: const Text('OK'),
+            ),
+          ],
+        ),
+      );
+      return;
+    }
+
+    final confirmCtrl = TextEditingController();
+    var deleting = false;
+    String? errorMsg;
+
+    await showDialog<void>(
+      context: context,
+      barrierDismissible: !deleting,
+      builder: (dCtx) => StatefulBuilder(
+        builder: (dCtx, setDialogState) {
+          final canDelete =
+              confirmCtrl.text.trim().toUpperCase() == 'DELETE' && !deleting;
+          return AlertDialog(
+            backgroundColor: AppColors.surface,
+            shape: const RoundedRectangleBorder(borderRadius: AppRadius.brLg),
+            title: Text(
+              'Delete Account',
+              style: AppTypography.sectionTitle(color: AppColors.dangerRed),
+            ),
+            content: SingleChildScrollView(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    'This permanently removes your profile, saved addresses, wishlist, and notification tokens. Past invoices are anonymized for legal records.\n\nType DELETE below to confirm.',
+                    style: AppTypography.bodySmall(
+                      color: AppColors.textSecondary,
+                    ),
+                  ),
+                  const SizedBox(height: 12),
+                  TextField(
+                    controller: confirmCtrl,
+                    enabled: !deleting,
+                    textCapitalization: TextCapitalization.characters,
+                    decoration: const InputDecoration(
+                      hintText: 'Type DELETE',
+                      border: OutlineInputBorder(),
+                      isDense: true,
+                    ),
+                    onChanged: (_) => setDialogState(() => errorMsg = null),
+                  ),
+                  if (errorMsg != null) ...[
+                    const SizedBox(height: 8),
+                    Text(
+                      errorMsg!,
+                      style: AppTypography.caption(color: AppColors.dangerRed),
+                    ),
+                  ],
+                ],
+              ),
+            ),
+            actions: [
+              TextButton(
+                onPressed: deleting ? null : () => Navigator.of(dCtx).pop(),
+                child: Text(
+                  'Cancel',
+                  style: AppTypography.bodySmall(
+                    color: AppColors.textSecondary,
+                  ),
+                ),
+              ),
+              ElevatedButton(
+                style: ElevatedButton.styleFrom(
+                  backgroundColor: AppColors.dangerRed,
+                  foregroundColor: AppColors.surface,
+                ),
+                onPressed: !canDelete
+                    ? null
+                    : () async {
+                        setDialogState(() {
+                          deleting = true;
+                          errorMsg = null;
+                        });
+                        try {
+                          await ref
+                              .read(apiClientProvider)
+                              .delete('/users/me');
+                          await ref.read(authProvider.notifier).logout();
+                          if (dCtx.mounted) Navigator.of(dCtx).pop();
+                          if (context.mounted) context.go(AppRoutes.login);
+                        } catch (e) {
+                          setDialogState(() {
+                            deleting = false;
+                            errorMsg = e.toString();
+                          });
+                        }
+                      },
+                child: Text(deleting ? 'Deleting...' : 'Delete'),
+              ),
+            ],
+          );
+        },
+      ),
+    );
+    confirmCtrl.dispose();
+  }
 }
 
 class _MenuCardGroup extends StatelessWidget {
@@ -919,47 +1042,6 @@ class _ProfileMenuRow extends StatelessWidget {
             ),
           ),
         ),
-      ),
-    );
-  }
-}
-
-class _WalletBadgePill extends StatelessWidget {
-  const _WalletBadgePill({required this.amountLabel});
-
-  final String amountLabel;
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-      decoration: BoxDecoration(
-        color: AppColors.walletBadgeFill,
-        borderRadius: AppRadius.brPill,
-        border: Border.all(
-          color: AppColors.walletBadgeAccent,
-          width: 1,
-        ),
-      ),
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          const Icon(
-            Icons.account_balance_wallet_outlined,
-            size: 13,
-            color: AppColors.walletBadgeAccent,
-          ),
-          const SizedBox(width: 4),
-          Text(
-            amountLabel,
-            style: AppTypography.caption(
-              color: AppColors.walletBadgeAccent,
-            ).copyWith(
-              fontSize: 12.5,
-              fontWeight: FontWeight.w700,
-            ),
-          ),
-        ],
       ),
     );
   }

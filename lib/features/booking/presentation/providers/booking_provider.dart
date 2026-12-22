@@ -6,6 +6,7 @@ import 'package:firebase_core/firebase_core.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../../core/services/api_client.dart';
+import '../../../../core/utils/rental_pricing.dart';
 import '../../../auth/presentation/providers/auth_provider.dart';
 import '../../../catalog/domain/product.dart';
 import '../../data/booking_repository.dart';
@@ -167,18 +168,19 @@ class BookingDraft {
     return '$count ${count == 1 ? 'Day' : 'Days'}';
   }
 
-  int get subtotal {
+  RentalPriceBreakdown? get pricingBreakdown {
     final p = product;
-    if (p == null || !hasDates) return 0;
-    final base = switch (planType) {
-      RentalPlanType.days => p.dailyPrice * totalDays,
-      RentalPlanType.week =>
-        p.weeklyPrice * (totalDays / 7).ceil().clamp(1, 52),
-      RentalPlanType.month =>
-        p.monthlyPrice * (totalDays / 30).ceil().clamp(1, 12),
-    };
-    return base * quantity;
+    if (p == null || !hasDates) return null;
+    return calculateOptimalRentalPricing(
+      days: totalDays,
+      pricePerDay: p.dailyPrice,
+      pricePerWeek: p.weeklyPrice,
+      pricePerMonth: p.monthlyPrice,
+      quantity: quantity,
+    );
   }
+
+  int get subtotal => pricingBreakdown?.totalRent ?? 0;
 
   int get securityDeposit =>
       (product == null || !hasDates) ? 0 : product!.securityDeposit * quantity;
@@ -395,7 +397,17 @@ class BookingDraftNotifier extends Notifier<BookingDraft> {
       if (rangeHasUnavailableDates(currentStart, d)) {
         return 'Selected range includes unavailable dates.';
       }
-      state = state.copyWith(startDate: currentStart, endDate: d);
+      final days = d.difference(currentStart).inDays;
+      final autoPlan = switch (autoPricingUnitForDays(days)) {
+        PricingUnit.month => RentalPlanType.month,
+        PricingUnit.week => RentalPlanType.week,
+        PricingUnit.day => RentalPlanType.days,
+      };
+      state = state.copyWith(
+        planType: autoPlan,
+        startDate: currentStart,
+        endDate: d,
+      );
       return null;
     }
 
@@ -413,14 +425,26 @@ class BookingDraftNotifier extends Notifier<BookingDraft> {
         state = state.copyWith(startDate: d, clearEndDate: true);
         return null;
       }
-      state = state.copyWith(startDate: d, endDate: currentEnd);
+      final days = currentEnd.difference(d).inDays;
+      final autoPlan = switch (autoPricingUnitForDays(days)) {
+        PricingUnit.month => RentalPlanType.month,
+        PricingUnit.week => RentalPlanType.week,
+        PricingUnit.day => RentalPlanType.days,
+      };
+      state = state.copyWith(planType: autoPlan, startDate: d, endDate: currentEnd);
       return null;
     }
     // Selecting a date strictly after Start adjusts End Date directly.
     if (rangeHasUnavailableDates(currentStart, d)) {
       return 'Selected range includes unavailable dates.';
     }
-    state = state.copyWith(startDate: currentStart, endDate: d);
+    final days = d.difference(currentStart).inDays;
+    final autoPlan = switch (autoPricingUnitForDays(days)) {
+      PricingUnit.month => RentalPlanType.month,
+      PricingUnit.week => RentalPlanType.week,
+      PricingUnit.day => RentalPlanType.days,
+    };
+    state = state.copyWith(planType: autoPlan, startDate: currentStart, endDate: d);
     return null;
   }
 

@@ -866,12 +866,18 @@ class FakeProviderNotificationRepository
   Future<void> dismiss(String notificationId) async {}
 }
 
+class _FakeSavedCityNotifier extends HasSavedCityNotifier {
+  @override
+  bool build() => true;
+}
+
 List<Override> buildTestOverrides({
   FakeAuthRepository? authRepo,
   FakeBookingRepository? bookingRepo,
   bool emptyDatabase = false,
 }) {
   return [
+    hasSavedCityProvider.overrideWith(_FakeSavedCityNotifier.new),
     authRepositoryProvider.overrideWithValue(authRepo ?? FakeAuthRepository()),
     categoryRepositoryProvider.overrideWithValue(
       FakeCategoryRepository(empty: emptyDatabase),

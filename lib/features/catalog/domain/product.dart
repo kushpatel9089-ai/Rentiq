@@ -218,6 +218,8 @@ class Product {
     this.valueBadgeLabel,
     this.isFlashSale = false,
     this.isTopValueDeal = false,
+    this.status = 'live',
+    this.cities = const [],
   });
 
   final String id;
@@ -249,6 +251,22 @@ class Product {
   final String? valueBadgeLabel;
   final bool isFlashSale;
   final bool isTopValueDeal;
+  final String status;
+  final List<String> cities;
+
+  /// True when the listing is active/live and can be rented or viewed.
+  bool get isLiveListing {
+    final s = status.trim().toLowerCase();
+    return s.isEmpty || s == 'live' || s == 'active' || s == 'approved';
+  }
+
+  /// True if the product is available in [city] (or serves all cities).
+  bool isAvailableInCity(String city) {
+    final target = city.trim().toLowerCase();
+    if (target.isEmpty || cities.isEmpty) return true;
+    return cities.any((c) => c.trim().toLowerCase() == target) ||
+        ownerLocation.trim().toLowerCase().contains(target);
+  }
 
   bool isDateUnavailable(DateTime day) {
     final key =
@@ -335,6 +353,8 @@ class Product {
       valueBadgeLabel: map['valueBadgeLabel']?.toString(),
       isFlashSale: map['isFlashSale'] as bool? ?? false,
       isTopValueDeal: map['isTopValueDeal'] as bool? ?? false,
+      status: map['status']?.toString() ?? 'live',
+      cities: List<String>.from(map['cities'] ?? const []),
       reviews: const [],
     );
   }

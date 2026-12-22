@@ -51,16 +51,12 @@ class RentBrandLogo extends StatelessWidget {
             ),
           )
         else
-          ClipRRect(
-            borderRadius: BorderRadius.circular(AppSpacing.radiusLg),
-            child: Image.asset(
-              AppAssets.rentiqLogo,
-              width: logoDimension,
-              height: logoDimension,
-              fit: BoxFit.cover,
-              filterQuality: FilterQuality.high,
-              semanticLabel: AppStrings.appTitle,
-            ),
+          Image.asset(
+            AppAssets.rentiqLogoFull,
+            height: logoDimension + 14,
+            fit: BoxFit.contain,
+            filterQuality: FilterQuality.high,
+            semanticLabel: AppStrings.appTitle,
           ),
         const SizedBox(height: 8),
         Text(

@@ -8,9 +8,14 @@
   "theme_color": "#1B1C20",
   "icons": [
     {
-      "src": "assets/logo/favicon.svg",
-      "sizes": "any",
-      "type": "image/svg+xml"
+      "src": "assets/logo/favicon.png",
+      "sizes": "64x64",
+      "type": "image/png"
+    },
+    {
+      "src": "assets/logo/rentiq-logo.png",
+      "sizes": "256x256",
+      "type": "image/png"
     }
   ]
 }

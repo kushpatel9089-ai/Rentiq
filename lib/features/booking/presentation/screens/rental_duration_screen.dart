@@ -1,4 +1,3 @@
-import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:intl/intl.dart';
@@ -7,6 +6,7 @@ import '../../../../core/constants/app_spacing.dart';
 import '../../../../core/theme/app_colors.dart';
 import '../../../../core/theme/app_typography.dart';
 import '../../../../core/utils/currency_formatter.dart';
+import '../../../../core/utils/date_input_formatter.dart';
 import '../../../../core/utils/responsive.dart';
 import '../../../../core/widgets/app_header_bar.dart';
 import '../../../../core/widgets/order_summary_card.dart';
@@ -71,9 +71,9 @@ class _RentalDurationScreenState extends ConsumerState<RentalDurationScreen> {
   void _syncControllersFromDraft(BookingDraft draft) {
     _syncingFromModel = true;
     final nextStart =
-        draft.startDate != null ? _inputFmt.format(draft.startDate!) : '';
+        draft.startDate != null ? formatAppDate(draft.startDate!) : '';
     final nextEnd = draft.endDate != null
-        ? _inputFmt.format(draft.endDate!)
+        ? formatAppDate(draft.endDate!)
         : '';
     if (_startCtrl.text != nextStart) {
       _startCtrl.text = nextStart;
@@ -103,24 +103,9 @@ class _RentalDurationScreenState extends ConsumerState<RentalDurationScreen> {
     });
   }
 
-  DateTime? _parseStrictDdMmYyyy(String raw) {
-    final trimmed = raw.trim();
-    if (!RegExp(r'^\d{2}/\d{2}/\d{4}$').hasMatch(trimmed)) {
-      return null;
-    }
-    final parts = trimmed.split('/');
-    final day = int.tryParse(parts[0]);
-    final month = int.tryParse(parts[1]);
-    final year = int.tryParse(parts[2]);
-    if (day == null || month == null || year == null) return null;
-    if (month < 1 || month > 12 || day < 1 || day > 31) return null;
-    final candidate = DateTime(year, month, day);
-    if (candidate.year != year ||
-        candidate.month != month ||
-        candidate.day != day) {
-      return null;
-    }
-    return candidate;
+  DateTime? _parseSmartInput(String raw) {
+    final res = parseSmartDate(raw);
+    return res.isValid ? res.date : null;
   }
 
   void _onDateTextChanged({required bool startChanged}) {
@@ -135,17 +120,17 @@ class _RentalDurationScreenState extends ConsumerState<RentalDurationScreen> {
       return;
     }
 
-    final parsedStart = _parseStrictDdMmYyyy(startRaw);
+    final parsedStart = _parseSmartInput(startRaw);
     if (parsedStart == null) {
-      setState(() => _dateError = 'Enter Start Date as DD/MM/YYYY.');
+      setState(() => _dateError = 'Enter Start Date as $kDateDisplayFormat (e.g. 21/5/2027).');
       return;
     }
 
     DateTime? parsedEnd;
     if (endRaw.isNotEmpty) {
-      parsedEnd = _parseStrictDdMmYyyy(endRaw);
+      parsedEnd = _parseSmartInput(endRaw);
       if (parsedEnd == null) {
-        setState(() => _dateError = 'Enter End Date as DD/MM/YYYY.');
+        setState(() => _dateError = 'Enter End Date as $kDateDisplayFormat (e.g. 24/5/2027).');
         return;
       }
     }
@@ -823,13 +808,12 @@ class _DateInputTile extends StatelessWidget {
             onTap: onTap,
             onChanged: onChanged,
             keyboardType: TextInputType.datetime,
-            inputFormatters: [
-              FilteringTextInputFormatter.allow(RegExp(r'[0-9/]')),
-              LengthLimitingTextInputFormatter(10),
+            inputFormatters: const [
+              SmartDateInputFormatter(),
             ],
             style: AppTypography.cardTitle().copyWith(fontSize: 13.5),
             decoration: InputDecoration(
-              hintText: 'DD/MM/YYYY',
+              hintText: 'd/M/yyyy',
               hintStyle: AppTypography.caption(color: AppColors.textMuted),
               border: InputBorder.none,
               isDense: true,

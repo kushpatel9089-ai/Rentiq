@@ -41,10 +41,19 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
     AppColors.accentGreen,
   ];
 
+  bool _cityPromptScheduled = false;
+
   @override
   void initState() {
     super.initState();
     _scrollCtrl.addListener(_onScroll);
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted || _cityPromptScheduled) return;
+      _cityPromptScheduled = true;
+      if (!ref.read(hasSavedCityProvider)) {
+        _openCityPicker();
+      }
+    });
   }
 
   void _onScroll() {
@@ -117,7 +126,9 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
         ref.read(searchFilterProvider.notifier).applyCategoryRoute(target.value);
         context.push(AppRoutes.search);
       case BannerNavType.sale:
-        context.push(AppRoutes.deals);
+        context.push(
+          target.value == 'top_value' ? '/deals/topValue' : '/deals/flashSale',
+        );
       case BannerNavType.external:
         final uri = Uri.tryParse(target.value);
         if (uri != null) {

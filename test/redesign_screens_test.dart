@@ -191,13 +191,14 @@ void main() {
       );
       await tester.pumpAndSettle();
       expect(find.text('Hi, Kush'), findsOneWidget);
-      expect(find.text('Rentiq Wallet'), findsOneWidget);
+      expect(find.text('Rentiq Wallet'), findsNothing);
       expect(find.text('My Orders'), findsOneWidget);
       expect(find.text('My Wishlist'), findsOneWidget);
       await tester.scrollUntilVisible(find.text('Logout'), 250);
       expect(find.text('Logout'), findsOneWidget);
-      await tester.scrollUntilVisible(find.text('Rentiq v1.0.10 (11)'), 200);
-      expect(find.text('Rentiq v1.0.10 (11)'), findsOneWidget);
+      expect(find.text('Delete Account'), findsOneWidget);
+      await tester.scrollUntilVisible(find.textContaining('Rentiq v'), 200);
+      expect(find.textContaining('Rentiq v'), findsOneWidget);
     },
   );
 

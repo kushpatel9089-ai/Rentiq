@@ -69,6 +69,71 @@ final faqsProvider = StreamProvider<List<FaqItem>>((ref) {
   return ref.read(accountRepositoryProvider).watchFaqs();
 });
 
+/// Lightweight support ticket model loaded live from `support_tickets`.
+class SupportTicketItem {
+  const SupportTicketItem({
+    required this.id,
+    required this.subject,
+    required this.message,
+    required this.status,
+    required this.createdAt,
+    this.bookingId = '',
+    this.adminReply = '',
+  });
+
+  final String id;
+  final String subject;
+  final String message;
+  final String status;
+  final DateTime createdAt;
+  final String bookingId;
+  final String adminReply;
+
+  bool get isActive {
+    final s = status.toLowerCase();
+    return s == 'open' || s == 'in_progress' || s == 'pending';
+  }
+
+  String get statusLabel => switch (status.toLowerCase()) {
+        'in_progress' => 'In Progress',
+        'resolved' => 'Resolved',
+        'closed' => 'Closed',
+        _ => 'Open',
+      };
+
+  factory SupportTicketItem.fromFirestore(String id, Map<String, dynamic> map) {
+    return SupportTicketItem(
+      id: id,
+      subject: map['subject']?.toString() ?? 'Support Ticket',
+      message: map['message']?.toString() ?? '',
+      status: map['status']?.toString() ?? 'open',
+      createdAt: DateTime.tryParse(map['createdAt']?.toString() ?? '') ??
+          DateTime.now(),
+      bookingId: map['bookingId']?.toString() ?? '',
+      adminReply: map['adminReply']?.toString() ?? '',
+    );
+  }
+}
+
+/// Streams all support tickets belonging to the logged-in user (newest first).
+final supportTicketsProvider = StreamProvider<List<SupportTicketItem>>((ref) {
+  final uid = ref.watch(authProvider.select((s) => s.currentUser.id));
+  if (uid.isEmpty || Firebase.apps.isEmpty) {
+    return Stream.value(const []);
+  }
+  return FirebaseFirestore.instance
+      .collection('support_tickets')
+      .where('userId', isEqualTo: uid)
+      .snapshots()
+      .map((snap) {
+    final list = snap.docs
+        .map((d) => SupportTicketItem.fromFirestore(d.id, d.data()))
+        .toList();
+    list.sort((a, b) => b.createdAt.compareTo(a.createdAt));
+    return list;
+  });
+});
+
 class PaymentMethodsNotifier extends Notifier<List<SavedPaymentMethod>> {
   StreamSubscription<List<SavedPaymentMethod>>? _sub;
 

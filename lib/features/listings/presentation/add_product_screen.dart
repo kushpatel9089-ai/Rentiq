@@ -11,6 +11,7 @@ import '../../../core/widgets/provider_buttons.dart';
 import '../../../core/widgets/provider_header_bar.dart';
 import '../../../core/widgets/provider_input_field.dart';
 import '../../../core/widgets/provider_switch.dart';
+import '../../../core/widgets/rentiq_loader.dart';
 import '../../../core/widgets/state_views.dart';
 import '../../../routes/app_router.dart';
 import '../../catalog/presentation/providers/catalog_provider.dart';
@@ -322,9 +323,17 @@ class _AddProductScreenState extends ConsumerState<AddProductScreen> {
     } catch (e) {
       if (!mounted) return;
       setState(() => _isUploading = false);
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('Failed to publish listing: $e')),
-      );
+      ScaffoldMessenger.of(context)
+        ..hideCurrentSnackBar()
+        ..showSnackBar(
+          SnackBar(
+            content: Text('Failed to publish listing: $e'),
+            action: SnackBarAction(
+              label: 'Retry',
+              onPressed: () => _publishListing(categories),
+            ),
+          ),
+        );
     }
   }
 
@@ -604,12 +613,46 @@ class _AddProductScreenState extends ConsumerState<AddProductScreen> {
             ),
             Padding(
               padding: AppSpacing.screenPadding.copyWith(top: 8, bottom: 16),
-              child: ProviderPrimaryButton(
-                label: _isUploading ? 'Publishing...' : 'Publish Listing',
-                showArrow: !_isUploading,
-                onPressed: _isUploading
-                    ? null
-                    : () => _publishListing(categoryItems),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  if (_isUploading) ...[
+                    Row(
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      children: [
+                        const RentiqLoader.immediate(
+                          size: 28,
+                          showLogo: false,
+                        ),
+                        const SizedBox(width: 10),
+                        Text(
+                          'Uploading photos… ${(_uploadProgress * 100).round()}%',
+                          style: AppTextStyles.subtitle,
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 8),
+                    ClipRRect(
+                      borderRadius: BorderRadius.circular(999),
+                      child: LinearProgressIndicator(
+                        value: _uploadProgress.clamp(0.05, 1.0),
+                        minHeight: 5,
+                        backgroundColor: AppColors.borderLight,
+                        valueColor: const AlwaysStoppedAnimation<Color>(
+                          AppColors.primaryBlue,
+                        ),
+                      ),
+                    ),
+                    const SizedBox(height: 10),
+                  ],
+                  ProviderPrimaryButton(
+                    label: _isUploading ? 'Publishing...' : 'Publish Listing',
+                    showArrow: !_isUploading,
+                    onPressed: _isUploading
+                        ? null
+                        : () => _publishListing(categoryItems),
+                  ),
+                ],
               ),
             ),
           ],

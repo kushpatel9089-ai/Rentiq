@@ -168,7 +168,8 @@ void main() {
       quantity: 1,
     );
     expect(weekly.totalDays, 10);
-    expect(weekly.subtotal, 5980);
+    // Optimal pricing: 1 week (2990) + 3 days (3 * 499 = 1497) = 4487
+    expect(weekly.subtotal, 4487);
 
     final monthly = daily.copyWith(
       planType: RentalPlanType.month,

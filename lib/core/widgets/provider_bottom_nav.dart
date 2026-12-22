@@ -44,90 +44,50 @@ class ProviderBottomNav extends StatelessWidget {
   final int activeIndex;
   final ValueChanged<String> onSelectRoute;
 
-  List<_NavItemSpec> get _items {
-    switch (variant) {
-      case ProviderNavVariant.dashboardTabs:
-        return const [
-          _NavItemSpec(
-            label: 'Dashboard',
-            icon: Icons.grid_view_outlined,
-            activeIcon: Icons.grid_view_rounded,
-            route: '/dashboard',
-          ),
-          _NavItemSpec(
-            label: 'Listings',
-            icon: Icons.dashboard_outlined,
-            activeIcon: Icons.dashboard_rounded,
-            route: '/listings',
-          ),
-          _NavItemSpec(
-            label: 'Orders',
-            icon: Icons.shopping_cart_outlined,
-            activeIcon: Icons.shopping_cart,
-            route: '/orders',
-          ),
-          _NavItemSpec(
-            label: 'Profile',
-            icon: Icons.person_outline,
-            activeIcon: Icons.person,
-            route: '/provider-profile',
-          ),
-        ];
-      case ProviderNavVariant.orderTabs:
-        return const [
-          _NavItemSpec(
-            label: 'Orders',
-            icon: Icons.assignment_outlined,
-            activeIcon: Icons.assignment,
-            route: '/orders',
-          ),
-          _NavItemSpec(
-            label: 'Inventory',
-            icon: Icons.inventory_2_outlined,
-            activeIcon: Icons.inventory_2,
-            route: '/listings',
-          ),
-          _NavItemSpec(
-            label: 'Earnings',
-            icon: Icons.monetization_on_outlined,
-            activeIcon: Icons.monetization_on,
-            route: '/earnings',
-          ),
-          _NavItemSpec(
-            label: 'Profile',
-            icon: Icons.person_outline,
-            activeIcon: Icons.person,
-            route: '/provider-profile',
-          ),
-        ];
-      case ProviderNavVariant.walletTabs:
-        return const [
-          _NavItemSpec(
-            label: 'Dashboard',
-            icon: Icons.home_outlined,
-            activeIcon: Icons.home,
-            route: '/dashboard',
-          ),
-          _NavItemSpec(
-            label: 'Earnings',
-            icon: Icons.bar_chart_outlined,
-            activeIcon: Icons.bar_chart_rounded,
-            route: '/earnings',
-          ),
-          _NavItemSpec(
-            label: 'Messages',
-            icon: Icons.chat_bubble_outline,
-            activeIcon: Icons.chat_bubble,
-            route: '/messages',
-          ),
-          _NavItemSpec(
-            label: 'Profile',
-            icon: Icons.person_outline,
-            activeIcon: Icons.person,
-            route: '/provider-profile',
-          ),
-        ];
-    }
+  /// Unified persistent 4-tab bar across every Provider screen so labels,
+  /// height, and spacing never jump between Dashboard, Orders, Inventory, Earnings, or Profile.
+  List<_NavItemSpec> get _items => const [
+        _NavItemSpec(
+          label: 'Dashboard',
+          icon: Icons.grid_view_outlined,
+          activeIcon: Icons.grid_view_rounded,
+          route: '/dashboard',
+        ),
+        _NavItemSpec(
+          label: 'Listings',
+          icon: Icons.inventory_2_outlined,
+          activeIcon: Icons.inventory_2_rounded,
+          route: '/listings',
+        ),
+        _NavItemSpec(
+          label: 'Orders',
+          icon: Icons.shopping_cart_outlined,
+          activeIcon: Icons.shopping_cart_rounded,
+          route: '/orders',
+        ),
+        _NavItemSpec(
+          label: 'Profile',
+          icon: Icons.person_outline_rounded,
+          activeIcon: Icons.person_rounded,
+          route: '/provider-profile',
+        ),
+      ];
+
+  int get _resolvedActiveIndex {
+    return switch (variant) {
+      ProviderNavVariant.dashboardTabs => activeIndex.clamp(0, 3),
+      ProviderNavVariant.orderTabs => switch (activeIndex) {
+          0 => 2, // Orders
+          1 => 1, // Inventory/Listings
+          2 => 3, // Earnings lives inside Profile
+          _ => 3, // Profile
+        },
+      ProviderNavVariant.walletTabs => switch (activeIndex) {
+          0 => 0, // Dashboard
+          1 || 2 || 3 => 3, // Earnings / Messages / Profile
+          _ => 0,
+        },
+    };
   }
 
   @override
@@ -156,7 +116,7 @@ class ProviderBottomNav extends StatelessWidget {
           child: Row(
             children: List.generate(items.length, (i) {
               final item = items[i];
-              final isSelected = i == activeIndex;
+              final isSelected = i == _resolvedActiveIndex;
               final color = isSelected
                   ? AppColors.providerHeaderNavy
                   : AppColors.textInk;

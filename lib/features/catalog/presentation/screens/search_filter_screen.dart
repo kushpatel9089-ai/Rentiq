@@ -10,11 +10,13 @@ import '../../../../core/widgets/app_header_bar.dart';
 import '../../../../core/widgets/custom_text_field.dart';
 import '../../../../core/widgets/filter_chip_pill.dart';
 import '../../../../core/widgets/product_cards.dart';
+import '../../../../core/widgets/rentiq_loader.dart';
 import '../../../../core/widgets/state_views.dart';
 import '../../../../routes.dart';
 import '../providers/catalog_provider.dart';
 
-/// Screen 07: Search & Filter matching `sheet_05_08_browse.jpg` Col 3.
+/// Screen 07: Search & Filter with dynamic DB price bounds, animated expandable
+/// price range section, and all-selected-by-default multi-category filters.
 class SearchFilterScreen extends ConsumerStatefulWidget {
   const SearchFilterScreen({super.key});
 
@@ -24,6 +26,8 @@ class SearchFilterScreen extends ConsumerStatefulWidget {
 
 class _SearchFilterScreenState extends ConsumerState<SearchFilterScreen> {
   late final TextEditingController _searchController;
+  late final TextEditingController _minPriceCtrl;
+  late final TextEditingController _maxPriceCtrl;
 
   @override
   void initState() {
@@ -31,12 +35,23 @@ class _SearchFilterScreenState extends ConsumerState<SearchFilterScreen> {
     _searchController = TextEditingController(
       text: ref.read(searchFilterProvider).query,
     );
+    _minPriceCtrl = TextEditingController();
+    _maxPriceCtrl = TextEditingController();
   }
 
   @override
   void dispose() {
     _searchController.dispose();
+    _minPriceCtrl.dispose();
+    _maxPriceCtrl.dispose();
     super.dispose();
+  }
+
+  void _syncPriceControllers(double minVal, double maxVal) {
+    final minStr = minVal.round().toString();
+    final maxStr = maxVal.round().toString();
+    if (_minPriceCtrl.text != minStr) _minPriceCtrl.text = minStr;
+    if (_maxPriceCtrl.text != maxStr) _maxPriceCtrl.text = maxStr;
   }
 
   @override
@@ -49,13 +64,23 @@ class _SearchFilterScreenState extends ConsumerState<SearchFilterScreen> {
 
     final filter = ref.watch(searchFilterProvider);
     final productsAsync = ref.watch(productsProvider);
+    final categories = ref.watch(categoriesProvider).value ?? const [];
+    final allCategoryNames = categories.map((c) => c.name).toList();
+    final bounds = ref.watch(dynamicPriceBoundsProvider);
+    final effectiveMin = (filter.minPrice ?? bounds.min).clamp(bounds.min, bounds.max);
+    final effectiveMax = (filter.maxPrice ?? bounds.max).clamp(effectiveMin, bounds.max);
+    _syncPriceControllers(effectiveMin, effectiveMax);
+
     final products = ref.watch(filteredProductsProvider);
     final wishlist = ref.watch(wishlistProvider);
 
-    final isAllActive = filter.selectedCategory == 'All' &&
+    final isAllActive = filter.isAllCategoriesSelected &&
         !filter.sortByPriceAsc &&
         !filter.rating45Plus &&
-        !filter.inStockOnly;
+        !filter.inStockOnly &&
+        filter.minPrice == null &&
+        filter.maxPrice == null;
+    final activeCount = filter.activeFilterCount;
 
     return Scaffold(
       backgroundColor: AppColors.background,
@@ -76,6 +101,22 @@ class _SearchFilterScreenState extends ConsumerState<SearchFilterScreen> {
                       context.go(AppRoutes.home);
                     }
                   },
+                  trailing: activeCount > 0
+                      ? TextButton(
+                          onPressed: () {
+                            _searchController.clear();
+                            ref
+                                .read(searchFilterProvider.notifier)
+                                .resetFilters();
+                          },
+                          child: Text(
+                            'Reset ($activeCount)',
+                            style: AppTypography.bodySmall(
+                              color: AppColors.primaryBlue,
+                            ).copyWith(fontWeight: FontWeight.w700),
+                          ),
+                        )
+                      : null,
                 ),
                 Padding(
                   padding: const EdgeInsets.symmetric(
@@ -87,17 +128,19 @@ class _SearchFilterScreenState extends ConsumerState<SearchFilterScreen> {
                     prefixIcon: Icons.search_rounded,
                     verticalPadding: 13,
                     onChanged: (value) {
-                      final notifier = ref.read(searchFilterProvider.notifier);
-                      if (filter.selectedCategory != 'All') {
-                        notifier.setCategory('All');
-                      }
-                      notifier.setQuery(value);
+                      ref.read(searchFilterProvider.notifier).setQuery(value);
                     },
                     suffix: IconButton(
-                      icon: const Icon(
-                        Icons.tune_rounded,
-                        size: 19,
-                        color: AppColors.primaryDark,
+                      tooltip: 'Toggle price filter',
+                      icon: Badge(
+                        isLabelVisible: activeCount > 0,
+                        label: Text('$activeCount'),
+                        backgroundColor: AppColors.primaryBlue,
+                        child: const Icon(
+                          Icons.tune_rounded,
+                          size: 19,
+                          color: AppColors.primaryDark,
+                        ),
                       ),
                       onPressed: () => ref
                           .read(searchFilterProvider.notifier)
@@ -116,23 +159,34 @@ class _SearchFilterScreenState extends ConsumerState<SearchFilterScreen> {
                     child: Row(
                       children: [
                         FilterChipPill(
-                          label: 'All',
+                          label: filter.categoriesCleared
+                              ? 'Select all'
+                              : (isAllActive ? 'All (Clear all)' : 'All'),
                           selected: isAllActive,
                           onTap: () {
-                            _searchController.clear();
-                            ref.read(searchFilterProvider.notifier)
-                              ..setQuery('')
-                              ..selectAll();
+                            if (filter.categoriesCleared || !isAllActive) {
+                              ref
+                                  .read(searchFilterProvider.notifier)
+                                  .selectAll();
+                            } else {
+                              ref
+                                  .read(searchFilterProvider.notifier)
+                                  .clearAllOptions();
+                            }
                           },
                         ),
                         const SizedBox(width: 8),
                         FilterChipPill(
                           label: 'Price',
-                          trailingIcon: Icons.keyboard_arrow_down_rounded,
-                          selected: filter.sortByPriceAsc,
+                          trailingIcon: filter.showPriceSlider
+                              ? Icons.keyboard_arrow_up_rounded
+                              : Icons.keyboard_arrow_down_rounded,
+                          selected: filter.showPriceSlider ||
+                              filter.minPrice != null ||
+                              filter.maxPrice != null,
                           onTap: () => ref
                               .read(searchFilterProvider.notifier)
-                              .togglePriceSort(),
+                              .togglePriceSlider(),
                         ),
                         const SizedBox(width: 8),
                         FilterChipPill(
@@ -150,82 +204,196 @@ class _SearchFilterScreenState extends ConsumerState<SearchFilterScreen> {
                               .read(searchFilterProvider.notifier)
                               .toggleInStockFilter(),
                         ),
+                        for (final catName in allCategoryNames) ...[
+                          const SizedBox(width: 8),
+                          FilterChipPill(
+                            label: catName,
+                            selected: filter.isAllCategoriesSelected ||
+                                filter.selectedCategory.toLowerCase() ==
+                                    catName.toLowerCase() ||
+                                filter.selectedCategories.contains(catName),
+                            onTap: () => ref
+                                .read(searchFilterProvider.notifier)
+                                .toggleCategory(catName, allCategoryNames),
+                          ),
+                        ],
                       ],
                     ),
                   ),
                 ),
-                if (filter.showPriceSlider) ...[
-                  const SizedBox(height: 12),
-                  Padding(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: AppSpacing.screenHorizontal,
-                    ),
-                    child: Container(
-                      padding: const EdgeInsets.fromLTRB(14, 12, 14, 6),
-                      decoration: BoxDecoration(
-                        color: AppColors.surface,
-                        borderRadius: BorderRadius.circular(16),
-                        border: Border.all(color: AppColors.borderLight, width: 1),
-                      ),
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            'Price Range',
-                            style: AppTypography.cardTitle().copyWith(
-                              fontSize: 13.5,
-                            ),
+                AnimatedSize(
+                  duration: const Duration(milliseconds: 240),
+                  curve: Curves.easeInOut,
+                  child: !filter.showPriceSlider
+                      ? const SizedBox.shrink()
+                      : Padding(
+                          padding: const EdgeInsets.fromLTRB(
+                            AppSpacing.screenHorizontal,
+                            12,
+                            AppSpacing.screenHorizontal,
+                            0,
                           ),
-                          const SizedBox(height: 2),
-                          RichText(
-                            text: TextSpan(
-                              text:
-                                  '${CurrencyFormatter.format(filter.minPrice.round())} - ${CurrencyFormatter.format(filter.maxPrice.round())}',
-                              style: AppTypography.cardTitle().copyWith(
-                                fontSize: 13.5,
-                                fontWeight: FontWeight.w700,
+                          child: Container(
+                            padding: const EdgeInsets.fromLTRB(14, 12, 14, 12),
+                            decoration: BoxDecoration(
+                              color: AppColors.surface,
+                              borderRadius: BorderRadius.circular(16),
+                              border: Border.all(
+                                color: AppColors.borderLight,
+                                width: 1,
                               ),
+                            ),
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
                               children: [
-                                TextSpan(
-                                  text: '/day',
-                                  style: AppTypography.caption(
-                                    color: AppColors.textSecondary,
+                                Row(
+                                  mainAxisAlignment:
+                                      MainAxisAlignment.spaceBetween,
+                                  children: [
+                                    Text(
+                                      'Price Range (per day)',
+                                      style: AppTypography.cardTitle().copyWith(
+                                        fontSize: 13.5,
+                                      ),
+                                    ),
+                                    if (filter.minPrice != null ||
+                                        filter.maxPrice != null)
+                                      TextButton(
+                                        style: TextButton.styleFrom(
+                                          padding: EdgeInsets.zero,
+                                          minimumSize: const Size(48, 28),
+                                          tapTargetSize:
+                                              MaterialTapTargetSize.shrinkWrap,
+                                        ),
+                                        onPressed: () => ref
+                                            .read(searchFilterProvider.notifier)
+                                            .clearPriceRange(),
+                                        child: Text(
+                                          'Reset',
+                                          style: AppTypography.caption(
+                                            color: AppColors.primaryBlue,
+                                          ).copyWith(
+                                            fontWeight: FontWeight.w700,
+                                          ),
+                                        ),
+                                      ),
+                                  ],
+                                ),
+                                const SizedBox(height: 2),
+                                RichText(
+                                  text: TextSpan(
+                                    text:
+                                        '${CurrencyFormatter.format(effectiveMin.round())} - ${CurrencyFormatter.format(effectiveMax.round())}',
+                                    style: AppTypography.cardTitle().copyWith(
+                                      fontSize: 13.5,
+                                      fontWeight: FontWeight.w700,
+                                    ),
+                                    children: [
+                                      TextSpan(
+                                        text: '/day',
+                                        style: AppTypography.caption(
+                                          color: AppColors.textSecondary,
+                                        ),
+                                      ),
+                                    ],
                                   ),
+                                ),
+                                SliderTheme(
+                                  data: SliderTheme.of(context).copyWith(
+                                    activeTrackColor: AppColors.tealAccent,
+                                    inactiveTrackColor: AppColors.border,
+                                    trackHeight: 3.5,
+                                    rangeTickMarkShape:
+                                        const RoundRangeSliderTickMarkShape(
+                                      tickMarkRadius: 0,
+                                    ),
+                                    rangeThumbShape:
+                                        const _MintBorderedRangeThumbShape(),
+                                    overlayShape:
+                                        SliderComponentShape.noOverlay,
+                                  ),
+                                  child: RangeSlider(
+                                    values:
+                                        RangeValues(effectiveMin, effectiveMax),
+                                    min: bounds.min,
+                                    max: bounds.max,
+                                    divisions:
+                                        ((bounds.max - bounds.min) >= 100)
+                                            ? 20
+                                            : null,
+                                    onChanged: (values) => ref
+                                        .read(searchFilterProvider.notifier)
+                                        .setPriceRange(
+                                          values.start,
+                                          values.end,
+                                        ),
+                                  ),
+                                ),
+                                const SizedBox(height: 6),
+                                Row(
+                                  children: [
+                                    Expanded(
+                                      child: TextField(
+                                        controller: _minPriceCtrl,
+                                        keyboardType: TextInputType.number,
+                                        decoration: const InputDecoration(
+                                          labelText: 'Min (₹)',
+                                          isDense: true,
+                                          border: OutlineInputBorder(),
+                                        ),
+                                        onSubmitted: (val) {
+                                          final parsed = double.tryParse(val);
+                                          if (parsed == null) return;
+                                          final clampedMin = parsed.clamp(
+                                            bounds.min,
+                                            effectiveMax,
+                                          );
+                                          ref
+                                              .read(
+                                                searchFilterProvider.notifier,
+                                              )
+                                              .setPriceRange(
+                                                clampedMin,
+                                                effectiveMax,
+                                              );
+                                        },
+                                      ),
+                                    ),
+                                    const SizedBox(width: 12),
+                                    Expanded(
+                                      child: TextField(
+                                        controller: _maxPriceCtrl,
+                                        keyboardType: TextInputType.number,
+                                        decoration: const InputDecoration(
+                                          labelText: 'Max (₹)',
+                                          isDense: true,
+                                          border: OutlineInputBorder(),
+                                        ),
+                                        onSubmitted: (val) {
+                                          final parsed = double.tryParse(val);
+                                          if (parsed == null) return;
+                                          final clampedMax = parsed.clamp(
+                                            effectiveMin,
+                                            bounds.max,
+                                          );
+                                          ref
+                                              .read(
+                                                searchFilterProvider.notifier,
+                                              )
+                                              .setPriceRange(
+                                                effectiveMin,
+                                                clampedMax,
+                                              );
+                                        },
+                                      ),
+                                    ),
+                                  ],
                                 ),
                               ],
                             ),
                           ),
-                          SliderTheme(
-                            data: SliderTheme.of(context).copyWith(
-                              activeTrackColor: AppColors.tealAccent,
-                              inactiveTrackColor: AppColors.border,
-                              trackHeight: 3.5,
-                              rangeTickMarkShape:
-                                  const RoundRangeSliderTickMarkShape(
-                                tickMarkRadius: 0,
-                              ),
-                              rangeThumbShape:
-                                  const _MintBorderedRangeThumbShape(),
-                              overlayShape: SliderComponentShape.noOverlay,
-                            ),
-                            child: RangeSlider(
-                              values: RangeValues(
-                                filter.minPrice.clamp(100, 25000),
-                                filter.maxPrice.clamp(100, 25000),
-                              ),
-                              min: 100,
-                              max: 25000,
-                              divisions: 49,
-                              onChanged: (values) => ref
-                                  .read(searchFilterProvider.notifier)
-                                  .setPriceRange(values.start, values.end),
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                  ),
-                ],
+                        ),
+                ),
                 const SizedBox(height: 12),
                 Expanded(
                   child: productsAsync.when(
@@ -276,7 +444,9 @@ class _SearchFilterScreenState extends ConsumerState<SearchFilterScreen> {
                               );
                             },
                           ),
-                    loading: () => const ListSkeletonView(itemCount: 4),
+                    loading: () => const RentiqLoader.fullScreen(
+                      message: 'Loading rentals...',
+                    ),
                     error: (e, _) => ErrorStateView(
                       message: 'Failed to load products.',
                       onRetry: () => ref.invalidate(productsProvider),

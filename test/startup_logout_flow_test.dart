@@ -28,7 +28,9 @@ void main() {
       addTearDown(tester.view.resetPhysicalSize);
       addTearDown(tester.view.resetDevicePixelRatio);
 
-      SharedPreferences.setMockInitialValues({});
+      SharedPreferences.setMockInitialValues({
+        'rentiq_selected_city': 'Bengaluru',
+      });
       appRouter.go(AppRoutes.splash);
 
       await tester.pumpWidget(
@@ -45,9 +47,11 @@ void main() {
       await tester.pump(const Duration(milliseconds: 1600));
       await tester.pumpAndSettle();
       expect(find.textContaining('Rent Premium'), findsOneWidget);
-      expect(find.text('Skip'), findsOneWidget);
+      expect(find.text('Skip'), findsNothing);
+      expect(find.text('Get Started'), findsOneWidget);
 
-      await tester.tap(find.text('Skip'));
+      final sliderHandle = find.byIcon(Icons.arrow_forward_rounded).first;
+      await tester.drag(sliderHandle, const Offset(360, 0));
       await tester.pumpAndSettle();
 
       final prefsAfterOnboarding = await SharedPreferences.getInstance();
@@ -176,7 +180,7 @@ void main() {
       );
       await tester.pumpAndSettle();
 
-      expect(find.text('Continue with Google'), findsOneWidget);
+      expect(find.text('Continue with Google'), findsNothing);
       expect(find.byType(DropdownButtonFormField<String>), findsOneWidget);
 
       await tester.enterText(

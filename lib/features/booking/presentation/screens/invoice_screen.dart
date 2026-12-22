@@ -13,12 +13,14 @@ import '../../../../core/constants/app_spacing.dart';
 import '../../../../core/theme/app_colors.dart';
 import '../../../../core/theme/app_typography.dart';
 import '../../../../core/utils/currency_formatter.dart';
+import '../../../../core/utils/payment_status.dart';
 import '../../../../core/utils/pdf_file_saver.dart';
 import '../../../../core/utils/responsive.dart';
 import '../../../../core/widgets/app_header_bar.dart';
 import '../../../../core/widgets/high_quality_image.dart';
 import '../../../../core/widgets/outlined_pill_button.dart';
 import '../../../../core/widgets/primary_pill_button.dart';
+import '../../../../core/widgets/rentiq_loader.dart';
 import '../../../../core/widgets/status_badge.dart';
 import '../../../../routes.dart';
 import '../../../auth/presentation/providers/auth_provider.dart';
@@ -30,9 +32,19 @@ abstract final class RentalInvoicePdfBuilder {
   static String invoiceNumberFor(RentalBooking booking) =>
       'INV-${booking.id.replaceAll('#', '')}';
 
-  static String paymentStatusLabel(RentalBooking booking) {
-    if (booking.isCancelled) return 'Refunded / Cancelled';
-    return 'Paid (${_paymentMethodLabel(booking.paymentMethod)})';
+  static String paymentStatusLabel(
+    RentalBooking booking, {
+    RentalInvoice? serverInvoice,
+  }) {
+    final mapped = resolvePaymentStatus(
+      rawPaymentStatus: booking.paymentStatus.isNotEmpty
+          ? booking.paymentStatus
+          : serverInvoice?.paymentStatus,
+      rawPaymentMethod: booking.paymentMethod.name,
+      rawBookingStatus: booking.status.name,
+      paymentId: booking.paymentId,
+    );
+    return '${mapped.label} (${_paymentMethodLabel(booking.paymentMethod)})';
   }
 
   static String _paymentMethodLabel(PaymentMethodType method) {
@@ -77,9 +89,10 @@ abstract final class RentalInvoicePdfBuilder {
     final invoiceNo = serverInvoice?.invoiceNumber.isNotEmpty == true
         ? serverInvoice!.invoiceNumber
         : invoiceNumberFor(booking);
-    final paymentStatus = serverInvoice?.paymentStatus.isNotEmpty == true
-        ? serverInvoice!.paymentStatus.toUpperCase()
-        : paymentStatusLabel(booking);
+    final paymentStatus = paymentStatusLabel(
+      booking,
+      serverInvoice: serverInvoice,
+    );
     final logoBytes = await _tryLoadLogoBytes();
 
     doc.addPage(
@@ -306,10 +319,7 @@ class _InvoiceScreenState extends ConsumerState<InvoiceScreen> {
       final fileName = _invoiceFileName(booking);
       String? savedPath;
       if (kIsWeb) {
-        final ok = await Printing.sharePdf(bytes: bytes, filename: fileName);
-        if (!ok) {
-          await Printing.layoutPdf(name: fileName, onLayout: (_) async => bytes);
-        }
+        await Printing.sharePdf(bytes: bytes, filename: fileName);
       } else {
         try {
           savedPath = await savePdfBytesToDevice(
@@ -319,39 +329,21 @@ class _InvoiceScreenState extends ConsumerState<InvoiceScreen> {
         } on MissingPluginException {
           // Desktop/headless fallback: continue to preview/share.
         }
-        try {
-          await Printing.layoutPdf(name: fileName, onLayout: (_) async => bytes);
-        } on MissingPluginException {
-          // Headless/desktop fallback: still allow immediate Share.
-        }
       }
       if (!mounted) return;
-      final xFile = savedPath != null
-          ? XFile(savedPath, mimeType: 'application/pdf', name: fileName)
-          : XFile.fromData(
-              bytes,
-              mimeType: 'application/pdf',
-              name: fileName,
-            );
       ScaffoldMessenger.of(context)
         ..hideCurrentSnackBar()
         ..showSnackBar(
           SnackBar(
             content: Text(
               savedPath != null
-                  ? 'Invoice saved: $fileName'
+                  ? 'Saved to Downloads: $fileName'
                   : 'Invoice ready: $fileName',
             ),
             action: SnackBarAction(
-              label: 'Share',
+              label: 'Open',
               onPressed: () {
-                SharePlus.instance.share(
-                  ShareParams(
-                    files: [xFile],
-                    subject:
-                        'Rentiq Invoice ${serverInvoice?.invoiceNumber ?? RentalInvoicePdfBuilder.invoiceNumberFor(booking)}',
-                  ),
-                );
+                _openPdfPreview(booking, customerName, serverInvoice);
               },
             ),
           ),
@@ -379,6 +371,45 @@ class _InvoiceScreenState extends ConsumerState<InvoiceScreen> {
     } finally {
       if (mounted) setState(() => _isBusy = false);
     }
+  }
+
+  Future<void> _openPdfPreview(
+    RentalBooking booking,
+    String customerName,
+    RentalInvoice? serverInvoice,
+  ) async {
+    await Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        builder: (ctx) => Scaffold(
+          appBar: AppBar(
+            backgroundColor: AppColors.surface,
+            title: Text(
+              'Invoice Preview',
+              style: AppTypography.appBarTitle(),
+            ),
+            leading: IconButton(
+              icon: const Icon(
+                Icons.arrow_back_rounded,
+                color: AppColors.textPrimary,
+              ),
+              onPressed: () => Navigator.of(ctx).pop(),
+            ),
+          ),
+          body: PdfPreview(
+            allowPrinting: false,
+            canChangeOrientation: false,
+            canChangePageFormat: false,
+            canDebug: false,
+            pdfFileName: _invoiceFileName(booking),
+            build: (_) => RentalInvoicePdfBuilder.build(
+              booking: booking,
+              customerName: customerName,
+              serverInvoice: serverInvoice,
+            ),
+          ),
+        ),
+      ),
+    );
   }
 
   Future<void> _sharePdf(
@@ -658,6 +689,20 @@ class _InvoiceScreenState extends ConsumerState<InvoiceScreen> {
                         children: [
                           Expanded(
                             child: OutlinedPillButton(
+                              label: 'Preview',
+                              height: 48,
+                              onPressed: _isBusy
+                                  ? null
+                                  : () => _openPdfPreview(
+                                        booking,
+                                        user.name,
+                                        serverInvoice,
+                                      ),
+                            ),
+                          ),
+                          const SizedBox(width: 8),
+                          Expanded(
+                            child: OutlinedPillButton(
                               label: 'Share',
                               height: 48,
                               onPressed: _isBusy
@@ -669,10 +714,10 @@ class _InvoiceScreenState extends ConsumerState<InvoiceScreen> {
                                       ),
                             ),
                           ),
-                          const SizedBox(width: 12),
+                          const SizedBox(width: 8),
                           Expanded(
                             child: PrimaryPillButton(
-                              label: 'Download PDF',
+                              label: 'Download',
                               height: 48,
                               isLoading: _isBusy,
                               onPressed: _isBusy
@@ -695,7 +740,7 @@ class _InvoiceScreenState extends ConsumerState<InvoiceScreen> {
         );
       },
       loading: () => const Scaffold(
-        body: Center(child: CircularProgressIndicator()),
+        body: RentiqLoader.fullScreen(message: 'Loading invoice...'),
       ),
       error: (_, _) => Scaffold(
         backgroundColor: AppColors.background,

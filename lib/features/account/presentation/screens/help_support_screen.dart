@@ -298,44 +298,140 @@ class _HelpSupportScreenState extends ConsumerState<HelpSupportScreen> {
   void _openPastTicketsSheet() {
     showModalBottomSheet<void>(
       context: context,
+      isScrollControlled: true,
       backgroundColor: AppColors.surface,
       shape: const RoundedRectangleBorder(borderRadius: AppRadius.sheetTop),
-      builder: (ctx) => SafeArea(
-        child: Padding(
-          padding: const EdgeInsets.fromLTRB(
-            AppSpacing.screenH,
-            16,
-            AppSpacing.screenH,
-            24,
-          ),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Container(
-                width: 40,
-                height: 4,
-                decoration: const BoxDecoration(
-                  color: AppColors.borderSubtle,
-                  borderRadius: AppRadius.brPill,
+      builder: (ctx) => DraggableScrollableSheet(
+        expand: false,
+        initialChildSize: 0.65,
+        minChildSize: 0.4,
+        maxChildSize: 0.9,
+        builder: (_, scrollCtrl) => Consumer(
+          builder: (_, ref, _) {
+            final ticketsAsync = ref.watch(supportTicketsProvider);
+            return SafeArea(
+              top: false,
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(
+                  AppSpacing.screenH,
+                  14,
+                  AppSpacing.screenH,
+                  20,
+                ),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Center(
+                      child: Container(
+                        width: 40,
+                        height: 4,
+                        decoration: const BoxDecoration(
+                          color: AppColors.borderSubtle,
+                          borderRadius: AppRadius.brPill,
+                        ),
+                      ),
+                    ),
+                    const SizedBox(height: 14),
+                    Text('Past Tickets', style: AppTypography.sectionTitle()),
+                    const SizedBox(height: 12),
+                    Expanded(
+                      child: ticketsAsync.when(
+                        loading: () => const ListSkeletonView(itemCount: 3),
+                        error: (_, _) => ErrorStateView(
+                          message: 'Unable to load past tickets.',
+                          onRetry: () => ref.invalidate(supportTicketsProvider),
+                        ),
+                        data: (allTickets) {
+                          final past =
+                              allTickets.where((t) => !t.isActive).toList();
+                          if (past.isEmpty) {
+                            return const EmptyStateView(
+                              icon: Icons.confirmation_number_outlined,
+                              title: 'No past tickets yet',
+                              subtitle:
+                                  'Resolved and closed support tickets will appear here.',
+                            );
+                          }
+                          return ListView.separated(
+                            controller: scrollCtrl,
+                            itemCount: past.length,
+                            separatorBuilder: (_, _) =>
+                                const SizedBox(height: 10),
+                            itemBuilder: (_, idx) => _SupportTicketCard(
+                              ticket: past[idx],
+                              onTap: () => _showTicketDetail(past[idx]),
+                            ),
+                          );
+                        },
+                      ),
+                    ),
+                  ],
                 ),
               ),
-              const SizedBox(height: 18),
-              const EmptyStateView(
-                icon: Icons.confirmation_number_outlined,
-                title: 'No past tickets yet',
-                subtitle: 'Tickets you submit with our team will appear here.',
+            );
+          },
+        ),
+      ),
+    );
+  }
+
+  void _showTicketDetail(SupportTicketItem ticket) {
+    showDialog<void>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        backgroundColor: AppColors.surface,
+        title: Text(ticket.subject, style: AppTypography.cardTitle()),
+        content: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                '${ticket.id} · ${ticket.statusLabel} · ${DateFormat('dd MMM yyyy').format(ticket.createdAt)}',
+                style: AppTypography.caption(color: AppColors.textMuted),
               ),
+              if (ticket.bookingId.isNotEmpty) ...[
+                const SizedBox(height: 4),
+                Text(
+                  'Booking: ${ticket.bookingId}',
+                  style: AppTypography.caption(color: AppColors.primaryBlue),
+                ),
+              ],
               const SizedBox(height: 12),
-              PrimaryPillButton(
-                label: 'Raise a Ticket',
-                onPressed: () {
-                  Navigator.of(ctx).pop();
-                  _showSubmitTicketSheet();
-                },
-              ),
+              Text(ticket.message, style: AppTypography.body()),
+              if (ticket.adminReply.isNotEmpty) ...[
+                const SizedBox(height: 14),
+                Container(
+                  width: double.infinity,
+                  padding: const EdgeInsets.all(12),
+                  decoration: BoxDecoration(
+                    color: AppColors.lavenderPayable,
+                    borderRadius: BorderRadius.circular(12),
+                  ),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        'Support Reply',
+                        style: AppTypography.caption(
+                          color: AppColors.primaryBlue,
+                        ).copyWith(fontWeight: FontWeight.w700),
+                      ),
+                      const SizedBox(height: 4),
+                      Text(ticket.adminReply, style: AppTypography.bodySmall()),
+                    ],
+                  ),
+                ),
+              ],
             ],
           ),
         ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(ctx).pop(),
+            child: const Text('Close'),
+          ),
+        ],
       ),
     );
   }
@@ -345,6 +441,7 @@ class _HelpSupportScreenState extends ConsumerState<HelpSupportScreen> {
     final auth = ref.watch(authProvider);
     final isLoggedIn = auth.isAuthenticated;
     final faqsAsync = ref.watch(faqsProvider);
+    final ticketsAsync = ref.watch(supportTicketsProvider);
     final bookingsAsync = ref.watch(bookingsProvider);
     final helpline =
         ref.watch(runtimeAppConfigProvider).value?.helplinePhone.trim() ?? '';
@@ -505,11 +602,40 @@ class _HelpSupportScreenState extends ConsumerState<HelpSupportScreen> {
                               onAction: () => context.push(AppRoutes.login),
                             )
                           else
-                            DashedEmptyCard(
-                              message:
-                                  'No active tickets right now. Raise a ticket if you need help.',
-                              actionLabel: 'Raise a Ticket',
-                              onAction: _showSubmitTicketSheet,
+                            ticketsAsync.when(
+                              loading: () => const SkeletonBox(
+                                height: 84,
+                                borderRadius: AppRadius.lg,
+                              ),
+                              error: (_, _) => ErrorStateView(
+                                message: 'Unable to load support tickets.',
+                                onRetry: () =>
+                                    ref.invalidate(supportTicketsProvider),
+                              ),
+                              data: (tickets) {
+                                final active = tickets
+                                    .where((t) => t.isActive)
+                                    .toList();
+                                if (active.isEmpty) {
+                                  return DashedEmptyCard(
+                                    message:
+                                        'No active tickets right now. Raise a ticket if you need help.',
+                                    actionLabel: 'Raise a Ticket',
+                                    onAction: _showSubmitTicketSheet,
+                                  );
+                                }
+                                return Column(
+                                  children: [
+                                    for (final ticket in active) ...[
+                                      _SupportTicketCard(
+                                        ticket: ticket,
+                                        onTap: () => _showTicketDetail(ticket),
+                                      ),
+                                      const SizedBox(height: 10),
+                                    ],
+                                  ],
+                                );
+                              },
                             ),
                           const SizedBox(height: 26),
 
@@ -982,6 +1108,83 @@ class _FaqAccordionRow extends StatelessWidget {
                   : const SizedBox.shrink(),
             ),
           ],
+        ),
+      ),
+    );
+  }
+}
+
+class _SupportTicketCard extends StatelessWidget {
+  const _SupportTicketCard({
+    required this.ticket,
+    required this.onTap,
+  });
+
+  final SupportTicketItem ticket;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final isOpen = ticket.isActive;
+    final badgeBg = isOpen ? AppColors.lavenderPayable : AppColors.walletBadgeFill;
+    final badgeFg =
+        isOpen ? AppColors.primaryBlue : AppColors.walletBadgeAccent;
+
+    return Material(
+      color: AppColors.surface,
+      borderRadius: AppRadius.brLg,
+      child: InkWell(
+        borderRadius: AppRadius.brLg,
+        onTap: onTap,
+        child: Container(
+          width: double.infinity,
+          padding: const EdgeInsets.all(14),
+          decoration: BoxDecoration(
+            color: AppColors.surface,
+            borderRadius: AppRadius.brLg,
+            border: Border.all(color: AppColors.borderLight),
+            boxShadow: AppShadows.cardSubtle,
+          ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(
+                children: [
+                  Expanded(
+                    child: Text(
+                      ticket.subject,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: AppTypography.cardTitle().copyWith(fontSize: 14.5),
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 9,
+                      vertical: 3,
+                    ),
+                    decoration: BoxDecoration(
+                      color: badgeBg,
+                      borderRadius: AppRadius.brPill,
+                    ),
+                    child: Text(
+                      ticket.statusLabel,
+                      style: AppTypography.caption(color: badgeFg).copyWith(
+                        fontWeight: FontWeight.w700,
+                        fontSize: 11,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 6),
+              Text(
+                '${ticket.id} · ${DateFormat('dd MMM yyyy').format(ticket.createdAt)}',
+                style: AppTypography.caption(color: AppColors.textMuted),
+              ),
+            ],
+          ),
         ),
       ),
     );

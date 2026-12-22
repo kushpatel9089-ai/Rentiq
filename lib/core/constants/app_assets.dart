@@ -6,11 +6,11 @@ abstract final class AppAssets {
 
   // Brand & Vector Icons (present in repo)
   static const String rentiqLogo = '$_providerBase/rentiq_logo.png';
+  static const String rentiqLogoFull = '$_providerBase/rentiq_logo_full.png';
   static const String googleGSvg = 'assets/icons/google_g.svg';
   static const String upiLogoSvg = 'assets/icons/upi_logo.svg';
 
   // Auth / Onboarding & Map Graphics (present in repo)
-  static const String onboardingLogoSvg = 'assets/images/logo.svg';
   static const String onboardingLogoPng = 'assets/images/logo.png';
   static const String onboardingHeadphones =
       'assets/images/onboarding/headphones.png';

@@ -108,7 +108,7 @@ abstract final class StorageService {
     final uri = Uri.parse(
       '${AppBackendConfig.apiBaseUrl}/storage/upload?folder=${Uri.encodeQueryComponent(folder)}',
     );
-    final maxAttempts = AppBackendConfig.coldStartBackoff.length + 1;
+    final maxAttempts = 2;
     final client = http.Client();
 
     try {

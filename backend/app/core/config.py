@@ -45,6 +45,11 @@ class Settings(BaseSettings):
     razorpay_key_secret: str = ""
     razorpay_webhook_secret: str = ""
 
+    # Server-driven tracking & rental rules
+    tracking_fast_test_mode: bool = False
+    cron_secret: str = ""
+    max_rental_days: int = 90
+
     model_config = SettingsConfigDict(
         env_file=".env",
         env_file_encoding="utf-8",

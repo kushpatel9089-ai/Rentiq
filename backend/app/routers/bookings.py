@@ -2,7 +2,7 @@ import secrets
 from datetime import datetime, timezone
 from typing import Any, Dict, List
 
-from fastapi import APIRouter, Depends, HTTPException, Query, status
+from fastapi import APIRouter, Depends, Header, HTTPException, Query, status
 from firebase_admin import firestore as fb_firestore
 
 from app.core.config import get_settings
@@ -23,6 +23,13 @@ from app.services.pricing_service import (
     enumerate_dates_iso,
 )
 from app.services.store import filter_by_month, now_iso, paginate_items, store
+from app.services.tracking_service import (
+    advance_all_active_bookings,
+    apply_lazy_tracking_advance,
+    build_tracking_steps_from_timeline,
+    choose_delivery_delay_minutes,
+    compute_target_schedule,
+)
 
 router = APIRouter(prefix="/bookings", tags=["Bookings & Live Orders"])
 
@@ -173,6 +180,15 @@ def create_booking(payload: BookingCreateRequest, user: Dict = Depends(verify_us
         stage = "confirmed" if instant else "requested"
         addr = payload.addressSnapshot or {}
         location_label = str(addr.get("area") or addr.get("city") or user_doc.get("city") or "India")
+        now_dt = datetime.now(timezone.utc)
+        delay_mins = choose_delivery_delay_minutes(booking_id)
+        status_timeline = {"confirmed": now_dt.isoformat()} if instant else {"requested": now_dt.isoformat()}
+        schedule = compute_target_schedule(
+            confirmed_at=now_dt,
+            rental_start_iso=payload.startDate,
+            delivery_delay_minutes=delay_mins,
+            fast_test_mode=bool(get_settings().tracking_fast_test_mode),
+        )
         return {
             "id": booking_id,
             "orderCode": order_code,
@@ -195,10 +211,12 @@ def create_booking(payload: BookingCreateRequest, user: Dict = Depends(verify_us
             "subtotal": quote["subtotal"],
             "baseSubtotal": quote["baseRent"],
             "taxAmount": quote["taxAmount"],
+            "deliveryFee": quote["deliveryFee"],
             "discountAmount": quote["discountAmount"],
             "promoCode": quote["promoCode"],
             "escrowAmount": quote["escrowAmount"],
             "totalAmount": quote["totalAmount"],
+            "priceBreakdown": quote["priceBreakdown"],
             "netRentalPayout": quote["netRentalPayout"],
             "platformCommission": quote["platformCommission"],
             "stage": stage,
@@ -206,7 +224,13 @@ def create_booking(payload: BookingCreateRequest, user: Dict = Depends(verify_us
             "courierEtaMins": 30,
             "courierRating": 4.9,
             "timeline": ["booked"] + (["confirmed"] if instant else []),
-            "trackingSteps": _build_tracking_steps(stage, "Just now"),
+            "statusTimeline": status_timeline,
+            "deliveryDelayMinutes": delay_mins,
+            "trackingSteps": build_tracking_steps_from_timeline(
+                stage=stage,
+                status_timeline=status_timeline,
+                schedule=schedule,
+            ),
             "addressSnapshot": addr,
             "paymentMethod": payload.paymentMethod,
             "paymentStatus": "paid" if payload.paymentGatewayPaymentId else "pending",
@@ -339,13 +363,19 @@ def update_booking_client_status(
     now = now_iso()
     updates: Dict[str, Any] = {"updatedAt": now}
 
+    status_timeline = dict(booking.get("statusTimeline") or {})
     if action == "cancel":
         if not (is_renter or is_admin):
             raise HTTPException(status_code=403, detail="Only renter or admin can cancel")
         if booking.get("stage") in ("in_use", "completed", "cancelled"):
             raise HTTPException(status_code=400, detail="Booking cannot be cancelled in its current stage")
+        reason = payload.reason or "Cancelled by renter"
+        status_timeline["cancelled"] = now
         updates["stage"] = "cancelled"
-        updates["cancellationReason"] = payload.reason or "Cancelled by renter"
+        updates["cancellationReason"] = reason
+        updates["statusTimeline"] = status_timeline
+        if "cancelled" not in timeline:
+            timeline.append("cancelled")
         _release_product_dates(booking)
         create_and_push_notification(
             recipient_uid=str(booking["providerId"]),
@@ -362,6 +392,7 @@ def update_booking_client_status(
 
         if action == "confirm":
             updates["stage"] = "confirmed"
+            status_timeline.setdefault("confirmed", now)
             if "confirmed" not in timeline:
                 timeline.append("confirmed")
             create_and_push_notification(
@@ -374,8 +405,13 @@ def update_booking_client_status(
                 ref_id=booking_id,
             )
         elif action == "decline":
+            reason = payload.reason or "Declined by provider"
+            status_timeline["cancelled"] = now
             updates["stage"] = "cancelled"
-            updates["cancellationReason"] = payload.reason or "Declined by provider"
+            updates["cancellationReason"] = reason
+            updates["statusTimeline"] = status_timeline
+            if "cancelled" not in timeline:
+                timeline.append("cancelled")
             _release_product_dates(booking)
             create_and_push_notification(
                 recipient_uid=str(booking["userId"]),
@@ -388,10 +424,12 @@ def update_booking_client_status(
             )
         elif action == "quality_check":
             updates["stage"] = "qr_verified"
+            status_timeline["quality_check"] = now
             if "qr_verified" not in timeline:
                 timeline.append("qr_verified")
         elif action == "out_for_delivery":
             updates["stage"] = "out_for_delivery"
+            status_timeline["out_for_delivery"] = now
             if "in_transit" not in timeline:
                 timeline.append("in_transit")
             create_and_push_notification(
@@ -408,6 +446,7 @@ def update_booking_client_status(
             if payload.otp and expected_otp and payload.otp.strip() != expected_otp:
                 raise HTTPException(status_code=400, detail="Invalid 4-digit handover OTP.")
             updates["stage"] = "in_use"
+            status_timeline["delivered"] = now
             for step_key in ("qr_verified", "delivered"):
                 if step_key not in timeline:
                     timeline.append(step_key)
@@ -430,11 +469,18 @@ def update_booking_client_status(
                     damage_deduction=payload.damageDeduction,
                 ),
             }
+            status_timeline["returned"] = now
             timeline.append("returned")
             _release_product_dates(booking)
 
+    next_stage = updates.get("stage", booking.get("stage", "confirmed"))
     updates["timeline"] = timeline
-    updates["trackingSteps"] = _build_tracking_steps(updates.get("stage", booking.get("stage", "confirmed")), "Just now")
+    updates["statusTimeline"] = status_timeline
+    updates["trackingSteps"] = build_tracking_steps_from_timeline(
+        stage=next_stage,
+        status_timeline=status_timeline,
+        cancellation_reason=str(updates.get("cancellationReason") or booking.get("cancellationReason") or ""),
+    )
     updated = store.update_doc("bookings", booking_id, updates)
     return updated
 
@@ -572,6 +618,33 @@ def _complete_return_settlement(
     }
 
 
+@router.post("/internal/advance-tracking")
+def cron_advance_tracking(
+    x_cron_secret: str | None = Header(default=None),
+):
+    """Scheduled cron endpoint to advance active order tracking statuses."""
+    expected = get_settings().cron_secret.strip()
+    if expected and (x_cron_secret or "").strip() != expected:
+        raise HTTPException(status_code=403, detail="Invalid cron secret")
+    return advance_all_active_bookings()
+
+
+@router.get("/{booking_id}/live")
+def get_booking_with_lazy_tracking(
+    booking_id: str,
+    caller: Dict = Depends(verify_user_token),
+):
+    """Read a booking after applying lazy server-side tracking progression."""
+    booking = store.get_doc("bookings", booking_id)
+    if not booking:
+        raise HTTPException(status_code=404, detail="Booking not found")
+    uid = caller["uid"]
+    is_admin = caller.get("admin") is True or caller.get("role") in ALLOWED_ADMIN_ROLES
+    if not (is_admin or uid == booking.get("userId") or uid == booking.get("providerId")):
+        raise HTTPException(status_code=403, detail="Not authorized to view this booking")
+    return apply_lazy_tracking_advance(booking, send_notifications=True)
+
+
 # --- Existing Admin Panel Live Orders endpoints preserved ---
 
 @router.get("")
@@ -583,7 +656,10 @@ def list_bookings(
     limit: int = Query(default=10, ge=1, le=50),
     _admin: Dict = Depends(verify_admin_token),
 ):
-    all_bookings = filter_by_month(store.list_collection("bookings"), month)
+    all_bookings = [
+        apply_lazy_tracking_advance(b, send_notifications=False)
+        for b in filter_by_month(store.list_collection("bookings"), month)
+    ]
     items = list(all_bookings)
     if tab == "pending_handover":
         items = [b for b in items if b.get("stage") in ("pending_handover", "qr_verified", "requested", "confirmed")]

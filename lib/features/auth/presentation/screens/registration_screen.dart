@@ -410,43 +410,45 @@ class _RegistrationScreenState extends ConsumerState<RegistrationScreen> {
                                 ),
                               ),
                             ],
-                            const SizedBox(height: 16),
-                            Row(
-                              children: [
-                                const Expanded(
-                                  child: Divider(color: AppColors.border),
-                                ),
-                                Padding(
-                                  padding: const EdgeInsets.symmetric(
-                                    horizontal: 12,
+                            if (!isProvider) ...[
+                              const SizedBox(height: 16),
+                              Row(
+                                children: [
+                                  const Expanded(
+                                    child: Divider(color: AppColors.border),
                                   ),
-                                  child: Text(
-                                    AppStrings.orSeparator,
-                                    style: AppTypography.bodySmall(
-                                      color: AppColors.textMuted,
+                                  Padding(
+                                    padding: const EdgeInsets.symmetric(
+                                      horizontal: 12,
+                                    ),
+                                    child: Text(
+                                      AppStrings.orSeparator,
+                                      style: AppTypography.bodySmall(
+                                        color: AppColors.textMuted,
+                                      ),
                                     ),
                                   ),
-                                ),
-                                const Expanded(
-                                  child: Divider(color: AppColors.border),
-                                ),
-                              ],
-                            ),
-                            const SizedBox(height: 16),
-                            OutlinedPillButton(
-                              label: AppStrings.continueWithGoogle,
-                              borderRadius: AppSpacing.radiusMd,
-                              isLoading: auth.isGoogleLoading,
-                              leading: SvgPicture.asset(
-                                AppAssets.googleGSvg,
-                                width: 20,
-                                height: 20,
+                                  const Expanded(
+                                    child: Divider(color: AppColors.border),
+                                  ),
+                                ],
                               ),
-                              onPressed:
-                                  (auth.isLoading || auth.isGoogleLoading)
-                                      ? null
-                                      : _submitGoogle,
-                            ),
+                              const SizedBox(height: 16),
+                              OutlinedPillButton(
+                                label: AppStrings.continueWithGoogle,
+                                borderRadius: AppSpacing.radiusMd,
+                                isLoading: auth.isGoogleLoading,
+                                leading: SvgPicture.asset(
+                                  AppAssets.googleGSvg,
+                                  width: 20,
+                                  height: 20,
+                                ),
+                                onPressed:
+                                    (auth.isLoading || auth.isGoogleLoading)
+                                        ? null
+                                        : _submitGoogle,
+                              ),
+                            ],
                             const SizedBox(height: 12),
                             Center(
                               child: TextButton(

@@ -4,6 +4,7 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_core/firebase_core.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 import '../../../auth/presentation/providers/auth_provider.dart';
 import '../../data/catalog_repository.dart';
@@ -50,15 +51,68 @@ final productReviewsProvider =
   return ref.read(catalogRepositoryProvider).watchProductReviews(productId);
 });
 
-/// Selected city shown in the Home location pill & city picker bottom sheet.
+const String kSelectedCityPrefKey = 'rentiq_selected_city';
+
+/// Tracks whether the user has explicitly picked and saved a city.
+class HasSavedCityNotifier extends Notifier<bool> {
+  @override
+  bool build() => false;
+
+  void markSaved(bool saved) => state = saved;
+}
+
+final hasSavedCityProvider = NotifierProvider<HasSavedCityNotifier, bool>(
+  HasSavedCityNotifier.new,
+);
+
+/// Selected city persisted locally (`shared_preferences`) and on `users/{uid}.selectedCity`.
 class SelectedCityNotifier extends Notifier<String> {
   @override
   String build() => 'Bengaluru';
 
-  void setCity(String city) {
+  /// Restores saved city before first frame so Home never flashes a default city.
+  Future<void> loadSavedCity({String? uid}) async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final localCity = prefs.getString(kSelectedCityPrefKey)?.trim() ?? '';
+      if (localCity.isNotEmpty) {
+        state = localCity;
+        ref.read(hasSavedCityProvider.notifier).markSaved(true);
+        return;
+      }
+      if (uid != null && uid.isNotEmpty && Firebase.apps.isNotEmpty) {
+        final doc =
+            await FirebaseFirestore.instance.collection('users').doc(uid).get();
+        final remoteCity = doc.data()?['selectedCity']?.toString().trim() ?? '';
+        if (remoteCity.isNotEmpty) {
+          state = remoteCity;
+          await prefs.setString(kSelectedCityPrefKey, remoteCity);
+          ref.read(hasSavedCityProvider.notifier).markSaved(true);
+        }
+      }
+    } catch (_) {
+      // Keep fallback city gracefully when storage/network is unavailable.
+    }
+  }
+
+  Future<void> setCity(String city) async {
     final trimmed = city.trim();
-    if (trimmed.isNotEmpty) {
-      state = trimmed;
+    if (trimmed.isEmpty) return;
+    state = trimmed;
+    ref.read(hasSavedCityProvider.notifier).markSaved(true);
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setString(kSelectedCityPrefKey, trimmed);
+    } catch (_) {}
+
+    final uid = ref.read(authProvider).currentUser.id;
+    if (uid.isNotEmpty && Firebase.apps.isNotEmpty) {
+      try {
+        await FirebaseFirestore.instance
+            .collection('users')
+            .doc(uid)
+            .set({'selectedCity': trimmed}, SetOptions(merge: true));
+      } catch (_) {}
     }
   }
 }
@@ -66,6 +120,20 @@ class SelectedCityNotifier extends Notifier<String> {
 final selectedCityProvider = NotifierProvider<SelectedCityNotifier, String>(
   SelectedCityNotifier.new,
 );
+
+/// Dynamic price bounds computed from the live Firestore products stream.
+final dynamicPriceBoundsProvider = Provider<({double min, double max})>((ref) {
+  final products = ref.watch(productsProvider).value ?? const <Product>[];
+  final prices = products
+      .map((p) => p.dailyPrice.toDouble())
+      .where((p) => p > 0)
+      .toList();
+  if (prices.isEmpty) return (min: 0, max: 1000);
+  prices.sort();
+  final minP = prices.first;
+  final maxP = prices.last;
+  return (min: minP, max: maxP > minP ? maxP : minP + 100);
+});
 
 /// Selected rental date range driving live prices on Home Trending Items cards.
 class SelectedHomeDateRangeNotifier extends Notifier<DateTimeRange?> {
@@ -200,46 +268,76 @@ class SearchFilterState {
   const SearchFilterState({
     this.query = '',
     this.selectedCategory = 'All',
+    this.selectedCategories = const <String>{},
+    this.categoriesCleared = false,
     this.sortByPriceAsc = false,
     this.rating45Plus = false,
     this.inStockOnly = false,
-    this.showPriceSlider = true,
-    this.minPrice = 100,
-    this.maxPrice = 25000,
+    this.showPriceSlider = false,
+    this.minPrice,
+    this.maxPrice,
     this.rentalDuration,
   });
 
   final String query;
   final String selectedCategory;
+  final Set<String> selectedCategories;
+  final bool categoriesCleared;
   final bool sortByPriceAsc;
   final bool rating45Plus;
   final bool inStockOnly;
   final bool showPriceSlider;
-  final double minPrice;
-  final double maxPrice;
+  final double? minPrice;
+  final double? maxPrice;
   final RentalPlanType? rentalDuration;
+
+  bool get isAllCategoriesSelected =>
+      !categoriesCleared &&
+      selectedCategories.isEmpty &&
+      selectedCategory == 'All';
+
+  int get activeFilterCount {
+    var count = 0;
+    if (categoriesCleared) {
+      count++;
+    } else if (selectedCategories.isNotEmpty) {
+      count++;
+    } else if (selectedCategory != 'All') {
+      count++;
+    }
+    if (sortByPriceAsc) count++;
+    if (rating45Plus) count++;
+    if (inStockOnly) count++;
+    if (minPrice != null || maxPrice != null) count++;
+    return count;
+  }
 
   SearchFilterState copyWith({
     String? query,
     String? selectedCategory,
+    Set<String>? selectedCategories,
+    bool? categoriesCleared,
     bool? sortByPriceAsc,
     bool? rating45Plus,
     bool? inStockOnly,
     bool? showPriceSlider,
     double? minPrice,
     double? maxPrice,
+    bool clearPriceBounds = false,
     RentalPlanType? rentalDuration,
     bool clearRentalDuration = false,
   }) {
     return SearchFilterState(
       query: query ?? this.query,
       selectedCategory: selectedCategory ?? this.selectedCategory,
+      selectedCategories: selectedCategories ?? this.selectedCategories,
+      categoriesCleared: categoriesCleared ?? this.categoriesCleared,
       sortByPriceAsc: sortByPriceAsc ?? this.sortByPriceAsc,
       rating45Plus: rating45Plus ?? this.rating45Plus,
       inStockOnly: inStockOnly ?? this.inStockOnly,
       showPriceSlider: showPriceSlider ?? this.showPriceSlider,
-      minPrice: minPrice ?? this.minPrice,
-      maxPrice: maxPrice ?? this.maxPrice,
+      minPrice: clearPriceBounds ? null : (minPrice ?? this.minPrice),
+      maxPrice: clearPriceBounds ? null : (maxPrice ?? this.maxPrice),
       rentalDuration: clearRentalDuration
           ? null
           : (rentalDuration ?? this.rentalDuration),
@@ -256,15 +354,64 @@ class SearchFilterNotifier extends Notifier<SearchFilterState> {
   }
 
   void setCategory(String category) {
-    state = state.copyWith(selectedCategory: category);
+    state = state.copyWith(
+      selectedCategory: category,
+      selectedCategories: const <String>{},
+      categoriesCleared: false,
+    );
+  }
+
+  void toggleCategory(String category, List<String> allCategories) {
+    final normalized = category.trim();
+    if (normalized.isEmpty) return;
+    if (state.isAllCategoriesSelected) {
+      // Unselecting one from "all selected" keeps every other category selected.
+      final next = allCategories.where((c) => c != normalized).toSet();
+      state = state.copyWith(
+        selectedCategory: 'All',
+        selectedCategories: next,
+        categoriesCleared: next.isEmpty,
+      );
+      return;
+    }
+    final next = Set<String>.from(state.selectedCategories);
+    if (next.contains(normalized)) {
+      next.remove(normalized);
+    } else {
+      next.add(normalized);
+    }
+    if (allCategories.isNotEmpty && next.length >= allCategories.length) {
+      state = state.copyWith(
+        selectedCategory: 'All',
+        selectedCategories: const <String>{},
+        categoriesCleared: false,
+      );
+    } else {
+      state = state.copyWith(
+        selectedCategory: 'All',
+        selectedCategories: next,
+        categoriesCleared: next.isEmpty,
+      );
+    }
   }
 
   void selectAll() {
     state = state.copyWith(
       selectedCategory: 'All',
+      selectedCategories: const <String>{},
+      categoriesCleared: false,
       sortByPriceAsc: false,
       rating45Plus: false,
       inStockOnly: false,
+      clearPriceBounds: true,
+    );
+  }
+
+  void clearAllOptions() {
+    state = state.copyWith(
+      selectedCategory: 'All',
+      selectedCategories: const <String>{},
+      categoriesCleared: true,
     );
   }
 
@@ -289,6 +436,10 @@ class SearchFilterNotifier extends Notifier<SearchFilterState> {
 
   void setPriceRange(double min, double max) {
     state = state.copyWith(minPrice: min, maxPrice: max);
+  }
+
+  void clearPriceRange() {
+    state = state.copyWith(clearPriceBounds: true);
   }
 
   void applyCategoryRoute(String? category) {
@@ -332,12 +483,18 @@ final searchFilterProvider =
 final filteredProductsProvider = Provider<List<Product>>((ref) {
   final productsAsync = ref.watch(productsProvider);
   final filter = ref.watch(searchFilterProvider);
+  final city = ref.watch(selectedCityProvider);
 
   return productsAsync.maybeWhen(
     data: (products) {
       final q = filter.query.trim().toLowerCase();
       final list = products.where((p) {
-        if (p.dailyPrice < filter.minPrice || p.dailyPrice > filter.maxPrice) {
+        if (!p.isAvailableInCity(city)) return false;
+        if (filter.categoriesCleared) return false;
+        if (filter.minPrice != null && p.dailyPrice < filter.minPrice!) {
+          return false;
+        }
+        if (filter.maxPrice != null && p.dailyPrice > filter.maxPrice!) {
           return false;
         }
         if (filter.rating45Plus && p.rating < 4.5) {
@@ -346,7 +503,13 @@ final filteredProductsProvider = Provider<List<Product>>((ref) {
         if (filter.inStockOnly && !p.inStock) {
           return false;
         }
-        if (filter.selectedCategory != 'All') {
+        if (filter.selectedCategories.isNotEmpty) {
+          final allowed =
+              filter.selectedCategories.map((c) => c.toLowerCase()).toSet();
+          final matchesMulti = allowed.contains(p.category.toLowerCase()) ||
+              p.tags.any((t) => allowed.contains(t.toLowerCase()));
+          if (!matchesMulti) return false;
+        } else if (filter.selectedCategory != 'All') {
           final cat = filter.selectedCategory.toLowerCase();
           final matchesCat = p.category.toLowerCase() == cat ||
               p.tags.any((t) => t.toLowerCase() == cat);

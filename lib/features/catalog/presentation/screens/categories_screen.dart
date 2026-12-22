@@ -358,7 +358,11 @@ class _CategoriesScreenState extends ConsumerState<CategoriesScreen> {
     String selectedCat = categoryNames.contains(current.selectedCategory)
         ? current.selectedCategory
         : 'All';
-    RangeValues priceRange = RangeValues(current.minPrice, current.maxPrice);
+    final bounds = ref.read(dynamicPriceBoundsProvider);
+    RangeValues priceRange = RangeValues(
+      (current.minPrice ?? bounds.min).clamp(bounds.min, bounds.max),
+      (current.maxPrice ?? bounds.max).clamp(bounds.min, bounds.max),
+    );
     int durationIndex = (current.rentalDuration ?? RentalPlanType.days).index;
 
     await showModalBottomSheet<void>(

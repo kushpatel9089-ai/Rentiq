@@ -11,6 +11,7 @@ import '../../../../core/theme/app_radius.dart';
 import '../../../../core/theme/app_shadows.dart';
 import '../../../../core/theme/app_typography.dart';
 import '../../../../core/utils/currency_formatter.dart';
+import '../../../../core/utils/rental_pricing.dart';
 import '../../../../core/widgets/high_quality_image.dart';
 import '../../../../core/widgets/section_header_two_tone.dart';
 import '../../domain/category.dart';
@@ -1093,7 +1094,15 @@ class HomeTrendingItemCard extends StatelessWidget {
     final days = dateRange == null
         ? 0
         : dateRange!.end.difference(dateRange!.start).inDays.clamp(1, 365);
-    final totalForRange = days * product.dailyPrice;
+    final breakdown = dateRange == null
+        ? null
+        : calculateOptimalRentalPricing(
+            days: days,
+            pricePerDay: product.dailyPrice,
+            pricePerWeek: product.weeklyPrice,
+            pricePerMonth: product.monthlyPrice,
+          );
+    final hasPrice = product.dailyPrice > 0;
 
     return SizedBox(
       width: 176,
@@ -1200,8 +1209,8 @@ class HomeTrendingItemCard extends StatelessWidget {
                 const SizedBox(height: 10),
                 Text(
                   dateRange == null
-                      ? 'Select Dates to view price'
-                      : '$days ${days == 1 ? 'day' : 'days'} rental',
+                      ? (hasPrice ? 'Starting rate' : 'Select Dates to view price')
+                      : '$days ${days == 1 ? 'day' : 'days'} · ${breakdown!.selectedUnit.label}',
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                   style: AppTypography.caption(
@@ -1213,10 +1222,14 @@ class HomeTrendingItemCard extends StatelessWidget {
                 const SizedBox(height: 2),
                 Text(
                   dateRange == null
-                      ? '₹ ——'
-                      : CurrencyFormatter.format(totalForRange),
+                      ? (hasPrice
+                          ? formatStartingDailyRate(product.dailyPrice)
+                          : '₹ ——')
+                      : CurrencyFormatter.format(breakdown!.totalRent),
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
                   style: AppTypography.cardTitle(color: AppColors.textPrimary)
-                      .copyWith(fontSize: 15, fontWeight: FontWeight.w800),
+                      .copyWith(fontSize: 14.5, fontWeight: FontWeight.w800),
                 ),
                 const SizedBox(height: 4),
                 Text(

@@ -20,6 +20,7 @@ import '../../../../core/widgets/status_badge.dart';
 import '../../../../routes.dart';
 import '../../domain/product.dart';
 import '../providers/catalog_provider.dart';
+import 'product_not_available_screen.dart';
 
 /// Screen 08: Product Details matching `sheet_05_08_browse.jpg` Col 4.
 /// Matches the exact above-the-fold layout while providing specifications,
@@ -84,27 +85,14 @@ class _ProductDetailsScreenState extends ConsumerState<ProductDetailsScreen> {
 
     return productAsync.when(
       data: (product) {
-        if (product == null) {
-          return Scaffold(
-            backgroundColor: AppColors.background,
-            body: SafeArea(
-              child: Column(
-                children: [
-                  AppHeaderBar(
-                    onBack: () => context.canPop()
-                        ? context.pop()
-                        : context.go(AppRoutes.home),
-                  ),
-                  const Expanded(
-                    child: EmptyStateView(
-                      icon: Icons.inventory_2_outlined,
-                      title: 'Product not found',
-                      subtitle: 'This listing may have been removed.',
-                    ),
-                  ),
-                ],
-              ),
-            ),
+        if (product == null || !product.isLiveListing) {
+          return ProductNotAvailableScreen(
+            productId: widget.productId,
+            categoryId: product?.categoryId,
+            categoryName: product?.category,
+            message: product == null
+                ? 'This product no longer exists or may have been deleted.'
+                : 'This listing is currently paused or unavailable for rent.',
           );
         }
         final gallery = (product.images.isNotEmpty

@@ -9,7 +9,6 @@ import '../../core/constants/app_constants.dart';
 import '../../core/constants/app_spacing.dart';
 import '../../core/constants/app_strings.dart';
 import '../../core/theme/app_colors.dart';
-import '../../core/theme/app_text_styles.dart';
 import '../../core/theme/app_typography.dart';
 import '../../core/utils/responsive.dart';
 import '../../routes.dart';
@@ -187,9 +186,7 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
                           children: [
                             _TopBar(
                               showBack: currentIdx > 0,
-                              showSkip: !isLastPage,
                               onBack: _handleBack,
-                              onSkip: _finishOnboarding,
                             ),
                             SizedBox(height: gap),
                             OnboardingImageCard(
@@ -239,15 +236,11 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
 class _TopBar extends StatelessWidget {
   const _TopBar({
     required this.showBack,
-    required this.showSkip,
     required this.onBack,
-    required this.onSkip,
   });
 
   final bool showBack;
-  final bool showSkip;
   final VoidCallback onBack;
-  final VoidCallback onSkip;
 
   @override
   Widget build(BuildContext context) {
@@ -285,35 +278,6 @@ class _TopBar extends StatelessWidget {
                     ),
                   ),
                 ],
-              ),
-            ),
-          ),
-          AnimatedOpacity(
-            duration: const Duration(milliseconds: 220),
-            opacity: showSkip ? 1 : 0,
-            child: IgnorePointer(
-              ignoring: !showSkip,
-              child: Semantics(
-                button: true,
-                label: 'Skip onboarding',
-                child: Material(
-                  color: AppColors.onboardingSkipBg,
-                  borderRadius: BorderRadius.circular(24),
-                  child: InkWell(
-                    onTap: onSkip,
-                    borderRadius: BorderRadius.circular(24),
-                    child: Padding(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 16,
-                        vertical: 10,
-                      ),
-                      child: Text(
-                        'Skip',
-                        style: AppTextStyles.onboardingSkip(),
-                      ),
-                    ),
-                  ),
-                ),
               ),
             ),
           ),

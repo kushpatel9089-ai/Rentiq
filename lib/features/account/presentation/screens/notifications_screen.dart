@@ -157,7 +157,7 @@ class NotificationsScreen extends ConsumerWidget {
         ),
       ),
       bottomNavigationBar: AppBottomNav(
-        currentIndex: 1,
+        currentIndex: 3,
         onTap: (index) => navigateCustomerTab(context, index),
       ),
     );

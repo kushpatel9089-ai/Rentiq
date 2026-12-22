@@ -10,6 +10,7 @@ import 'core/services/api_client.dart';
 import 'core/services/firebase_bootstrap.dart';
 import 'features/account/presentation/providers/account_provider.dart';
 import 'features/auth/presentation/providers/auth_provider.dart';
+import 'features/catalog/presentation/providers/catalog_provider.dart';
 import 'routes/app_router.dart';
 
 Future<void> main() async {
@@ -24,6 +25,9 @@ Future<void> main() async {
       .loadLocalCache();
   final initialAuth =
       await container.read(authProvider.notifier).initializeSession();
+  await container
+      .read(selectedCityProvider.notifier)
+      .loadSavedCity(uid: initialAuth.currentUser.id);
   appRouter.go(resolvePostAuthRoute(initialAuth));
 
   if (kDebugMode) {

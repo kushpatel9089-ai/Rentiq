@@ -1,3 +1,5 @@
+import '../../../../core/utils/payment_status.dart';
+import '../../../../core/utils/rental_pricing.dart';
 import '../../catalog/domain/product.dart';
 
 enum BookingStatus {
@@ -253,6 +255,12 @@ class RentalBooking {
     this.invoiceId = '',
     this.handoverOtpCode = '',
     this.hasReviewed = false,
+    this.paymentStatus = '',
+    this.paymentId = '',
+    this.cancellationReason = '',
+    this.deliveryFee = 0,
+    this.discountAmount = 0,
+    this.taxAmount = 0,
   });
 
   final String id;
@@ -276,6 +284,19 @@ class RentalBooking {
   final double deliveryPartnerRating;
   final List<TrackingStep> trackingSteps;
   final bool hasReviewed;
+  final String paymentStatus;
+  final String paymentId;
+  final String cancellationReason;
+  final int deliveryFee;
+  final int discountAmount;
+  final int taxAmount;
+
+  AppPaymentStatus get resolvedPaymentStatus => resolvePaymentStatus(
+        rawPaymentStatus: paymentStatus,
+        rawPaymentMethod: paymentMethod.name,
+        rawBookingStatus: status.name,
+        paymentId: paymentId,
+      );
 
   bool get isActive =>
       status == BookingStatus.requested ||
@@ -337,6 +358,57 @@ class RentalBooking {
         .map((e) => TrackingStep.fromMap(e.cast<String, dynamic>()))
         .toList();
 
+    final rawBreakdown =
+        (map['priceBreakdown'] as Map?)?.cast<String, dynamic>() ?? const {};
+    final qty = (map['quantity'] as num?)?.toInt() ?? 1;
+    final days = (map['days'] as num?)?.toInt() ??
+        endDate.difference(startDate).inDays.clamp(1, 365);
+
+    int parseIntField(dynamic v) {
+      if (v is num) return v.round();
+      if (v is String) {
+        final cleaned = v.replaceAll(RegExp(r'[^0-9.-]'), '');
+        return num.tryParse(cleaned)?.round() ?? 0;
+      }
+      return 0;
+    }
+
+    var resolvedDeposit = parseIntField(
+      map['escrowAmount'] ?? map['securityDeposit'] ?? rawBreakdown['deposit'],
+    );
+    var resolvedSubtotal = parseIntField(
+      map['subtotal'] ?? map['rentalSubtotal'] ?? rawBreakdown['rent'],
+    );
+    final rawTotal = parseIntField(
+      map['totalAmount'] ?? map['total'] ?? map['totalPaid'] ?? rawBreakdown['total'],
+    );
+    final resolvedDelivery =
+        parseIntField(map['deliveryFee'] ?? rawBreakdown['delivery']);
+    final resolvedDiscount =
+        parseIntField(map['discountAmount'] ?? rawBreakdown['discount']);
+    final resolvedTax =
+        parseIntField(map['taxAmount'] ?? rawBreakdown['taxes']);
+
+    // Fallback for legacy bookings stored with 0 price snapshot.
+    if (resolvedSubtotal == 0 && rawTotal == 0) {
+      final fallbackDaily = parseIntField(
+        map['pricePerDay'] ?? map['unitPrice'] ?? map['dailyPrice'],
+      );
+      if (fallbackDaily > 0) {
+        resolvedSubtotal = calculateOptimalRentalPricing(
+          days: days,
+          pricePerDay: fallbackDaily,
+          quantity: qty,
+        ).totalRent;
+      }
+    } else if (resolvedSubtotal == 0 && rawTotal > resolvedDeposit) {
+      resolvedSubtotal = (rawTotal - resolvedDeposit - resolvedDelivery).clamp(0, rawTotal);
+    }
+    final resolvedTotal = rawTotal > 0
+        ? rawTotal
+        : (resolvedSubtotal + resolvedDeposit + resolvedDelivery - resolvedDiscount)
+            .clamp(0, 1 << 30);
+
     final prod = Product(
       id: map['productId']?.toString() ?? '',
       name: map['productTitle']?.toString() ?? 'Product',
@@ -344,10 +416,10 @@ class RentalBooking {
       category: '',
       tags: const [],
       imageAsset: map['productImage']?.toString() ?? '',
-      dailyPrice: 0,
+      dailyPrice: parseIntField(map['pricePerDay'] ?? map['dailyPrice']),
       weeklyPrice: 0,
       monthlyPrice: 0,
-      securityDeposit: (map['escrowAmount'] as num?)?.toInt() ?? 0,
+      securityDeposit: resolvedDeposit,
       rating: 5.0,
       reviewCountLabel: '',
       inStock: true,
@@ -367,15 +439,13 @@ class RentalBooking {
       handoverOtpCode: map['handoverOtpCode']?.toString() ?? '',
       product: prod,
       planType: plan,
-      durationUnits: (map['durationUnits'] as num?)?.toInt() ??
-          (map['days'] as num?)?.toInt() ??
-          1,
-      quantity: (map['quantity'] as num?)?.toInt() ?? 1,
+      durationUnits: (map['durationUnits'] as num?)?.toInt() ?? days,
+      quantity: qty,
       startDate: startDate,
       endDate: endDate,
-      subtotal: (map['subtotal'] as num?)?.toInt() ?? 0,
-      securityDeposit: (map['escrowAmount'] as num?)?.toInt() ?? 0,
-      totalPaid: (map['totalAmount'] as num?)?.toInt() ?? 0,
+      subtotal: resolvedSubtotal,
+      securityDeposit: resolvedDeposit,
+      totalPaid: resolvedTotal,
       status: status,
       address: address,
       paymentMethod: pm,
@@ -385,6 +455,14 @@ class RentalBooking {
           (map['courierRating'] as num?)?.toDouble() ?? 4.9,
       trackingSteps: steps,
       hasReviewed: map['hasReviewed'] as bool? ?? false,
+      paymentStatus: map['paymentStatus']?.toString() ?? '',
+      paymentId: map['paymentGatewayPaymentId']?.toString() ??
+          map['paymentId']?.toString() ??
+          '',
+      cancellationReason: map['cancellationReason']?.toString() ?? '',
+      deliveryFee: resolvedDelivery,
+      discountAmount: resolvedDiscount,
+      taxAmount: resolvedTax,
     );
   }
 
@@ -415,6 +493,12 @@ class RentalBooking {
       deliveryPartnerRating: deliveryPartnerRating,
       trackingSteps: trackingSteps,
       hasReviewed: hasReviewed ?? this.hasReviewed,
+      paymentStatus: paymentStatus,
+      paymentId: paymentId,
+      cancellationReason: cancellationReason,
+      deliveryFee: deliveryFee,
+      discountAmount: discountAmount,
+      taxAmount: taxAmount,
     );
   }
 }
