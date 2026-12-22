@@ -46,6 +46,25 @@ void main() {
       expect(info.hasUpdate, isTrue);
       expect(info.downloadUrl, isNotEmpty);
     });
+
+    test('selects half-size ABI-matched split APK URLs automatically', () {
+      expect(selectBestApkAssetName('arm64-v8a'), 'app-arm64-v8a-release.apk');
+      expect(
+        selectBestApkAssetName('armeabi-v7a'),
+        'app-armeabi-v7a-release.apk',
+      );
+      expect(selectBestApkAssetName('x86_64'), 'app-x86_64-release.apk');
+      expect(selectBestApkAssetName(null), 'app-release.apk');
+
+      expect(
+        rewriteToBestSplitApkUrl(
+          'https://github.com/kushpatel9089-ai/Rentiq/releases/latest/download/app-release.apk',
+          'arm64-v8a',
+        ),
+        'https://github.com/kushpatel9089-ai/Rentiq/releases/latest/download/app-arm64-v8a-release.apk',
+      );
+      expect(formatMegabytes(45677087), '43.6 MB');
+    });
   });
 
   testWidgets('AppUpdateCard shows Update now when update exists and Check otherwise',

@@ -1,6 +1,7 @@
 import 'dart:convert';
 
 import 'package:flutter/foundation.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:http/http.dart' as http;
 import 'package:material_ui/material_ui.dart';
@@ -23,6 +24,56 @@ abstract final class AppUpdateConstants {
   static const String defaultApkUrl =
       'https://github.com/kushpatel9089-ai/Rentiq/releases/latest/download/app-release.apk';
   static const String downloadPageUrl = 'https://rentiq-download-8220f.web.app';
+  static const MethodChannel deviceChannel =
+      MethodChannel('com.rentiq.rentiq/device');
+}
+
+/// Maps an Android CPU ABI (`arm64-v8a`, `armeabi-v7a`, `x86_64`) to its
+/// matching split APK asset (~50% smaller than the universal `app-release.apk`).
+String selectBestApkAssetName(String? abi) {
+  final normalized = (abi ?? '').trim().toLowerCase();
+  if (normalized.contains('arm64')) return 'app-arm64-v8a-release.apk';
+  if (normalized.contains('armeabi')) return 'app-armeabi-v7a-release.apk';
+  if (normalized.contains('x86_64')) return 'app-x86_64-release.apk';
+  return 'app-release.apk';
+}
+
+/// Rewrites a generic universal GitHub release URL (`.../app-release.apk`) to
+/// the phone's matching split APK when [abi] is known.
+String rewriteToBestSplitApkUrl(String url, String? abi) {
+  final trimmed = url.trim();
+  if (trimmed.isEmpty) return trimmed;
+  final targetAsset = selectBestApkAssetName(abi);
+  if (targetAsset == 'app-release.apk') return trimmed;
+  if (trimmed.contains('github.com/kushpatel9089-ai/Rentiq/releases/') &&
+      trimmed.endsWith('/app-release.apk')) {
+    return trimmed.replaceFirst(
+      RegExp(r'/app-release\.apk$'),
+      '/$targetAsset',
+    );
+  }
+  return trimmed;
+}
+
+/// Reads the device's primary Android ABI via [AppUpdateConstants.deviceChannel].
+/// Returns `null` on web/desktop/headless test environments.
+Future<String?> getDevicePrimaryAbi() async {
+  if (kIsWeb || defaultTargetPlatform != TargetPlatform.android) return null;
+  try {
+    final abi = await AppUpdateConstants.deviceChannel
+        .invokeMethod<String>('getPrimaryAbi');
+    final trimmed = (abi ?? '').trim();
+    return trimmed.isNotEmpty ? trimmed : null;
+  } catch (_) {
+    return null;
+  }
+}
+
+/// Formats bytes into a readable MB string (e.g. `43.6 MB`).
+String formatMegabytes(int? bytes) {
+  if (bytes == null || bytes <= 0) return '';
+  final mb = bytes / (1024 * 1024);
+  return '${mb.toStringAsFixed(1)} MB';
 }
 
 /// Snapshot describing whether an app update is available from Firestore
@@ -33,6 +84,7 @@ class AppUpdateInfo {
     required this.latestVersion,
     required this.downloadUrl,
     required this.hasUpdate,
+    this.downloadSizeBytes,
     this.releaseNotes = '',
     this.source = 'local',
   });
@@ -41,8 +93,11 @@ class AppUpdateInfo {
   final String latestVersion;
   final String downloadUrl;
   final bool hasUpdate;
+  final int? downloadSizeBytes;
   final String releaseNotes;
   final String source;
+
+  String get downloadSizeLabel => formatMegabytes(downloadSizeBytes);
 
   static String normalizeTag(String raw) =>
       raw.trim().replaceFirst(RegExp(r'^[vV]'), '');
@@ -61,12 +116,25 @@ Future<String> getInstalledVersionString() async {
   return AppConstants.appVersion;
 }
 
-/// Checks GitHub's latest published release safely (returns `null` on offline/error/test).
-Future<({String version, String downloadUrl, String notes})?>
-    fetchLatestGithubRelease({http.Client? client}) async {
+typedef GithubReleaseSummary = ({
+  String version,
+  String downloadUrl,
+  int? sizeBytes,
+  String notes,
+});
+
+/// Checks GitHub's latest published release safely and selects the split APK
+/// matching the device's CPU ABI (falling back to universal `app-release.apk`).
+Future<GithubReleaseSummary?> fetchLatestGithubRelease({
+  http.Client? client,
+  String? deviceAbi,
+}) async {
   final httpClient = client ?? http.Client();
   final shouldClose = client == null;
   try {
+    final abi = deviceAbi ?? await getDevicePrimaryAbi();
+    final preferredAsset = selectBestApkAssetName(abi);
+
     final resp = await httpClient
         .get(
           Uri.parse(AppUpdateConstants.githubLatestReleaseApi),
@@ -79,23 +147,34 @@ Future<({String version, String downloadUrl, String notes})?>
     final tag = AppUpdateInfo.normalizeTag(raw['tag_name']?.toString() ?? '');
     if (tag.isEmpty) return null;
 
-    var apkUrl = AppUpdateConstants.defaultApkUrl;
+    var selectedUrl =
+        rewriteToBestSplitApkUrl(AppUpdateConstants.defaultApkUrl, abi);
+    int? selectedSize;
+
     final assets = raw['assets'];
     if (assets is List) {
+      final apkMap = <String, ({String url, int? size})>{};
       for (final asset in assets) {
-        if (asset is Map &&
-            asset['name']?.toString().toLowerCase() == 'app-release.apk') {
+        if (asset is Map) {
+          final name = asset['name']?.toString().toLowerCase() ?? '';
           final url = asset['browser_download_url']?.toString().trim() ?? '';
-          if (url.startsWith('http')) {
-            apkUrl = url;
-            break;
+          final size = (asset['size'] as num?)?.toInt();
+          if (name.endsWith('.apk') && url.startsWith('http')) {
+            apkMap[name] = (url: url, size: size);
           }
         }
       }
+      final match = apkMap[preferredAsset] ?? apkMap['app-release.apk'];
+      if (match != null) {
+        selectedUrl = match.url;
+        selectedSize = match.size;
+      }
     }
+
     return (
       version: tag,
-      downloadUrl: apkUrl,
+      downloadUrl: selectedUrl,
+      sizeBytes: selectedSize,
       notes: raw['body']?.toString().trim() ?? '',
     );
   } catch (_) {
@@ -106,12 +185,15 @@ Future<({String version, String downloadUrl, String notes})?>
 }
 
 /// Evaluates update availability combining Firestore `app_config/public` and
-/// GitHub Releases latest tag (whichever is newer).
+/// GitHub Releases latest tag (whichever is newer), always preferring the
+/// ABI-matched split APK on Android.
 AppUpdateInfo evaluateAppUpdate({
   required String currentVersion,
   required RuntimeAppConfig runtimeConfig,
+  String? deviceAbi,
   String? githubLatestVersion,
   String? githubApkUrl,
+  int? githubApkSizeBytes,
   String? githubNotes,
 }) {
   final cur = AppUpdateInfo.normalizeTag(
@@ -125,27 +207,41 @@ AppUpdateInfo evaluateAppUpdate({
   var bestVersion = cur;
   var bestUrl = kIsWeb
       ? AppUpdateConstants.downloadPageUrl
-      : AppUpdateConstants.defaultApkUrl;
+      : rewriteToBestSplitApkUrl(AppUpdateConstants.defaultApkUrl, deviceAbi);
+  int? bestSize;
   var source = 'local';
   var notes = '';
 
-  if (fsVersion.isNotEmpty && RuntimeAppConfig.isVersionNewer(fsVersion, bestVersion)) {
+  if (fsVersion.isNotEmpty &&
+      RuntimeAppConfig.isVersionNewer(fsVersion, bestVersion)) {
     bestVersion = fsVersion;
     bestUrl = runtimeConfig.apkUrl.trim().isNotEmpty
-        ? runtimeConfig.apkUrl.trim()
+        ? (kIsWeb
+            ? runtimeConfig.apkUrl.trim()
+            : rewriteToBestSplitApkUrl(runtimeConfig.apkUrl.trim(), deviceAbi))
         : (kIsWeb
             ? AppUpdateConstants.downloadPageUrl
-            : AppUpdateConstants.defaultApkUrl);
+            : rewriteToBestSplitApkUrl(
+                AppUpdateConstants.defaultApkUrl,
+                deviceAbi,
+              ));
     source = 'firestore';
   }
 
-  if (ghVersion.isNotEmpty && RuntimeAppConfig.isVersionNewer(ghVersion, bestVersion)) {
+  if (ghVersion.isNotEmpty &&
+      RuntimeAppConfig.isVersionNewer(ghVersion, bestVersion)) {
     bestVersion = ghVersion;
     bestUrl = (githubApkUrl != null && githubApkUrl.trim().isNotEmpty)
-        ? githubApkUrl.trim()
+        ? (kIsWeb
+            ? AppUpdateConstants.downloadPageUrl
+            : githubApkUrl.trim())
         : (kIsWeb
             ? AppUpdateConstants.downloadPageUrl
-            : AppUpdateConstants.defaultApkUrl);
+            : rewriteToBestSplitApkUrl(
+                AppUpdateConstants.defaultApkUrl,
+                deviceAbi,
+              ));
+    bestSize = githubApkSizeBytes;
     source = 'github';
     notes = githubNotes ?? '';
   }
@@ -156,16 +252,22 @@ AppUpdateInfo evaluateAppUpdate({
     latestVersion: bestVersion,
     downloadUrl: bestUrl,
     hasUpdate: hasUpdate,
+    downloadSizeBytes: bestSize,
     releaseNotes: notes,
     source: source,
   );
 }
 
+/// Cached device primary CPU ABI (null on web/non-Android).
+final deviceAbiProvider = FutureProvider<String?>((ref) async {
+  return getDevicePrimaryAbi();
+});
+
 /// Fetches GitHub latest release metadata once per session (refreshable via `ref.invalidate`).
 final githubLatestReleaseProvider =
-    FutureProvider<({String version, String downloadUrl, String notes})?>(
-        (ref) async {
-  return fetchLatestGithubRelease();
+    FutureProvider<GithubReleaseSummary?>((ref) async {
+  final abi = await ref.watch(deviceAbiProvider.future);
+  return fetchLatestGithubRelease(deviceAbi: abi);
 });
 
 /// Single reactive update check provider consumed across the root app,
@@ -173,13 +275,16 @@ final githubLatestReleaseProvider =
 final appUpdateInfoProvider = Provider<AppUpdateInfo>((ref) {
   final cfg =
       ref.watch(runtimeAppConfigProvider).value ?? const RuntimeAppConfig();
+  final abi = ref.watch(deviceAbiProvider).value;
   final gh = ref.watch(githubLatestReleaseProvider).value;
   final current = AppConstants.appVersion;
   return evaluateAppUpdate(
     currentVersion: current,
     runtimeConfig: cfg,
+    deviceAbi: abi,
     githubLatestVersion: gh?.version,
     githubApkUrl: gh?.downloadUrl,
+    githubApkSizeBytes: gh?.sizeBytes,
     githubNotes: gh?.notes,
   );
 });
@@ -217,6 +322,9 @@ Future<void> showAppUpdateDialog(
   BuildContext context, {
   required AppUpdateInfo info,
 }) async {
+  final sizeSuffix = info.downloadSizeLabel.isNotEmpty
+      ? ' (~${info.downloadSizeLabel})'
+      : '';
   await showDialog<void>(
     context: context,
     builder: (dialogCtx) => AlertDialog(
@@ -244,7 +352,7 @@ Future<void> showAppUpdateDialog(
       content: Text(
         kIsWeb
             ? 'A newer version of Rentiq (v${info.latestVersion}) is available. Refresh or open the download page to get the latest updates.'
-            : 'A newer version of Rentiq (v${info.latestVersion}) is ready (you have v${info.currentVersion}). Tap Update Now to download and install the latest APK.',
+            : 'A newer version of Rentiq (v${info.latestVersion})$sizeSuffix is ready (you have v${info.currentVersion}). Tap Update Now to download the optimized update for your phone.',
         style: AppTypography.bodySmall(color: AppColors.textSecondary),
       ),
       actions: [
@@ -286,14 +394,17 @@ Future<void> runManualUpdateCheck(
     );
 
   final current = await getInstalledVersionString();
-  final gh = await fetchLatestGithubRelease();
+  final abi = await getDevicePrimaryAbi();
+  final gh = await fetchLatestGithubRelease(deviceAbi: abi);
   final cfg =
       ref.read(runtimeAppConfigProvider).value ?? const RuntimeAppConfig();
   final info = evaluateAppUpdate(
     currentVersion: current,
     runtimeConfig: cfg,
+    deviceAbi: abi,
     githubLatestVersion: gh?.version,
     githubApkUrl: gh?.downloadUrl,
+    githubApkSizeBytes: gh?.sizeBytes,
     githubNotes: gh?.notes,
   );
 
@@ -328,6 +439,9 @@ class AppUpdateCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final hasUpdate = info.hasUpdate;
+    final sizeText = hasUpdate && info.downloadSizeLabel.isNotEmpty
+        ? ' · ${info.downloadSizeLabel}'
+        : '';
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
       decoration: const BoxDecoration(
@@ -364,7 +478,7 @@ class AppUpdateCard extends StatelessWidget {
               children: [
                 Text(
                   hasUpdate
-                      ? 'Update available (v${info.latestVersion})'
+                      ? 'Update available (v${info.latestVersion}$sizeText)'
                       : 'App updates',
                   style: AppTypography.cardTitle(color: AppColors.textPrimary)
                       .copyWith(fontSize: 14),
@@ -372,7 +486,7 @@ class AppUpdateCard extends StatelessWidget {
                 const SizedBox(height: 2),
                 Text(
                   hasUpdate
-                      ? 'Tap Update now to install the latest version.'
+                      ? 'Tap Update now for the optimized update.'
                       : 'Current version v${info.currentVersion}',
                   style: AppTypography.caption(color: AppColors.textMuted)
                       .copyWith(fontSize: 12),
