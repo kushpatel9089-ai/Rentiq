@@ -5,7 +5,6 @@ import 'package:intl/intl.dart';
 import 'package:material_ui/material_ui.dart';
 import '../../../../core/constants/app_assets.dart';
 import '../../../../core/constants/app_spacing.dart';
-import '../../../../core/constants/indian_locations.dart';
 import '../../../../core/theme/app_colors.dart';
 import '../../../../core/theme/app_radius.dart';
 import '../../../../core/theme/app_shadows.dart';
@@ -17,153 +16,15 @@ import '../../../../core/widgets/product_cards.dart';
 import '../../../../core/widgets/section_header_two_tone.dart';
 import '../../domain/category.dart';
 import '../../domain/product.dart';
+import 'location_picker_sheet.dart';
 
-/// Opens a searchable City Picker bottom sheet populated from Indian locations.
+/// Opens Rentiq's full-height themed Location Picker with live GPS detection,
+/// Popular cities landmark grid, and searchable All cities list.
 Future<String?> showCityPickerSheet(
   BuildContext context, {
   required String currentCity,
 }) {
-  final allCities = <String>{
-    for (final list in IndianLocations.statesAndCities.values) ...list,
-  }.toList()
-    ..sort();
-  return showModalBottomSheet<String>(
-    context: context,
-    isScrollControlled: true,
-    backgroundColor: AppColors.surface,
-    shape: const RoundedRectangleBorder(borderRadius: AppRadius.sheetTop),
-    builder: (ctx) => _CityPickerSheetBody(
-      currentCity: currentCity,
-      cities: allCities,
-    ),
-  );
-}
-
-class _CityPickerSheetBody extends StatefulWidget {
-  const _CityPickerSheetBody({
-    required this.currentCity,
-    required this.cities,
-  });
-
-  final String currentCity;
-  final List<String> cities;
-
-  @override
-  State<_CityPickerSheetBody> createState() => _CityPickerSheetBodyState();
-}
-
-class _CityPickerSheetBodyState extends State<_CityPickerSheetBody> {
-  final _searchCtrl = TextEditingController();
-  String _query = '';
-
-  @override
-  void dispose() {
-    _searchCtrl.dispose();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final q = _query.trim().toLowerCase();
-    final filtered = q.isEmpty
-        ? widget.cities
-        : widget.cities.where((c) => c.toLowerCase().contains(q)).toList();
-
-    return SafeArea(
-      child: Padding(
-        padding: EdgeInsets.only(
-          left: AppSpacing.screenH,
-          right: AppSpacing.screenH,
-          top: AppSpacing.lg,
-          bottom: MediaQuery.viewInsetsOf(context).bottom + AppSpacing.lg,
-        ),
-        child: SizedBox(
-          height: MediaQuery.sizeOf(context).height * 0.62,
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Row(
-                children: [
-                  Expanded(
-                    child: Text(
-                      'Select City',
-                      style: AppTypography.headlineMedium(),
-                    ),
-                  ),
-                  IconButton(
-                    tooltip: 'Close',
-                    onPressed: () => Navigator.of(context).pop(),
-                    icon: const Icon(Icons.close_rounded),
-                  ),
-                ],
-              ),
-              const SizedBox(height: AppSpacing.sm),
-              TextField(
-                controller: _searchCtrl,
-                onChanged: (v) => setState(() => _query = v),
-                decoration: InputDecoration(
-                  hintText: 'Search city...',
-                  prefixIcon: const Icon(Icons.search_rounded),
-                  filled: true,
-                  fillColor: AppColors.pageBg,
-                  contentPadding: const EdgeInsets.symmetric(
-                    horizontal: 14,
-                    vertical: 12,
-                  ),
-                  border: const OutlineInputBorder(
-                    borderRadius: AppRadius.brMd,
-                    borderSide: BorderSide.none,
-                  ),
-                ),
-              ),
-              const SizedBox(height: AppSpacing.sm),
-              Expanded(
-                child: filtered.isEmpty
-                    ? Center(
-                        child: Text(
-                          'No cities match "$_query"',
-                          style: AppTypography.bodySmall(),
-                        ),
-                      )
-                    : ListView.separated(
-                        itemCount: filtered.length,
-                        separatorBuilder: (_, _) => const Divider(height: 1),
-                        itemBuilder: (_, idx) {
-                          final city = filtered[idx];
-                          final isSelected = city.toLowerCase() ==
-                              widget.currentCity.toLowerCase();
-                          return ListTile(
-                            leading: Icon(
-                              Icons.location_on_outlined,
-                              color: isSelected
-                                  ? AppColors.primaryBlue
-                                  : AppColors.textSecondary,
-                            ),
-                            title: Text(
-                              city,
-                              style: AppTypography.cardTitle(
-                                color: isSelected
-                                    ? AppColors.primaryBlue
-                                    : AppColors.textPrimary,
-                              ),
-                            ),
-                            trailing: isSelected
-                                ? const Icon(
-                                    Icons.check_circle_rounded,
-                                    color: AppColors.primaryBlue,
-                                  )
-                                : null,
-                            onTap: () => Navigator.of(context).pop(city),
-                          );
-                        },
-                      ),
-              ),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
+  return showRentiqLocationPicker(context, currentCity: currentCity);
 }
 
 /// White pill-shaped location selector (`pin + city + dropdown arrow`).
