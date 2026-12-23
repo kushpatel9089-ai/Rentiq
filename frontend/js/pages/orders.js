@@ -25,6 +25,7 @@ renderHeader({
   `,
   onSearch: (q) => {
     currentSearch = q;
+    currentPage = 1;
     loadOrders();
   },
 });
@@ -84,7 +85,7 @@ function resolveOrderLocation(o) {
   const city = (o.userCity || o.city || '').toString().trim();
   const fullAddress = rawAddress
     ? (city && !rawAddress.toLowerCase().includes(city.toLowerCase()) ? `${rawAddress}, ${city}` : rawAddress)
-    : (lat !== null && lng !== null ? `${lat.toFixed(5)}, ${lng.toFixed(5)}` : 'Ahmedabad, Gujarat, India');
+    : (lat !== null && lng !== null ? `${lat.toFixed(5)}, ${lng.toFixed(5)}` : 'Location not provided');
 
   const query = lat !== null && lng !== null ? `${lat},${lng}` : fullAddress;
   return {
@@ -169,17 +170,17 @@ function renderControlPanel(o) {
       <strong style="font-size:13.5px;">Order Control ${escapeHtml(o.orderCode)}</strong>
       ${isCancelled
         ? `<span class="badge badge-rejected">Cancelled</span>`
-        : `<span class="badge badge-success">Active • ${escapeHtml(o.stage.replaceAll('_', ' '))}</span>`}
+        : `<span class="badge badge-success">Active • ${escapeHtml(String(o.stage || 'requested').replaceAll('_', ' '))}</span>`}
     </div>
 
     <div class="map-card" id="orderMapCard" role="button" tabindex="0" title="Click to open full map">
       <iframe src="${escapeHtml(loc.embedUrl)}" title="Delivery Location Preview" loading="lazy" referrerpolicy="no-referrer-when-downgrade"></iframe>
       <button type="button" class="map-open-btn" id="openMapBtn">Open Map ↗</button>
-      <div class="map-pill">${isCancelled ? '✕ Order Cancelled • Escrow Refunded' : `📍 ${escapeHtml(loc.label)} • ${escapeHtml(o.courierName)} (${o.courierEtaMins || 12}m)`}</div>
+      <div class="map-pill">${isCancelled ? '✕ Order Cancelled • Escrow Refunded' : `📍 ${escapeHtml(loc.label)}${o.courierName ? ` • ${escapeHtml(o.courierName)}` : ''}${o.courierEtaMins ? ` (${o.courierEtaMins}m)` : ''}`}</div>
     </div>
 
     <div style="border:1px solid var(--border-subtle);border-radius:10px;padding:10px;font-size:12px;">
-      <div>User: <strong>${escapeHtml(o.userName)}</strong> (Verified) → Provider: <strong>${escapeHtml(o.providerName)}</strong></div>
+      <div>User: <strong>${escapeHtml(o.userName || 'Customer')}</strong>${o.renterKycVerified ? ' (KYC Verified)' : ''} → Provider: <strong>${escapeHtml(o.providerName || 'Provider')}</strong></div>
       <div class="sub-line" style="margin-top:4px;">
         <a href="products.html?id=${encodeURIComponent(o.productId || '')}&from=orders" style="font-weight:600;color:var(--accent-mint-text);text-decoration:underline;">${escapeHtml(o.productTitle)}</a> • ${o.days} Days • ${formatINR(o.totalAmount)}
       </div>
@@ -211,7 +212,7 @@ function renderControlPanel(o) {
         <button type="button" class="btn btn-danger-outline btn-sm" id="forceCancelBtn" ${isCancelled ? 'disabled' : ''}>${isCancelled ? 'Cancelled' : 'Force Cancel &amp; Refund'}</button>
       </div>
     </div>
-    <div class="sub-line" style="margin-top:10px;">Last activity: Courier en route • Updated ${escapeHtml(String(o.updatedAt || '').includes('T') ? formatDateIST(o.updatedAt, true) : (o.updatedAt || '2m ago'))}</div>
+    <div class="sub-line" style="margin-top:10px;">Updated ${escapeHtml(o.updatedAt ? (String(o.updatedAt).includes('T') ? formatDateIST(o.updatedAt, true) : String(o.updatedAt)) : '—')}</div>
   `;
 
   const mapCard = panel.querySelector('#orderMapCard');
@@ -299,6 +300,10 @@ function renderControlPanel(o) {
 
 function renderTable() {
   const tbody = document.getElementById('ordersTableBody');
+  if (!ordersList.length) {
+    tbody.innerHTML = `<tr><td colspan="6" class="empty-state">No orders found.</td></tr>`;
+    return;
+  }
   tbody.innerHTML = ordersList
     .map((o) => `
       <tr class="${o.id === selectedId ? 'selected-mint' : ''}" data-id="${o.id}">
@@ -322,8 +327,8 @@ function renderTable() {
           <div class="sub-line">${escapeHtml(o.providerName)}</div>
         </td>
         <td>
-          <div>${escapeHtml(o.startDate.split(',')[0])} – ${escapeHtml(o.endDate)}</div>
-          <div class="sub-line">${o.days} Days</div>
+          <div>${escapeHtml(String(o.startDate || '—').split(',')[0])} – ${escapeHtml(o.endDate || '—')}</div>
+          <div class="sub-line">${o.days || 1} Days</div>
         </td>
         <td class="tabular-nums">
           <strong>${formatINR(o.totalAmount)}</strong>
@@ -392,7 +397,16 @@ document.getElementById('orderFilterTabs').addEventListener('click', (e) => {
 
 document.getElementById('dispatchOverrideBtn').onclick = () => {
   const target = ordersList.find((o) => o.id === selectedId);
-  if (target) document.getElementById('overrideQrBtn')?.click();
+  if (!target) {
+    showToast('Select an order first', 'error');
+    return;
+  }
+  const btn = document.getElementById('overrideQrBtn');
+  if (!btn || btn.disabled) {
+    showToast('Dispatch override is unavailable for this order', 'error');
+    return;
+  }
+  btn.click();
 };
 
 loadOrders();

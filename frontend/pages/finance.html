@@ -39,7 +39,6 @@
             <div class="kpi-label">Security Deposits in Escrow</div>
             <div class="kpi-value tabular-nums" id="finEscrow">₹0</div>
             <div class="kpi-sub" id="finHoldsSub">0 active holds</div>
-            <div style="margin-top:8px;"><span class="badge" style="background:#fff;color:var(--text-primary);">100% Escrow Protected</span></div>
           </div>
           <div class="kpi-card mint">
             <div class="kpi-label">Pending Provider Payouts</div>
@@ -51,7 +50,6 @@
             <div class="kpi-label">User Refunds Queue</div>
             <div class="kpi-value tabular-nums" id="finRefunds">₹0</div>
             <div class="kpi-sub" id="finAwaitSub">0 deposits awaiting</div>
-            <div style="margin-top:8px;"><span class="badge badge-neutral">Avg. resolution: 4h</span></div>
           </div>
         </section>
 
@@ -69,7 +67,9 @@
                 <input class="form-control" id="txSearchInput" placeholder="Search transactions..." style="max-width:260px;height:34px;">
                 <select class="form-control" id="txStatusSelect" style="width:140px;height:34px;">
                   <option value="all">All Statuses</option>
+                  <option value="pending">Pending</option>
                   <option value="ready">Ready</option>
+                  <option value="held">Held</option>
                   <option value="approved">Approved</option>
                   <option value="under_review">Under Review</option>
                   <option value="released">Released</option>

@@ -5,7 +5,20 @@ export function formatINR(amount) {
 
 export function formatDateIST(isoString, includeTime = false) {
   if (!isoString) return '—';
-  const date = new Date(isoString);
+  let date;
+  if (typeof isoString === 'object') {
+    if (typeof isoString.toDate === 'function') {
+      date = isoString.toDate();
+    } else if (typeof isoString.seconds === 'number') {
+      date = new Date(isoString.seconds * 1000);
+    } else if (typeof isoString._seconds === 'number') {
+      date = new Date(isoString._seconds * 1000);
+    } else {
+      return '—';
+    }
+  } else {
+    date = new Date(isoString);
+  }
   if (Number.isNaN(date.getTime())) return String(isoString);
   const opts = {
     timeZone: 'Asia/Kolkata',
@@ -21,10 +34,11 @@ export function formatDateIST(isoString, includeTime = false) {
 }
 
 export function getLastNMonths(count = 12) {
-  const now = new Date();
+  // Shift current UTC instant by +05:30 so month boundaries match Asia/Kolkata (IST).
+  const istNow = new Date(Date.now() + 5.5 * 60 * 60 * 1000);
   const res = [];
   for (let i = 0; i < count; i += 1) {
-    const d = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() - i, 1));
+    const d = new Date(Date.UTC(istNow.getUTCFullYear(), istNow.getUTCMonth() - i, 1));
     const yyyy = d.getUTCFullYear();
     const mm = String(d.getUTCMonth() + 1).padStart(2, '0');
     const label = new Intl.DateTimeFormat('en-IN', {

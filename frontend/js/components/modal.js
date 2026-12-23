@@ -1,8 +1,14 @@
 import { escapeHtml } from '../utils/format.js';
 
+let activeEscHandler = null;
+
 export function isModalOpen() {
   const backdrop = document.getElementById('globalModal');
-  return Boolean(backdrop && backdrop.classList.contains('open'));
+  const docViewer = document.getElementById('docViewerModal');
+  return Boolean(
+    (backdrop && backdrop.classList.contains('open')) ||
+    (docViewer && docViewer.classList.contains('open'))
+  );
 }
 
 export function openModal({ title, bodyHtml, confirmLabel = 'Confirm', confirmVariant = 'btn-dark', onConfirm }) {
@@ -50,7 +56,10 @@ export function openModal({ title, bodyHtml, confirmLabel = 'Confirm', confirmVa
   const forceClose = () => {
     isDirty = false;
     backdrop.classList.remove('open');
-    document.removeEventListener('keydown', onEsc);
+    if (activeEscHandler) {
+      document.removeEventListener('keydown', activeEscHandler);
+      activeEscHandler = null;
+    }
     window.dispatchEvent(new CustomEvent('rentiq:modal-closed'));
   };
 
@@ -61,11 +70,15 @@ export function openModal({ title, bodyHtml, confirmLabel = 'Confirm', confirmVa
     forceClose();
   };
 
+  if (activeEscHandler) {
+    document.removeEventListener('keydown', activeEscHandler);
+  }
   const onEsc = (e) => {
     if (e.key === 'Escape' && backdrop.classList.contains('open')) {
       requestClose();
     }
   };
+  activeEscHandler = onEsc;
   document.addEventListener('keydown', onEsc);
 
   backdrop.querySelector('#modalCloseBtn').onclick = requestClose;

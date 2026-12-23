@@ -242,6 +242,7 @@ function renderTable() {
         }
         await syncCategoryFirestore(tog.dataset.id, { status });
         showToast(`Category ${status}`);
+        loadCategories(true);
       } catch (err) {
         tog.checked = !tog.checked;
         showToast(err.message, 'error');

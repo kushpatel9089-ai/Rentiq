@@ -597,19 +597,24 @@ document.getElementById('onboardBtn').addEventListener('click', async () => {
     `,
     confirmLabel: 'Onboard Provider',
     onConfirm: async (modal) => {
-      const onboardEmail = modal.querySelector('#pEmail').value.trim();
-      await apiFetch('/providers', {
-        method: 'POST',
-        body: JSON.stringify({
-          businessName: modal.querySelector('#pBiz').value.trim(),
-          ownerName: modal.querySelector('#pOwner').value.trim(),
-          ...(onboardEmail ? { email: onboardEmail } : {}),
-          category: modal.querySelector('#pCat').value,
-          gstin: modal.querySelector('#pGstin').value.trim(),
-        }),
-      });
-      showToast('Provider onboarded to KYC queue');
-      loadProviders();
+      try {
+        const onboardEmail = modal.querySelector('#pEmail').value.trim();
+        await apiFetch('/providers', {
+          method: 'POST',
+          body: JSON.stringify({
+            businessName: modal.querySelector('#pBiz').value.trim(),
+            ownerName: modal.querySelector('#pOwner').value.trim(),
+            ...(onboardEmail ? { email: onboardEmail } : {}),
+            category: modal.querySelector('#pCat').value,
+            gstin: modal.querySelector('#pGstin').value.trim(),
+          }),
+        });
+        showToast('Provider onboarded to KYC queue');
+        loadProviders();
+      } catch (err) {
+        showToast(err.message || 'Failed to onboard provider', 'error');
+        return false;
+      }
     },
   });
 });

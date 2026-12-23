@@ -37,7 +37,10 @@ function statusBadge(s) {
     const label = s === 'ready' ? 'Ready' : s === 'approved' ? 'Approved' : 'Released';
     return `<span class="badge badge-success">${label}</span>`;
   }
-  if (s === 'under_review') return `<span class="badge badge-pending">Under Review</span>`;
+  if (s === 'under_review' || s === 'pending' || s === 'held') {
+    const label = s === 'under_review' ? 'Under Review' : (s === 'held' ? 'Held' : 'Pending');
+    return `<span class="badge badge-pending">${label}</span>`;
+  }
   return `<span class="badge badge-danger">${escapeHtml(s)}</span>`;
 }
 

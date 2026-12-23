@@ -488,7 +488,19 @@ async function loadProducts(skipCache = false) {
     if (deepLinkProductId) {
       const targetId = deepLinkProductId;
       deepLinkProductId = '';
-      const found = productsList.find((p) => p.id === targetId);
+      let found = productsList.find((p) => p.id === targetId);
+      if (!found) {
+        try {
+          const auth = await getFirebaseAuth();
+          if (auth) {
+            const { getFirestore, doc, getDoc } = await import('https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js');
+            const snap = await getDoc(doc(getFirestore(auth.app), 'products', targetId));
+            if (snap.exists()) found = { id: snap.id, ...snap.data() };
+          }
+        } catch {
+          // ignore lookup failure, show friendly toast below
+        }
+      }
       if (found) openProductModal(found);
       else showToast(`Product '${targetId}' was deleted or not found`, 'error');
     }

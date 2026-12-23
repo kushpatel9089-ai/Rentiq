@@ -133,8 +133,12 @@ export function renderHeader({
 
       list.querySelectorAll('.notif-item').forEach((el) => {
         el.onclick = async () => {
-          await apiFetch(`/notifications/${el.dataset.id}/read`, { method: 'PATCH' });
-          refreshNotifications();
+          try {
+            await apiFetch(`/notifications/${encodeURIComponent(el.dataset.id)}/read`, { method: 'PATCH' });
+            refreshNotifications();
+          } catch (err) {
+            showToast(err.message || 'Failed to mark notification read', 'error');
+          }
         };
       });
     } catch {

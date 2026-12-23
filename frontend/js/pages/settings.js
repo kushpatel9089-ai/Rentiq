@@ -33,7 +33,11 @@ async function loadSettings() {
     document.getElementById('ctrlUpi').checked = !!c.instantUpiCheckout;
     document.getElementById('ctrlQr').checked = !!c.qrOtpHandover;
     document.getElementById('ctrlMaint').checked = !!c.emergencyMaintenance;
-    if (c.minSecurityDeposit) document.getElementById('ctrlMinDeposit').value = String(c.minSecurityDeposit);
+    if (c.minSecurityDeposit) {
+      const depEl = document.getElementById('ctrlMinDeposit');
+      depEl.value = String(c.minSecurityDeposit);
+      depEl.dataset.prevValue = depEl.value;
+    }
     document.getElementById('lastModifiedText').textContent =
       `Last modified: ${data.settings?.lastModifiedText || '—'} by ${data.settings?.lastModifiedBy || 'Admin'}`;
 
@@ -320,14 +324,14 @@ document.getElementById('scheduleBroadcastBtn').onclick = () => {
     showToast('Enter a title and message body first', 'error');
     return;
   }
-  const tomorrow = new Date(Date.now() + 86400000);
-  const defaultLocal = new Date(tomorrow.getTime() - tomorrow.getTimezoneOffset() * 60000).toISOString().slice(0, 16);
+  const tomorrow = new Date(Date.now() + 86400000 + 5.5 * 3600000);
+  const defaultIst = tomorrow.toISOString().slice(0, 16);
   openModal({
     title: 'Schedule Broadcast',
     bodyHtml: `
       <div class="form-group">
-        <label class="form-label">Send Date &amp; Time</label>
-        <input class="form-control" id="bcScheduleAt" type="datetime-local" value="${defaultLocal}">
+        <label class="form-label">Send Date &amp; Time (IST)</label>
+        <input class="form-control" id="bcScheduleAt" type="datetime-local" value="${defaultIst}">
       </div>
     `,
     confirmLabel: 'Schedule Broadcast',
@@ -337,7 +341,7 @@ document.getElementById('scheduleBroadcastBtn').onclick = () => {
         showToast('Please pick a date and time', 'error');
         return false;
       }
-      return await dispatchBroadcast(new Date(val).toISOString());
+      return await dispatchBroadcast(new Date(`${val}:00+05:30`).toISOString());
     },
   });
 };

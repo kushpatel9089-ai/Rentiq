@@ -227,7 +227,7 @@ function renderControlPanel(user) {
             <span class="tabular-nums" id="aadhaarText">${escapeHtml(maskedAadhaar)}</span>
           </div>
           ${last4 ? `<div class="sub-line" style="margin-top:2px;">Only last 4 digits are stored for privacy compliance. Click "View Aadhaar Front" below to inspect the card image.</div>` : ''}
-          ${user.kycSubmittedAt ? `<div><strong>Submitted:</strong> ${escapeHtml(String(user.kycSubmittedAt).slice(0, 10))}</div>` : ''}
+          ${user.kycSubmittedAt ? `<div><strong>Submitted:</strong> ${escapeHtml(formatDateIST(user.kycSubmittedAt))}</div>` : ''}
           ${user.kycRejectedReason ? `<div style="color:var(--status-rejected-text);"><strong>Reason:</strong> ${escapeHtml(user.kycRejectedReason)}</div>` : ''}
         </div>
         <div style="display:grid;grid-template-columns:${backUrl ? '1fr 1fr 1fr' : '1fr 1fr'};gap:8px;">
