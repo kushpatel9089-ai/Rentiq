@@ -23,7 +23,7 @@ renderHeader({
   searchPlaceholder: 'Search product, SKU, provider, category...',
   actionsHtml: `
     <button type="button" class="btn btn-outline" id="manageCatsBtn">⚙ Manage Categories</button>
-    <button type="button" class="btn btn-dark" id="featureBannerBtn">+ Feature Banner</button>
+    <button type="button" class="btn btn-outline" id="featureBannerBtn">+ Feature Banner</button>
   `,
   onSearch: (q) => {
     currentSearch = q;
@@ -74,7 +74,7 @@ function renderProducts() {
       let statusHtml = renderStatusBadge(p.status);
       let rightControls = `
         <label style="display:inline-flex;align-items:center;gap:6px;font-size:11.5px;">Featured
-          <label class="toggle"><input type="checkbox" class="feat-toggle" data-id="${p.id}" ${p.featured ? 'checked' : ''}><span class="toggle-slider"></span></label>
+          <label class="toggle toggle-outline"><input type="checkbox" class="feat-toggle" data-id="${p.id}" ${p.featured ? 'checked' : ''}><span class="toggle-slider"></span></label>
         </label>
         <div style="display:flex;gap:6px;">
           <button type="button" class="btn btn-outline btn-sm review-btn" data-id="${p.id}">Inspect</button>
@@ -317,7 +317,7 @@ async function loadProducts(skipCache = false) {
       rulesEl.innerHTML = categoriesList.slice(0, 2).map((c, idx) => `
         <div class="rule-box ${idx === 0 ? 'lavender' : 'mint'}">
           <div style="font-weight:700;font-size:13px;">${escapeHtml(c.name)} Rules</div>
-          <div style="font-size:11.5px;color:var(--text-secondary);">Max ${formatINR(c.maxDailyRate || 2500)}/day • Min Deposit ${c.minDepositMultiplier || 10}x • ${escapeHtml(c.kycLevelRequired || 'KYC Level 1')}</div>
+          <div style="font-size:11.5px;color:var(--text-secondary);">Max ${formatINR(c.maxDailyRate || 2500)}/day • Min Deposit ${c.minDepositMultiplier || 10}</div>
         </div>
       `).join('');
     }

@@ -27,7 +27,11 @@ def list_banners(_admin: Dict = Depends(verify_admin_token)):
 
 @router.post("/admin/banners")
 def create_banner(payload: BannerPayload, _admin: Dict = Depends(require_roles(["kyc_officer"]))):
-    item = store.create_doc("banners", {**payload.model_dump(), "createdAt": now_iso()})
+    existing = store.list_collection("banners")
+    data = payload.model_dump()
+    if not data.get("sortOrder"):
+        data["sortOrder"] = max((int(b.get("sortOrder", 0)) for b in existing), default=0) + 1
+    item = store.create_doc("banners", {**data, "createdAt": now_iso()})
     store.add_audit(f"Created home banner '{item['title']}'")
     return item
 
@@ -125,7 +129,11 @@ def list_faqs(_admin: Dict = Depends(verify_admin_token)):
 
 @router.post("/admin/faqs")
 def create_faq(payload: FaqPayload, _admin: Dict = Depends(require_roles(["support_lead"]))):
-    faq = store.create_doc("faqs", {**payload.model_dump(), "updatedAt": now_iso()})
+    existing = store.list_collection("faqs")
+    data = payload.model_dump()
+    if not data.get("sortOrder"):
+        data["sortOrder"] = max((int(f.get("sortOrder", 0)) for f in existing), default=0) + 1
+    faq = store.create_doc("faqs", {**data, "updatedAt": now_iso()})
     return faq
 
 

@@ -147,12 +147,15 @@
           </div>
         </section>
 
-        <!-- Live Platform Activity Feed -->
+        <!-- Recent Orders (Real-Time) -->
         <section class="card">
           <div class="card-header">
-            <h2 class="card-title">Live Platform Activity Feed</h2>
+            <div>
+              <h2 class="card-title">Recent Orders</h2>
+              <div class="card-subtitle" id="recentOrdersStatus">Connecting live order stream...</div>
+            </div>
             <div class="pill-tabs" id="activityTabs">
-              <button type="button" class="pill-tab active" data-filter="all">All Activity</button>
+              <button type="button" class="pill-tab active" data-filter="all">All Orders</button>
               <button type="button" class="pill-tab" data-filter="active">Active Rentals</button>
               <button type="button" class="pill-tab" data-filter="pending">Pending Handover</button>
               <button type="button" class="pill-tab" data-filter="completed">Completed</button>
@@ -162,10 +165,11 @@
             <table class="data-table">
               <thead>
                 <tr>
-                  <th>Order / Event</th>
+                  <th>Order / Item</th>
                   <th>User</th>
                   <th>Provider</th>
                   <th>Amount</th>
+                  <th>Placed (IST)</th>
                   <th>Status</th>
                   <th style="text-align:right;">Quick Control</th>
                 </tr>
@@ -174,11 +178,8 @@
             </table>
           </div>
           <div class="table-footer">
-            <span id="activityCountLabel">Showing 1–4 of 124 live events</span>
-            <div class="pagination">
-              <button type="button" class="page-btn">&lt; Previous</button>
-              <button type="button" class="page-btn">Next &gt;</button>
-            </div>
+            <span id="activityCountLabel">Loading orders...</span>
+            <div class="pagination"></div>
           </div>
         </section>
 
@@ -187,7 +188,7 @@
           <div class="card-header">
             <div>
               <h2 class="card-title">App Carousel &amp; Hero Banners</h2>
-              <div class="card-subtitle">Control slides displayed in the mobile app home carousel (Firestore: banners)</div>
+              <div class="card-subtitle">Control slides displayed in the mobile app home carousel (auto-sorted by status &amp; newest)</div>
             </div>
             <button type="button" class="btn btn-dark btn-sm" id="addBannerBtn">+ Add Slide</button>
           </div>
@@ -198,13 +199,12 @@
                   <th>Slide</th>
                   <th>CTA &amp; Price Tag</th>
                   <th>Target Category / Product</th>
-                  <th>Order</th>
                   <th>Active</th>
                   <th style="text-align:right;">Actions</th>
                 </tr>
               </thead>
               <tbody id="carouselTableBody">
-                <tr><td colspan="6" class="empty-state">Loading carousel slides...</td></tr>
+                <tr><td colspan="5" class="empty-state">Loading carousel slides...</td></tr>
               </tbody>
             </table>
           </div>
@@ -213,6 +213,6 @@
     </div>
   </div>
 
-  <script type="module" src="../js/pages/dashboard.js?v=20261215"></script>
+  <script type="module" src="../js/pages/dashboard.js?v=20261223"></script>
 </body>
 </html>

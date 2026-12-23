@@ -1,4 +1,4 @@
-import { apiFetch, clearSession, getAdminProfile, getFirebaseAuth, setSession, getAuthToken } from '../services/api.js';
+import { apiFetch, logoutAndRedirect, getAdminProfile, updateAdminProfile } from '../services/api.js';
 import { openModal } from './modal.js';
 import { showToast } from './toast.js';
 import { escapeHtml, formatDateIST } from '../utils/format.js';
@@ -73,7 +73,6 @@ export function renderHeader({
               <span style="font-size:11px;color:var(--text-muted);font-weight:400;">${escapeHtml(admin.email || '')}</span>
             </div>
             <button type="button" class="profile-menu-item" id="editProfileMenuBtn">👤 View &amp; Edit Profile</button>
-            <button type="button" class="profile-menu-item" id="changePassMenuBtn">🔒 Change Password</button>
             <button type="button" class="profile-menu-item danger" id="headerLogoutBtn">↩ Logout</button>
           </div>
         </div>
@@ -169,26 +168,29 @@ export function renderHeader({
   };
 
   host.querySelector('#headerLogoutBtn').onclick = () => {
-    clearSession();
-    window.location.href = '../index.html';
+    logoutAndRedirect();
   };
 
   host.querySelector('#editProfileMenuBtn').onclick = () => {
     profileDropdown.classList.remove('open');
     const current = getAdminProfile() || admin;
     let uploadedAvatarUrl = current.avatarUrl || '../assets/images/avatars/farhan.svg';
+    let uploadingAvatar = false;
 
     openModal({
       title: 'Admin Profile',
       bodyHtml: `
         <div style="display:flex;align-items:center;gap:14px;margin-bottom:14px;">
-          <img id="modalAvatarPreview" src="${escapeHtml(uploadedAvatarUrl)}" width="56" height="56" style="border-radius:50%;object-fit:cover;border:1px solid var(--border-subtle);" onerror="this.src='../assets/images/avatars/farhan.svg'">
+          <img id="modalAvatarPreview" src="${escapeHtml(uploadedAvatarUrl)}" width="64" height="64" style="border-radius:50%;object-fit:cover;border:1px solid var(--border-subtle);" onerror="this.src='../assets/images/avatars/farhan.svg'">
           <div>
-            <label class="btn btn-outline btn-sm" style="cursor:pointer;">
-              Upload Avatar
-              <input type="file" id="avatarFileInput" accept="image/*" style="display:none;">
-            </label>
-            <div style="font-size:11px;color:var(--text-muted);margin-top:4px;">Max 3 MB (PNG/JPG)</div>
+            <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;">
+              <label class="btn btn-outline btn-sm" id="uploadAvatarLabel" style="cursor:pointer;">
+                Upload / Change Avatar
+                <input type="file" id="avatarFileInput" accept="image/*" style="display:none;">
+              </label>
+              <button type="button" class="btn btn-danger-outline btn-sm" id="resetAvatarBtn">Remove</button>
+            </div>
+            <div style="font-size:11px;color:var(--text-muted);margin-top:4px;" id="avatarUploadHint">PNG, JPG or WebP (max 8 MB)</div>
           </div>
         </div>
         <div class="form-group">
@@ -199,13 +201,13 @@ export function renderHeader({
           <label class="form-label">Email</label>
           <input class="form-control" value="${escapeHtml(current.email || '')}" disabled>
         </div>
-        <div class="form-group">
-          <label class="form-label">Role</label>
-          <input class="form-control" value="${escapeHtml(current.role || 'super_admin')}" disabled>
-        </div>
       `,
       confirmLabel: 'Save Profile',
       onConfirm: async (modal) => {
+        if (uploadingAvatar) {
+          showToast('Please wait for avatar upload to finish', 'error');
+          return false;
+        }
         const name = modal.querySelector('#profNameInput').value.trim();
         if (!name) {
           showToast('Name is required', 'error');
@@ -215,77 +217,74 @@ export function renderHeader({
           method: 'PATCH',
           body: JSON.stringify({ name, avatarUrl: uploadedAvatarUrl }),
         });
-        setSession(getAuthToken(), updated);
-        host.querySelector('#topbarAvatarImg').src = updated.avatarUrl || '../assets/images/avatars/farhan.svg';
-        document.querySelector('.sidebar-user-name').textContent = updated.name;
-        document.querySelector('.sidebar-avatar').src = updated.avatarUrl || '../assets/images/avatars/farhan.svg';
+        updateAdminProfile(updated);
+        const topImg = host.querySelector('#topbarAvatarImg');
+        if (topImg) topImg.src = updated.avatarUrl || '../assets/images/avatars/farhan.svg';
+        const sideName = document.querySelector('.sidebar-user-name');
+        if (sideName) sideName.textContent = updated.name;
+        const sideAvatar = document.querySelector('.sidebar-avatar');
+        if (sideAvatar) sideAvatar.src = updated.avatarUrl || '../assets/images/avatars/farhan.svg';
         showToast('Profile updated');
       },
     });
 
     setTimeout(() => {
       const fileInput = document.getElementById('avatarFileInput');
+      const hint = document.getElementById('avatarUploadHint');
+      const preview = document.getElementById('modalAvatarPreview');
+      const resetBtn = document.getElementById('resetAvatarBtn');
+
+      if (resetBtn) {
+        resetBtn.onclick = () => {
+          uploadedAvatarUrl = '../assets/images/avatars/farhan.svg';
+          if (preview) preview.src = uploadedAvatarUrl;
+          if (hint) hint.textContent = 'Default avatar selected. Click Save Profile to apply.';
+        };
+      }
+
       if (fileInput) {
         fileInput.onchange = async () => {
           const file = fileInput.files?.[0];
           if (!file) return;
+          if (!file.type.startsWith('image/')) {
+            showToast('Please select a valid image file', 'error');
+            return;
+          }
+          if (file.size > 8 * 1024 * 1024) {
+            showToast('Image must be 8 MB or smaller', 'error');
+            return;
+          }
+          const localUrl = URL.createObjectURL(file);
+          if (preview) preview.src = localUrl;
+          uploadingAvatar = true;
+          if (hint) hint.textContent = 'Uploading avatar...';
           const fd = new FormData();
           fd.append('file', file);
           try {
             const res = await apiFetch('/storage/upload?folder=avatars', { method: 'POST', body: fd });
             uploadedAvatarUrl = res.url;
-            document.getElementById('modalAvatarPreview').src = uploadedAvatarUrl;
+            if (preview) preview.src = uploadedAvatarUrl;
+            if (hint) hint.textContent = 'Avatar ready. Click Save Profile to apply.';
             showToast('Avatar uploaded');
           } catch (err) {
+            uploadedAvatarUrl = current.avatarUrl || '../assets/images/avatars/farhan.svg';
+            if (preview) preview.src = uploadedAvatarUrl;
+            if (hint) hint.textContent = 'Upload failed. Try another image.';
             showToast(err.message, 'error');
+          } finally {
+            uploadingAvatar = false;
+            URL.revokeObjectURL(localUrl);
           }
         };
       }
     }, 20);
   };
 
-  host.querySelector('#changePassMenuBtn').onclick = () => {
-    profileDropdown.classList.remove('open');
-    openModal({
-      title: 'Change Admin Password',
-      bodyHtml: `
-        <div class="form-group">
-          <label class="form-label">New Password (min 6 characters)</label>
-          <input class="form-control" id="newPassInput" type="password" minlength="6" required>
-        </div>
-        <div class="form-group">
-          <label class="form-label">Confirm New Password</label>
-          <input class="form-control" id="confirmPassInput" type="password" minlength="6" required>
-        </div>
-      `,
-      confirmLabel: 'Update Password',
-      onConfirm: async (modal) => {
-        const p1 = modal.querySelector('#newPassInput').value;
-        const p2 = modal.querySelector('#confirmPassInput').value;
-        if (p1.length < 6 || p1 !== p2) {
-          showToast('Passwords must match and be at least 6 characters', 'error');
-          return false;
-        }
-        try {
-          const auth = await getFirebaseAuth();
-          if (auth && auth.currentUser) {
-            const { updatePassword } = await import('https://www.gstatic.com/firebasejs/10.14.1/firebase-auth.js');
-            await updatePassword(auth.currentUser, p1);
-            showToast('Password updated successfully');
-          } else {
-            showToast('Password update requires active Firebase Auth session', 'error');
-          }
-        } catch (err) {
-          showToast(err.message || 'Re-login required to change password', 'error');
-          return false;
-        }
-      },
-    });
-  };
-
-  document.addEventListener('click', () => {
-    notifDropdown.classList.remove('open');
-    profileDropdown.classList.remove('open');
+  document.addEventListener('click', (e) => {
+    if (!host.contains(e.target)) {
+      notifDropdown.classList.remove('open');
+      profileDropdown.classList.remove('open');
+    }
   });
 
   refreshNotifications();

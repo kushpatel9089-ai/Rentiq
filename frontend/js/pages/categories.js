@@ -10,8 +10,10 @@ import { escapeHtml, formatDateIST, formatINR } from '../utils/format.js';
 if (!requireAuth()) throw new Error('Unauthorized');
 
 let currentSearch = '';
+let currentCategoryFilter = 'all';
 let currentPage = 1;
 let categoriesList = [];
+let allCategoriesList = [];
 
 renderSidebar('categories');
 renderHeader({
@@ -63,35 +65,22 @@ function openCategoryForm(cat = null) {
         <label class="form-label">Description</label>
         <textarea class="form-control" id="catDescInput" rows="2" placeholder="Short category description">${escapeHtml(cat?.description || '')}</textarea>
       </div>
-      <div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:8px;">
+      <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;">
         <div class="form-group">
           <label class="form-label">Max Daily Rate (₹)</label>
           <input class="form-control tabular-nums" id="catMaxRateInput" type="number" min="0" value="${cat?.maxDailyRate ?? 2500}">
         </div>
         <div class="form-group">
-          <label class="form-label">Deposit Multiplier</label>
+          <label class="form-label">Min Deposit</label>
           <input class="form-control tabular-nums" id="catMultInput" type="number" min="1" value="${cat?.minDepositMultiplier ?? 10}">
         </div>
-        <div class="form-group">
-          <label class="form-label">Sort Order</label>
-          <input class="form-control tabular-nums" id="catOrderInput" type="number" min="0" value="${cat?.sortOrder ?? 0}">
-        </div>
       </div>
-      <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;">
-        <div class="form-group">
-          <label class="form-label">KYC Level Required</label>
-          <select class="form-control" id="catKycSelect">
-            <option value="KYC Level 1" ${cat?.kycLevelRequired === 'KYC Level 1' ? 'selected' : ''}>KYC Level 1</option>
-            <option value="KYC Level 2" ${cat?.kycLevelRequired === 'KYC Level 2' ? 'selected' : ''}>KYC Level 2</option>
-          </select>
-        </div>
-        <div class="form-group">
-          <label class="form-label">Status</label>
-          <select class="form-control" id="catStatusSelect">
-            <option value="active" ${(cat?.status || 'active') === 'active' ? 'selected' : ''}>Active</option>
-            <option value="disabled" ${cat?.status === 'disabled' ? 'selected' : ''}>Disabled</option>
-          </select>
-        </div>
+      <div class="form-group">
+        <label class="form-label">Status</label>
+        <select class="form-control" id="catStatusSelect">
+          <option value="active" ${(cat?.status || 'active') === 'active' ? 'selected' : ''}>Active</option>
+          <option value="disabled" ${cat?.status === 'disabled' ? 'selected' : ''}>Disabled</option>
+        </select>
       </div>
     `,
     confirmLabel: cat ? 'Save Changes' : 'Create Category',
@@ -101,13 +90,13 @@ function openCategoryForm(cat = null) {
         showToast('Category name must be at least 2 characters', 'error');
         return false;
       }
+      const autoOrder = cat?.sortOrder ?? (allCategoriesList.reduce((m, c) => Math.max(m, Number(c.sortOrder || 0)), -1) + 1);
       const payload = {
         name,
         description: modal.querySelector('#catDescInput').value.trim(),
         maxDailyRate: Number(modal.querySelector('#catMaxRateInput').value || 0),
         minDepositMultiplier: Number(modal.querySelector('#catMultInput').value || 1),
-        sortOrder: Number(modal.querySelector('#catOrderInput').value || 0),
-        kycLevelRequired: modal.querySelector('#catKycSelect').value,
+        sortOrder: autoOrder,
         status: modal.querySelector('#catStatusSelect').value,
         imageUrl: modal.querySelector('#catImgUrlInput').value.trim() || imageUrl || '../assets/images/products/macbook.svg',
       };
@@ -184,10 +173,20 @@ function openCategoryForm(cat = null) {
   }, 20);
 }
 
+function populateCategoryFilterDropdown() {
+  const sel = document.getElementById('catFilterSelect');
+  if (!sel) return;
+  const opts = allCategoriesList
+    .map((c) => `<option value="${escapeHtml(c.id)}">${escapeHtml(c.name)}</option>`)
+    .join('');
+  sel.innerHTML = `<option value="all">All Categories</option>${opts}<option value="other">Other</option>`;
+  sel.value = currentCategoryFilter;
+}
+
 function renderTable() {
   const tbody = document.getElementById('categoriesTableBody');
   if (!categoriesList.length) {
-    tbody.innerHTML = `<tr><td colspan="7" class="empty-state">No categories found.</td></tr>`;
+    tbody.innerHTML = `<tr><td colspan="6" class="empty-state">No categories found.</td></tr>`;
     return;
   }
 
@@ -208,7 +207,6 @@ function renderTable() {
           </td>
           <td class="tabular-nums"><strong>${count}</strong> products</td>
           <td class="tabular-nums">${formatINR(c.maxDailyRate || 0)}/day</td>
-          <td><span class="badge badge-neutral">${escapeHtml(c.kycLevelRequired || 'KYC Level 1')}</span></td>
           <td>${formatDateIST(c.createdAt)}</td>
           <td>
             <label class="toggle">
@@ -284,20 +282,51 @@ function renderTable() {
 async function loadCategories(skipCache = false) {
   try {
     const data = await apiFetch(
-      `/categories?search=${encodeURIComponent(currentSearch)}&page=${currentPage}&limit=10`,
+      `/categories?search=${encodeURIComponent(currentSearch)}&page=1&limit=100`,
       { skipCache }
     );
-    categoriesList = data.items || [];
-    document.getElementById('catTotal').textContent = String(data.total ?? categoriesList.length);
-    document.getElementById('catActive').textContent = String(categoriesList.filter((c) => (c.status || 'active') === 'active').length);
-    document.getElementById('catDisabled').textContent = String(categoriesList.filter((c) => c.status === 'disabled').length);
-    document.getElementById('catProducts').textContent = String(categoriesList.reduce((acc, c) => acc + (c.productCount || 0), 0));
+    const fetched = [...(data.items || [])];
+    // Automatic sorting: active categories first, then alphabetically A–Z
+    fetched.sort((a, b) => {
+      const aAct = (a.status || 'active') === 'active' ? 0 : 1;
+      const bAct = (b.status || 'active') === 'active' ? 0 : 1;
+      if (aAct !== bAct) return aAct - bAct;
+      return String(a.name || '').localeCompare(String(b.name || ''));
+    });
+
+    if (!currentSearch) {
+      allCategoriesList = fetched;
+    } else if (!allCategoriesList.length) {
+      const allRes = await apiFetch('/categories?limit=100', { skipCache });
+      allCategoriesList = [...(allRes.items || [])].sort((a, b) =>
+        String(a.name || '').localeCompare(String(b.name || ''))
+      );
+    }
+    populateCategoryFilterDropdown();
+
+    let filtered = fetched;
+    if (currentCategoryFilter === 'other') {
+      filtered = fetched.filter((c) => /other|misc|custom/i.test(String(c.name || '')));
+    } else if (currentCategoryFilter !== 'all') {
+      filtered = fetched.filter((c) => c.id === currentCategoryFilter);
+    }
+
+    const pageSize = 10;
+    const totalPages = Math.max(1, Math.ceil(filtered.length / pageSize));
+    if (currentPage > totalPages) currentPage = totalPages;
+    const start = (currentPage - 1) * pageSize;
+    categoriesList = filtered.slice(start, start + pageSize);
+
+    document.getElementById('catTotal').textContent = String(allCategoriesList.length);
+    document.getElementById('catActive').textContent = String(allCategoriesList.filter((c) => (c.status || 'active') === 'active').length);
+    document.getElementById('catDisabled').textContent = String(allCategoriesList.filter((c) => c.status === 'disabled').length);
+    document.getElementById('catProducts').textContent = String(allCategoriesList.reduce((acc, c) => acc + (c.productCount || 0), 0));
 
     renderTable();
     renderPagination(document.getElementById('categoriesFooter'), {
-      page: data.page || 1,
-      totalPages: data.totalPages || 1,
-      total: data.total || 0,
+      page: currentPage,
+      totalPages,
+      total: filtered.length,
       label: 'categories',
       onPageChange: (next) => {
         currentPage = next;
@@ -308,6 +337,12 @@ async function loadCategories(skipCache = false) {
     showToast(err.message, 'error');
   }
 }
+
+document.getElementById('catFilterSelect')?.addEventListener('change', (e) => {
+  currentCategoryFilter = e.target.value;
+  currentPage = 1;
+  loadCategories();
+});
 
 document.getElementById('addCategoryBtn').onclick = () => openCategoryForm(null);
 loadCategories();

@@ -33,13 +33,6 @@ renderHeader({
   },
 });
 
-function trustColor(score) {
-  if (score >= 90) return 'var(--status-verified)';
-  if (score >= 75) return 'var(--accent-lavender-text)';
-  if (score >= 55) return 'var(--status-pending)';
-  return 'var(--status-rejected)';
-}
-
 function openEditUserModal(user) {
   openModal({
     title: `Edit User — ${user.name}`,
@@ -172,7 +165,6 @@ function renderControlPanel(user) {
     </div>
 
     <div class="stat-row"><span style="color:var(--text-muted);">Active Rentals:</span><strong>${user.activeRentalsCount || 0}</strong></div>
-    <div class="stat-row"><span style="color:var(--text-muted);">Trust Score:</span><strong>${user.trustScore ?? 0}/100</strong></div>
 
     <div style="margin-top:12px;font-weight:600;font-size:12.5px;">Granular Permissions</div>
     <div class="perm-row"><span>Allow New Bookings</span><label class="toggle"><input type="checkbox" data-perm="allowBookings" ${perms.allowBookings ? 'checked' : ''}><span class="toggle-slider"></span></label></div>
@@ -262,7 +254,7 @@ function renderControlPanel(user) {
         eyeBtn.onclick = () => {
           const textEl = box.querySelector('#aadhaarText');
           if (!fullAadhaar) {
-            showToast('Only last 4 digits are stored in Firestore (check Aadhaar Front photo for full number)', 'error');
+            showToast('Only masked last 4 digits are stored for privacy compliance. Open "Aadhaar Front" above to inspect the full card image.', 'error');
             return;
           }
           revealed = !revealed;
@@ -552,13 +544,12 @@ function renderControlPanel(user) {
 function renderTable() {
   const tbody = document.getElementById('usersTableBody');
   if (!usersList.length) {
-    tbody.innerHTML = `<tr><td colspan="8" class="empty-state">No users match your filter.</td></tr>`;
+    tbody.innerHTML = `<tr><td colspan="7" class="empty-state">No users match your filter.</td></tr>`;
     return;
   }
   tbody.innerHTML = usersList
     .map((u) => {
       const selected = u.id === selectedUserId ? 'selected-mint' : '';
-      const score = u.trustScore ?? 0;
       return `
         <tr class="${selected}" data-id="${u.id}">
           <td>
@@ -580,10 +571,6 @@ function renderTable() {
             ${u.activeRentalItems ? `<div class="sub-line">${escapeHtml(u.activeRentalItems)}</div>` : ''}
           </td>
           <td class="tabular-nums">${formatINR(u.depositHeld)}</td>
-          <td>
-            <div class="tabular-nums"><strong>${score}</strong>/100</div>
-            <div class="trust-bar"><div class="trust-fill" style="width:${score}%;background:${trustColor(score)};"></div></div>
-          </td>
           <td>${renderStatusBadge(u.status)}</td>
           <td><strong style="font-size:12px;">View</strong> &nbsp;···</td>
         </tr>

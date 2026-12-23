@@ -692,6 +692,30 @@ button {
   transform: translateX(16px);
 }
 
+/* Outline toggle variant (no filled background) for Featured control */
+.toggle-outline .toggle-slider {
+  background: transparent;
+  border: 1.5px solid #94A3B8;
+}
+
+.toggle-outline .toggle-slider::before {
+  height: 14px;
+  width: 14px;
+  left: 2.5px;
+  bottom: 2.5px;
+  background: #64748B;
+  box-shadow: none;
+}
+
+.toggle-outline input:checked + .toggle-slider {
+  background: transparent;
+  border-color: var(--bg-dark-card);
+}
+
+.toggle-outline input:checked + .toggle-slider::before {
+  background: var(--bg-dark-card);
+}
+
 /* Form Controls */
 .form-group {
   display: flex;
@@ -1009,5 +1033,50 @@ textarea.form-control {
   }
   .search-box {
     display: none;
+  }
+}
+
+@media (max-width: 600px) {
+  .page-content {
+    padding: 14px;
+    gap: 14px;
+  }
+  .topbar {
+    flex-wrap: wrap;
+    gap: 8px;
+    padding: 10px 12px;
+  }
+  .topbar-right {
+    flex-wrap: wrap;
+    gap: 6px;
+    max-width: 100%;
+  }
+  .kpi-grid {
+    grid-template-columns: 1fr;
+  }
+  .card {
+    padding: 14px;
+    min-width: 0;
+  }
+  .card-header {
+    flex-wrap: wrap;
+    gap: 10px;
+  }
+  .pill-tabs {
+    flex-wrap: wrap;
+    max-width: 100%;
+  }
+  .table-footer {
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+  .header-dropdown {
+    width: min(320px, calc(100vw - 24px));
+    right: -8px;
+  }
+  .table-wrap {
+    max-width: 100%;
+    overflow-x: auto;
+    -webkit-overflow-scrolling: touch;
   }
 }

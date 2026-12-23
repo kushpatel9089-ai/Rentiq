@@ -9,13 +9,15 @@ if (!requireAuth()) throw new Error('Unauthorized');
 
 let audience = 'all_users';
 let allAuditLogs = [];
+let sessionsUnsub = null;
+let sessionsPollTimer = null;
 
 renderSidebar('settings');
 renderHeader({
   breadcrumb: 'System Control / Settings & Roles',
-  title: 'System Control, Roles & Campaigns',
+  title: 'System Control & Campaigns',
   statusPillHtml: `<span class="badge badge-success">• All Systems Operational</span>`,
-  searchPlaceholder: 'Search settings, roles, promos...',
+  searchPlaceholder: 'Search settings, announcements...',
   actionsHtml: `
     <span style="font-size:12px;color:var(--text-muted);white-space:nowrap;">${formatDateIST(new Date().toISOString())}</span>
     <button type="button" class="btn btn-dark" id="saveAllBtn">✓ Save All Changes</button>
@@ -33,139 +35,123 @@ async function loadSettings() {
     document.getElementById('ctrlMaint').checked = !!c.emergencyMaintenance;
     if (c.minSecurityDeposit) document.getElementById('ctrlMinDeposit').value = String(c.minSecurityDeposit);
     document.getElementById('lastModifiedText').textContent =
-      `Last modified: ${data.settings?.lastModifiedText || '12 mins ago'} by ${data.settings?.lastModifiedBy || 'Aarav Shah'}`;
-
-    const rolesBody = document.getElementById('rolesTableBody');
-    const mark = (ok) => (ok ? '✓' : '🔒');
-    rolesBody.innerHTML = (data.admins || [])
-      .map((r) => `
-        <tr>
-          <td><strong>${escapeHtml(r.role)}</strong></td>
-          <td>${mark(r.userControl)}</td>
-          <td>${mark(r.providerKyc)}</td>
-          <td>${mark(r.payouts)}</td>
-          <td>${mark(r.disputes)}</td>
-          <td>${mark(r.systemSettings)}</td>
-          <td><span class="badge ${r.status === 'Full Access' ? 'badge-success' : 'badge-neutral'}">${escapeHtml(r.status)}</span></td>
-        </tr>
-      `)
-      .join('');
-
-    const promoGrid = document.getElementById('promoGrid');
-    const promos = data.promos || [];
-    promoGrid.innerHTML = promos.length
-      ? promos
-          .map((p) => `
-            <div class="promo-tile">
-              <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;margin-bottom:4px;">
-                <strong style="font-size:12.5px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${escapeHtml(p.code)}</strong>
-                <div style="display:flex;align-items:center;gap:6px;flex-shrink:0;">
-                  <span class="badge badge-success" style="font-size:10px;padding:1px 6px;">Active</span>
-                  <button type="button" class="remove-promo-btn" data-id="${escapeHtml(p.id)}" data-code="${escapeHtml(p.code)}" title="Remove promo code" aria-label="Remove ${escapeHtml(p.code)}" style="background:transparent;border:1px solid rgba(255,255,255,0.16);color:#9CA3AF;border-radius:6px;width:20px;height:20px;line-height:18px;text-align:center;font-size:11px;cursor:pointer;padding:0;">✕</button>
-                </div>
-              </div>
-              <div style="font-size:11px;color:#9CA3AF;">${escapeHtml(p.discountText || '')} • ${p.usesCount ?? 0} uses</div>
-            </div>
-          `)
-          .join('')
-      : `<div style="font-size:12px;color:#9CA3AF;">No active promo codes.</div>`;
-
-    promoGrid.querySelectorAll('.remove-promo-btn').forEach((btn) => {
-      btn.onclick = () => {
-        const promoId = btn.dataset.id;
-        const promoCode = btn.dataset.code;
-        openModal({
-          title: `Remove Promo Code — ${promoCode}`,
-          bodyHtml: `<p>Are you sure you want to remove promo code <strong>${escapeHtml(promoCode)}</strong>? Users will no longer be able to apply it.</p>`,
-          confirmLabel: 'Remove Promo',
-          confirmVariant: 'btn-danger-soft',
-          onConfirm: async () => {
-            try {
-              try {
-                await apiFetch(`/promos/${encodeURIComponent(promoId)}`, { method: 'DELETE' });
-              } catch (apiErr) {
-                const msg = String(apiErr.message || '');
-                if (!msg.includes('404') && !msg.includes('Not Found') && !msg.includes('405') && !msg.includes('Method Not Allowed')) {
-                  throw apiErr;
-                }
-                const auth = await getFirebaseAuth();
-                if (!auth) throw apiErr;
-                const { getFirestore, doc, deleteDoc } = await import('https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js');
-                const db = getFirestore(auth.app);
-                await deleteDoc(doc(db, 'promos', promoId));
-              }
-              showToast(`Promo code ${promoCode} removed`);
-              loadSettings();
-            } catch (err) {
-              showToast(err.message || 'Failed to remove promo code', 'error');
-              return false;
-            }
-          },
-        });
-      };
-    });
+      `Last modified: ${data.settings?.lastModifiedText || '—'} by ${data.settings?.lastModifiedBy || 'Admin'}`;
 
     allAuditLogs = data.auditLogs || [];
     const auditList = document.getElementById('auditLogList');
-    auditList.innerHTML = allAuditLogs
-      .slice(0, 4)
-      .map((l) => `<div class="audit-item">• ${escapeHtml(l.message)} · <span style="color:var(--text-muted);">${escapeHtml(l.ago || formatDateIST(l.createdAt, true))}</span></div>`)
-      .join('');
+    auditList.innerHTML = allAuditLogs.length
+      ? allAuditLogs
+          .slice(0, 6)
+          .map((l) => `<div class="audit-item">• ${escapeHtml(l.message)} · <span style="color:var(--text-muted);">${escapeHtml(l.ago || formatDateIST(l.createdAt, true))}</span></div>`)
+          .join('')
+      : `<div class="audit-item" style="color:var(--text-muted);">No audit entries yet.</div>`;
 
-    loadSessions();
+    initRealtimeSessions();
   } catch (err) {
     showToast(err.message, 'error');
   }
 }
 
-async function loadSessions() {
+function renderSessionRows(items) {
   const tbody = document.getElementById('sessionsTableBody');
   if (!tbody) return;
+  const now = Date.now();
+  const activeItems = items
+    .filter((s) => !s.revoked && (!s.expiresAt || Date.parse(s.expiresAt) > now))
+    .sort((a, b) => String(b.lastActiveAt || '').localeCompare(String(a.lastActiveAt || '')));
+
+  if (!activeItems.length) {
+    tbody.innerHTML = `<tr><td colspan="6" class="empty-state">No active sessions recorded.</td></tr>`;
+    return;
+  }
+  const currentSid = localStorage.getItem('rentiq_session_id');
+  tbody.innerHTML = activeItems
+    .map((s) => `
+      <tr>
+        <td><strong>${escapeHtml(s.email || 'Admin')}</strong> ${s.id === currentSid ? '<span class="badge badge-success">Current</span>' : ''}</td>
+        <td>${escapeHtml(s.device || 'Desktop')} • ${escapeHtml(s.browser || 'Browser')}</td>
+        <td class="tabular-nums">${escapeHtml(s.ip || '—')}</td>
+        <td>${formatDateIST(s.lastActiveAt, true)}</td>
+        <td>${s.expiresAt ? formatDateIST(s.expiresAt, true) : '—'}</td>
+        <td style="text-align:right;">
+          <button type="button" class="btn btn-danger-outline btn-sm revoke-ses-btn" data-id="${escapeHtml(s.id)}">Revoke</button>
+        </td>
+      </tr>
+    `)
+    .join('');
+  tbody.querySelectorAll('.revoke-ses-btn').forEach((btn) => {
+    btn.onclick = async () => {
+      try {
+        await apiFetch(`/auth/sessions/${encodeURIComponent(btn.dataset.id)}/revoke`, { method: 'POST' });
+        showToast('Session revoked');
+        if (!sessionsUnsub) loadSessionsApi();
+      } catch (err) {
+        showToast(err.message, 'error');
+      }
+    };
+  });
+}
+
+async function loadSessionsApi() {
+  try {
+    const res = await apiFetch('/auth/sessions', { skipCache: true });
+    renderSessionRows(res.items || []);
+  } catch {
+    const tbody = document.getElementById('sessionsTableBody');
+    if (tbody) tbody.innerHTML = `<tr><td colspan="6" class="empty-state">Unable to load active sessions.</td></tr>`;
+  }
+}
+
+async function initRealtimeSessions() {
   const idleInput = document.getElementById('idleTimeoutInput');
-  if (idleInput) {
+  if (idleInput && !idleInput.dataset.bound) {
+    idleInput.dataset.bound = '1';
     idleInput.value = localStorage.getItem('rentiq_idle_mins') || '30';
     idleInput.onchange = () => {
-      const val = Math.max(5, Math.min(120, Number(idleInput.value || 30)));
+      const val = Math.max(5, Math.min(60, Number(idleInput.value || 30)));
+      idleInput.value = String(val);
       localStorage.setItem('rentiq_idle_mins', String(val));
       showToast(`Inactivity auto-logout set to ${val} minutes`);
     };
   }
+  if (sessionsUnsub || sessionsPollTimer) return;
+
+  const statusEl = document.getElementById('sessionsLiveStatus');
   try {
-    const res = await apiFetch('/auth/sessions');
-    const items = res.items || [];
-    if (!items.length) {
-      tbody.innerHTML = `<tr><td colspan="5" class="empty-state">No active sessions recorded.</td></tr>`;
-      return;
+    const auth = await getFirebaseAuth();
+    if (auth) {
+      await auth.authStateReady();
+      if (auth.currentUser) {
+        const mod = await import('https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js');
+        const db = mod.getFirestore(auth.app);
+        const qRef = mod.collection(db, 'admin_sessions');
+        sessionsUnsub = mod.onSnapshot(
+          qRef,
+          (snap) => {
+            if (statusEl) statusEl.textContent = 'Live • Real-time Firestore session monitoring';
+            renderSessionRows(snap.docs.map((d) => ({ id: d.id, ...d.data() })));
+          },
+          () => {
+            if (statusEl) statusEl.textContent = 'Live • Auto-refreshing every 15s';
+            loadSessionsApi();
+            if (!sessionsPollTimer) sessionsPollTimer = setInterval(loadSessionsApi, 15000);
+          }
+        );
+        return;
+      }
     }
-    const currentSid = localStorage.getItem('rentiq_session_id');
-    tbody.innerHTML = items
-      .map((s) => `
-        <tr>
-          <td><strong>${escapeHtml(s.email || 'Admin')}</strong> ${s.id === currentSid ? '<span class="badge badge-success">Current</span>' : ''}</td>
-          <td>${escapeHtml(s.device || 'Desktop')} • ${escapeHtml(s.browser || 'Browser')}</td>
-          <td class="tabular-nums">${escapeHtml(s.ip || '—')}</td>
-          <td>${formatDateIST(s.lastActiveAt, true)}</td>
-          <td style="text-align:right;">
-            <button type="button" class="btn btn-danger-outline btn-sm revoke-ses-btn" data-id="${escapeHtml(s.id)}">Log out this session</button>
-          </td>
-        </tr>
-      `)
-      .join('');
-    tbody.querySelectorAll('.revoke-ses-btn').forEach((btn) => {
-      btn.onclick = async () => {
-        try {
-          await apiFetch(`/auth/sessions/${btn.dataset.id}/revoke`, { method: 'POST' });
-          showToast('Session revoked');
-          loadSessions();
-        } catch (err) {
-          showToast(err.message, 'error');
-        }
-      };
-    });
   } catch {
-    tbody.innerHTML = `<tr><td colspan="5" class="empty-state">Session tracking not enabled on backend.</td></tr>`;
+    // fallback below
   }
+  if (statusEl) statusEl.textContent = 'Live • Auto-refreshing every 15s';
+  loadSessionsApi();
+  sessionsPollTimer = setInterval(loadSessionsApi, 15000);
 }
+
+window.addEventListener('pagehide', () => {
+  if (sessionsUnsub) sessionsUnsub();
+  if (sessionsPollTimer) clearInterval(sessionsPollTimer);
+});
 
 document.getElementById('viewAllLogsBtn').onclick = () => {
   openModal({
@@ -284,7 +270,7 @@ async function dispatchBroadcast(scheduleAt = null) {
     body,
     channels: {
       push: document.getElementById('chPush').checked,
-      sms: document.getElementById('chSms').checked,
+      sms: false,
       email: document.getElementById('chEmail').checked,
     },
     scheduleAt,
@@ -365,62 +351,6 @@ document.getElementById('scheduleBroadcastBtn').onclick = () => {
 document.getElementById('clearBroadcastBtn').onclick = () => {
   document.getElementById('bcTitle').value = '';
   document.getElementById('bcBody').value = '';
-};
-
-document.getElementById('inviteAdminBtn').onclick = () => {
-  openModal({
-    title: 'Invite Admin Member',
-    bodyHtml: `
-      <div class="form-group"><label class="form-label">Name</label><input class="form-control" id="aName" required></div>
-      <div class="form-group"><label class="form-label">Email</label><input class="form-control" id="aEmail" type="email" required></div>
-      <div class="form-group">
-        <label class="form-label">Role</label>
-        <select class="form-control" id="aRole">
-          <option value="kyc_officer">KYC Officer</option>
-          <option value="finance_ops">Finance Ops</option>
-          <option value="support_lead">Support Lead</option>
-          <option value="super_admin">Super Admin</option>
-        </select>
-      </div>
-    `,
-    confirmLabel: 'Send Invite',
-    onConfirm: async (modal) => {
-      await apiFetch('/admins/invite', {
-        method: 'POST',
-        body: JSON.stringify({
-          name: modal.querySelector('#aName').value.trim(),
-          email: modal.querySelector('#aEmail').value.trim(),
-          role: modal.querySelector('#aRole').value,
-        }),
-      });
-      showToast('Admin invited');
-      loadSettings();
-    },
-  });
-};
-
-document.getElementById('createPromoBtn').onclick = () => {
-  openModal({
-    title: 'Create Promo Code',
-    bodyHtml: `
-      <div class="form-group"><label class="form-label">Promo Code</label><input class="form-control" id="prCode" placeholder="LUX500" required></div>
-      <div class="form-group"><label class="form-label">Display Text</label><input class="form-control" id="prText" placeholder="₹500 Off" required></div>
-      <div class="form-group"><label class="form-label">Discount Value</label><input class="form-control" id="prVal" type="number" value="500"></div>
-    `,
-    confirmLabel: 'Create Promo',
-    onConfirm: async (modal) => {
-      await apiFetch('/promos', {
-        method: 'POST',
-        body: JSON.stringify({
-          code: modal.querySelector('#prCode').value.trim(),
-          discountText: modal.querySelector('#prText').value.trim(),
-          discountValue: Number(modal.querySelector('#prVal').value),
-        }),
-      });
-      showToast('Promo code created');
-      loadSettings();
-    },
-  });
 };
 
 loadSettings();

@@ -45,7 +45,6 @@ export function mountSupportModeration({ mountId }) {
             <thead>
               <tr>
                 <th>Thread</th>
-                <th>Last Message</th>
                 <th>Status</th>
                 <th style="text-align:right;">Moderate</th>
               </tr>
@@ -127,7 +126,7 @@ export function mountSupportModeration({ mountId }) {
       const res = await apiFetch('/admin/chats', { noCache: true });
       const items = res.items || [];
       if (!items.length) {
-        tbody.innerHTML = '<tr><td colspan="4" style="color:var(--text-muted);">No conversations active.</td></tr>';
+        tbody.innerHTML = '<tr><td colspan="3" style="color:var(--text-muted);">No conversations active.</td></tr>';
         return;
       }
       tbody.innerHTML = items.slice(0, 20).map((c) => {
@@ -136,7 +135,6 @@ export function mountSupportModeration({ mountId }) {
         return `
           <tr>
             <td><strong>${escapeHtml(c.userName)} ↔ ${escapeHtml(c.providerName)}</strong><div class="sub-line">${escapeHtml(c.productTitle)}${c.reportReason ? ' • Reason: ' + escapeHtml(c.reportReason) : ''}</div></td>
-            <td class="sub-line">${escapeHtml((c.lastMessage || '—').slice(0, 50))}</td>
             <td><span class="badge ${badge}">${escapeHtml(c.moderationStatus || 'normal')}</span></td>
             <td style="text-align:right;white-space:nowrap;">
               ${flagged ? `<button type="button" class="btn btn-outline btn-sm chat-mod-btn" data-id="${escapeHtml(c.id)}" data-st="normal">Clear</button>` : ''}
@@ -156,7 +154,7 @@ export function mountSupportModeration({ mountId }) {
         };
       });
     } catch (err) {
-      tbody.innerHTML = `<tr><td colspan="4" style="color:#DC2626;">${escapeHtml(err.message)}</td></tr>`;
+      tbody.innerHTML = `<tr><td colspan="3" style="color:#DC2626;">${escapeHtml(err.message)}</td></tr>`;
     }
   }
 

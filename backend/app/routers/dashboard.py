@@ -167,17 +167,26 @@ def get_activity_feed(
     rows = []
     q = search.lower().strip()
     for b in bookings:
-        stage = b.get("stage", "in_use")
-        status_label = "Active"
-        if stage in ("qr_verified", "pending_handover"):
-            status_label = "Pending Handover"
-        elif stage in ("completed", "return_inspection"):
-            status_label = "Completed"
-        if filter == "active" and status_label != "Active":
+        stage = str(b.get("stage", "requested")).strip().lower()
+        status_label = {
+            "requested": "Requested",
+            "confirmed": "Confirmed",
+            "qr_verified": "Pending Handover",
+            "pending_handover": "Pending Handover",
+            "out_for_delivery": "Out for Delivery",
+            "in_transit": "In Transit",
+            "in_use": "Active",
+            "return_inspection": "Return Check",
+            "overdue": "Overdue",
+            "completed": "Completed",
+            "cancelled": "Cancelled",
+        }.get(stage, stage.replace("_", " ").title() or "Active")
+
+        if filter == "active" and stage not in ("in_use", "out_for_delivery", "in_transit", "overdue"):
             continue
-        if filter == "pending" and status_label != "Pending Handover":
+        if filter == "pending" and stage not in ("requested", "confirmed", "qr_verified", "pending_handover"):
             continue
-        if filter == "completed" and status_label != "Completed":
+        if filter == "completed" and stage not in ("completed", "return_inspection"):
             continue
         if q and not (
             q in str(b.get("orderCode", "")).lower()
@@ -188,11 +197,15 @@ def get_activity_feed(
             continue
         rows.append({
             "id": b.get("id"),
-            "orderLabel": f"{b.get('productTitle')} {b.get('orderCode')}",
-            "userName": b.get("userName"),
-            "providerName": b.get("providerName"),
-            "amountLabel": f"₹{b.get('totalAmount', 0):,} / {b.get('days', 1)} Days",
+            "orderCode": b.get("orderCode") or b.get("id"),
+            "productTitle": b.get("productTitle") or "Rental Order",
+            "orderLabel": f"{b.get('productTitle') or 'Rental Order'} {b.get('orderCode') or b.get('id')}",
+            "userName": b.get("userName") or "Customer",
+            "providerName": b.get("providerName") or "Provider",
+            "amountLabel": f"₹{int(b.get('totalAmount', 0) or 0):,} / {b.get('days', 1)} Days",
             "status": status_label,
+            "stage": stage,
+            "createdAt": b.get("createdAt", ""),
         })
     total = len(rows)
     start = (page - 1) * limit

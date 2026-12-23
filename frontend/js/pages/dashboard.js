@@ -5,7 +5,7 @@ import { renderPagination } from '../components/pagination.js';
 import { openDocViewer } from '../components/doc-viewer.js';
 import { openModal } from '../components/modal.js';
 import { showToast } from '../components/toast.js';
-import { escapeHtml, formatINR, getLastNMonths } from '../utils/format.js';
+import { escapeHtml, formatDateIST, formatINR, getLastNMonths } from '../utils/format.js';
 
 if (!requireAuth()) throw new Error('Unauthorized');
 
@@ -173,51 +173,159 @@ async function loadSummary() {
   }
 }
 
-async function loadActivity() {
+let ordersUnsub = null;
+let ordersPollTimer = null;
+let liveBookingsCache = null;
+
+const STAGE_LABELS = {
+  requested: 'Requested',
+  confirmed: 'Confirmed',
+  qr_verified: 'Pending Handover',
+  pending_handover: 'Pending Handover',
+  out_for_delivery: 'Out for Delivery',
+  in_transit: 'In Transit',
+  in_use: 'Active',
+  return_inspection: 'Return Check',
+  overdue: 'Overdue',
+  completed: 'Completed',
+  cancelled: 'Cancelled',
+};
+
+function badgeClassForOrder(stage) {
+  if (stage === 'cancelled' || stage === 'overdue') return 'badge-danger';
+  if (['requested', 'confirmed', 'qr_verified', 'pending_handover', 'return_inspection'].includes(stage)) return 'badge-pending';
+  if (stage === 'completed') return 'badge-neutral';
+  return 'badge-success';
+}
+
+function renderRecentOrdersRows(items, total, page, limit) {
+  const tbody = document.getElementById('activityTableBody');
+  if (!items.length) {
+    tbody.innerHTML = `<tr><td colspan="7" style="text-align:center;color:var(--text-muted);padding:24px;">No recent orders found for this filter.</td></tr>`;
+  } else {
+    tbody.innerHTML = items
+      .map((row) => {
+        const stage = String(row.stage || '').toLowerCase();
+        const badgeCls = badgeClassForOrder(stage);
+        return `
+          <tr>
+            <td><strong>${escapeHtml(row.orderLabel)}</strong></td>
+            <td>${escapeHtml(row.userName)}</td>
+            <td>${escapeHtml(row.providerName)}</td>
+            <td class="tabular-nums">${escapeHtml(row.amountLabel)}</td>
+            <td style="white-space:nowrap;font-size:11.5px;color:var(--text-muted);">${escapeHtml(formatDateIST(row.createdAt, true))}</td>
+            <td><span class="badge ${badgeCls}">${escapeHtml(row.status)}</span></td>
+            <td style="text-align:right;">
+              <a href="orders.html?id=${encodeURIComponent(row.id)}" class="btn btn-sm btn-dark">Manage</a>
+            </td>
+          </tr>
+        `;
+      })
+      .join('');
+  }
+  const footer = document.querySelector('.table-footer');
+  renderPagination(footer, {
+    page: page || 1,
+    totalPages: Math.max(1, Math.ceil((total || 0) / (limit || 5))),
+    total: total || 0,
+    label: 'recent orders',
+    onPageChange: (next) => {
+      currentPage = next;
+      if (liveBookingsCache) renderFilteredLiveOrders();
+      else loadActivity();
+    },
+  });
+}
+
+function renderFilteredLiveOrders() {
+  if (!liveBookingsCache) return;
+  const q = currentSearch.toLowerCase().trim();
+  const filtered = liveBookingsCache.filter((b) => {
+    if (currentMonth !== 'all' && !String(b.createdAt || '').startsWith(currentMonth)) return false;
+    const stage = String(b.stage || 'requested').toLowerCase();
+    if (currentFilter === 'active' && !['in_use', 'out_for_delivery', 'in_transit', 'overdue'].includes(stage)) return false;
+    if (currentFilter === 'pending' && !['requested', 'confirmed', 'qr_verified', 'pending_handover'].includes(stage)) return false;
+    if (currentFilter === 'completed' && !['completed', 'return_inspection'].includes(stage)) return false;
+    if (q) {
+      const hay = `${b.orderCode || ''} ${b.productTitle || ''} ${b.userName || ''} ${b.providerName || ''}`.toLowerCase();
+      if (!hay.includes(q)) return false;
+    }
+    return true;
+  });
+
+  const limit = 5;
+  const start = (currentPage - 1) * limit;
+  const pageItems = filtered.slice(start, start + limit).map((b) => {
+    const stage = String(b.stage || 'requested').toLowerCase();
+    return {
+      id: b.id,
+      orderLabel: `${b.productTitle || 'Rental Order'} ${b.orderCode || b.id}`,
+      userName: b.userName || 'Customer',
+      providerName: b.providerName || 'Provider',
+      amountLabel: `₹${Number(b.totalAmount || 0).toLocaleString('en-IN')} / ${b.days || 1} Days`,
+      status: STAGE_LABELS[stage] || stage.replaceAll('_', ' '),
+      stage,
+      createdAt: b.createdAt || '',
+    };
+  });
+  renderRecentOrdersRows(pageItems, filtered.length, currentPage, limit);
+}
+
+async function initRealtimeRecentOrders() {
+  const statusEl = document.getElementById('recentOrdersStatus');
+  try {
+    const auth = await getFirebaseAuth();
+    if (auth) {
+      await auth.authStateReady();
+      if (auth.currentUser) {
+        const mod = await import('https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js');
+        const db = mod.getFirestore(auth.app);
+        const qRef = mod.query(mod.collection(db, 'bookings'), mod.orderBy('createdAt', 'desc'), mod.limit(100));
+        ordersUnsub = mod.onSnapshot(
+          qRef,
+          (snap) => {
+            liveBookingsCache = snap.docs.map((d) => ({ id: d.id, ...d.data() }));
+            if (statusEl) statusEl.textContent = 'Live • Real-time Firestore updates';
+            renderFilteredLiveOrders();
+          },
+          () => {
+            liveBookingsCache = null;
+            if (statusEl) statusEl.textContent = 'Live • Auto-refreshing every 15s';
+            loadActivity(true);
+            if (!ordersPollTimer) ordersPollTimer = setInterval(() => loadActivity(true), 15000);
+          }
+        );
+        return;
+      }
+    }
+  } catch {
+    // fallback to polling below
+  }
+  if (statusEl) statusEl.textContent = 'Live • Auto-refreshing every 15s';
+  loadActivity(true);
+  if (!ordersPollTimer) ordersPollTimer = setInterval(() => loadActivity(true), 15000);
+}
+
+async function loadActivity(skipCache = false) {
+  if (liveBookingsCache) {
+    renderFilteredLiveOrders();
+    return;
+  }
   try {
     const data = await apiFetch(
       `/dashboard/activity?filter=${currentFilter}&month=${currentMonth}&search=${encodeURIComponent(currentSearch)}&page=${currentPage}&limit=5`,
-      { signal: nextActivitySignal() }
+      { signal: nextActivitySignal(), skipCache }
     );
-    const tbody = document.getElementById('activityTableBody');
-    if (!data.items.length) {
-      tbody.innerHTML = `<tr><td colspan="6" style="text-align:center;color:var(--text-muted);padding:24px;">No activity found for this filter.</td></tr>`;
-    } else {
-      tbody.innerHTML = data.items
-        .map((row) => {
-          let badgeCls = 'badge-success';
-          if (row.status === 'Pending Handover') badgeCls = 'badge-pending';
-          if (row.status === 'Completed') badgeCls = 'badge-neutral';
-          return `
-            <tr>
-              <td><strong>${escapeHtml(row.orderLabel)}</strong></td>
-              <td>${escapeHtml(row.userName)}</td>
-              <td>${escapeHtml(row.providerName)}</td>
-              <td class="tabular-nums">${escapeHtml(row.amountLabel)}</td>
-              <td><span class="badge ${badgeCls}">${escapeHtml(row.status)}</span></td>
-              <td style="text-align:right;">
-                <a href="orders.html?id=${encodeURIComponent(row.id)}" class="btn btn-sm btn-dark">Manage</a>
-              </td>
-            </tr>
-          `;
-        })
-        .join('');
-    }
-    const footer = document.querySelector('.table-footer');
-    renderPagination(footer, {
-      page: data.page || 1,
-      totalPages: Math.max(1, Math.ceil((data.total || 0) / (data.limit || 5))),
-      total: data.total || 0,
-      label: 'live events',
-      onPageChange: (next) => {
-        currentPage = next;
-        loadActivity();
-      },
-    });
+    renderRecentOrdersRows(data.items || [], data.total || 0, data.page || 1, data.limit || 5);
   } catch (err) {
     showToast(err.message, 'error');
   }
 }
+
+window.addEventListener('pagehide', () => {
+  if (ordersUnsub) ordersUnsub();
+  if (ordersPollTimer) clearInterval(ordersPollTimer);
+});
 
 document.getElementById('dashboardMonthSelect').addEventListener('change', (e) => {
   currentMonth = e.target.value;
@@ -247,6 +355,7 @@ document.getElementById('activityTabs').addEventListener('click', (e) => {
 
 loadSummary();
 loadActivity();
+initRealtimeRecentOrders();
 loadCarouselBanners();
 
 let carouselBanners = [];
@@ -271,10 +380,16 @@ async function loadCarouselBanners() {
       const res = await apiFetch('/banners', { skipCache: true });
       carouselBanners = res.items || [];
     }
-    carouselBanners.sort((a, b) => Number(a.sortOrder ?? 0) - Number(b.sortOrder ?? 0));
+    // Automatic sorting: active slides first, then newest created first
+    carouselBanners.sort((a, b) => {
+      const aOn = a.active !== false ? 0 : 1;
+      const bOn = b.active !== false ? 0 : 1;
+      if (aOn !== bOn) return aOn - bOn;
+      return String(b.createdAt || '').localeCompare(String(a.createdAt || ''));
+    });
     renderCarouselTable();
   } catch (err) {
-    tbody.innerHTML = `<tr><td colspan="6" class="empty-state">Failed to load carousel: ${escapeHtml(err.message)}</td></tr>`;
+    tbody.innerHTML = `<tr><td colspan="5" class="empty-state">Failed to load carousel: ${escapeHtml(err.message)}</td></tr>`;
   }
 }
 
@@ -282,7 +397,7 @@ function renderCarouselTable() {
   const tbody = document.getElementById('carouselTableBody');
   if (!tbody) return;
   if (!carouselBanners.length) {
-    tbody.innerHTML = `<tr><td colspan="6" class="empty-state">No carousel slides yet. Click "+ Add Slide" to create one.</td></tr>`;
+    tbody.innerHTML = `<tr><td colspan="5" class="empty-state">No carousel slides yet. Click "+ Add Slide" to create one.</td></tr>`;
     return;
   }
 
@@ -306,7 +421,6 @@ function renderCarouselTable() {
           <div>${escapeHtml(b.targetCategoryName || b.categoryId || '—')}</div>
           <div style="font-size:11px;color:var(--text-muted);">${escapeHtml(b.productId || '')}</div>
         </td>
-        <td class="tabular-nums"><strong>${b.sortOrder ?? 0}</strong></td>
         <td>
           <label class="toggle">
             <input type="checkbox" class="bnr-active-toggle" data-id="${escapeHtml(b.id)}" ${b.active !== false ? 'checked' : ''}>
@@ -413,7 +527,7 @@ function openBannerModal(banner = null) {
           <input class="form-control" id="bnrTargetId" value="${escapeHtml(banner?.targetId || banner?.productId || banner?.targetCategoryName || banner?.ctaUrl || '')}" placeholder="e.g. Electronics, PRD-MBP-M3, or https://...">
         </div>
       </div>
-      <div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:8px;">
+      <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;">
         <div class="form-group">
           <label class="form-label">Category Name</label>
           <input class="form-control" id="bnrCatName" value="${escapeHtml(banner?.targetCategoryName || '')}" placeholder="Electronics">
@@ -421,10 +535,6 @@ function openBannerModal(banner = null) {
         <div class="form-group">
           <label class="form-label">Product ID</label>
           <input class="form-control" id="bnrProdId" value="${escapeHtml(banner?.productId || '')}" placeholder="PRD-MBP-M3">
-        </div>
-        <div class="form-group">
-          <label class="form-label">Sort Order</label>
-          <input class="form-control tabular-nums" id="bnrOrder" type="number" min="0" value="${banner?.sortOrder ?? carouselBanners.length}">
         </div>
       </div>
     `,
@@ -440,6 +550,7 @@ function openBannerModal(banner = null) {
       const targetId = modal.querySelector('#bnrTargetId').value.trim();
       const catName = modal.querySelector('#bnrCatName').value.trim();
       const prodId = modal.querySelector('#bnrProdId').value.trim();
+      const autoOrder = banner?.sortOrder ?? (carouselBanners.reduce((m, x) => Math.max(m, Number(x.sortOrder || 0)), -1) + 1);
       const payload = {
         title,
         subtitle: modal.querySelector('#bnrSub').value.trim(),
@@ -451,7 +562,7 @@ function openBannerModal(banner = null) {
         targetCategoryName: catName || (targetType === 'category' ? targetId : ''),
         productId: prodId || (targetType === 'product' ? targetId : ''),
         ctaUrl: targetType === 'url' ? targetId : '',
-        sortOrder: Number(modal.querySelector('#bnrOrder').value || 0),
+        sortOrder: autoOrder,
         active: banner ? banner.active !== false : true,
       };
       try {

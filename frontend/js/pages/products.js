@@ -52,9 +52,10 @@ async function syncProductFirestore(productId, payload) {
 function openProductModal(prod = null) {
   const images = [...(prod?.images?.length ? prod.images : prod?.imageUrl ? [prod.imageUrl] : ['../assets/images/products/macbook.svg'])];
 
-  const catOptions = categoriesList
-    .map((c) => `<option value="${escapeHtml(c.id)}" data-name="${escapeHtml(c.name)}" ${(prod?.categoryId === c.id || prod?.categoryName === c.name) ? 'selected' : ''}>${escapeHtml(c.name)}</option>`)
-    .join('');
+  const catOptions = [
+    ...categoriesList.map((c) => `<option value="${escapeHtml(c.id)}" data-name="${escapeHtml(c.name)}" ${(prod?.categoryId === c.id || prod?.categoryName === c.name) ? 'selected' : ''}>${escapeHtml(c.name)}</option>`),
+    `<option value="other" data-name="Other" ${(prod?.categoryId === 'other' || prod?.customCategory) ? 'selected' : ''}>Other</option>`,
+  ].join('');
 
   const provOptions = providersList
     .map((pr) => `<option value="${escapeHtml(pr.id)}" data-name="${escapeHtml(pr.businessName)}" ${prod?.providerId === pr.id ? 'selected' : ''}>${escapeHtml(pr.businessName)}</option>`)
@@ -111,11 +112,17 @@ function openProductModal(prod = null) {
         <div class="form-group">
           <label class="form-label">Status</label>
           <select class="form-control" id="pStatus">
-            <option value="live" ${prod?.status === 'live' ? 'selected' : ''}>Live</option>
-            <option value="pending_review" ${prod?.status === 'pending_review' ? 'selected' : ''}>Pending</option>
+            <option value="live" ${(prod?.status || 'live') === 'live' ? 'selected' : ''}>Live</option>
+            <option value="pending_review" ${prod?.status === 'pending_review' ? 'selected' : ''}>Pending Review</option>
+            <option value="draft" ${prod?.status === 'draft' ? 'selected' : ''}>Draft</option>
+            <option value="paused" ${prod?.status === 'paused' ? 'selected' : ''}>Paused</option>
             <option value="taken_down" ${prod?.status === 'taken_down' ? 'selected' : ''}>Taken Down</option>
           </select>
         </div>
+      </div>
+      <div class="form-group" id="pCustomCatWrap" style="display:${(prod?.categoryId === 'other' || prod?.customCategory) ? 'flex' : 'none'};">
+        <label class="form-label">Custom Category Name *</label>
+        <input class="form-control" id="pCustomCat" value="${escapeHtml(prod?.customCategory || '')}" placeholder="Enter custom category">
       </div>
       <div class="form-group">
         <label class="form-label">Specifications</label>
@@ -143,6 +150,11 @@ function openProductModal(prod = null) {
       const catSel = modal.querySelector('#pCategory');
       const categoryId = catSel.value;
       const categoryName = catSel.options[catSel.selectedIndex]?.dataset?.name || '';
+      const customCategory = categoryId === 'other' ? (modal.querySelector('#pCustomCat')?.value.trim() || '') : '';
+      if (categoryId === 'other' && !customCategory) {
+        showToast('Please enter a custom category name', 'error');
+        return false;
+      }
       const provSel = modal.querySelector('#pProvider');
       const providerId = provSel.value;
       const providerName = provSel.options[provSel.selectedIndex]?.dataset?.name || '';
@@ -165,6 +177,7 @@ function openProductModal(prod = null) {
         sku,
         categoryId,
         categoryName,
+        customCategory: customCategory || null,
         providerId,
         providerName,
         pricePerDay,
@@ -232,6 +245,13 @@ function openProductModal(prod = null) {
 
   setTimeout(() => {
     renderImgPreviews();
+    const catSelEl = document.getElementById('pCategory');
+    const customWrap = document.getElementById('pCustomCatWrap');
+    if (catSelEl && customWrap) {
+      catSelEl.onchange = () => {
+        customWrap.style.display = catSelEl.value === 'other' ? 'flex' : 'none';
+      };
+    }
     const urlAddBtn = document.getElementById('pAddUrlBtn');
     const urlAddInp = document.getElementById('pImgUrlAdd');
     if (urlAddBtn && urlAddInp) {
@@ -384,7 +404,7 @@ async function loadProducts(skipCache = false) {
     const prevCat = catSel.value;
     catSel.innerHTML = `<option value="all">All Categories</option>` + categoriesList
       .map((c) => `<option value="${escapeHtml(c.id)}">${escapeHtml(c.name)}</option>`)
-      .join('');
+      .join('') + `<option value="other">Other</option>`;
     catSel.value = prevCat || 'all';
 
     const provSel = document.getElementById('prodProviderFilter');

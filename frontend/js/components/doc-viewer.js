@@ -48,8 +48,13 @@ export function openDocViewer({ title, url }) {
   backdrop.classList.add('open');
   const close = () => backdrop.classList.remove('open');
   backdrop.querySelector('#dvCloseBtn').onclick = close;
+  let downOnBackdrop = false;
+  backdrop.onmousedown = (e) => {
+    downOnBackdrop = e.target === backdrop;
+  };
   backdrop.onclick = (e) => {
-    if (e.target === backdrop) close();
+    if (downOnBackdrop && e.target === backdrop) close();
+    downOnBackdrop = false;
   };
 
   const img = backdrop.querySelector('#dvImg');

@@ -21,7 +21,7 @@ renderHeader({
   searchPlaceholder: 'Search Order ID #RLX, renter, provider, courier...',
   actionsHtml: `
     <button type="button" class="btn btn-dark" id="dispatchOverrideBtn">+ Dispatch Override</button>
-    <span class="badge badge-success" style="height:32px;padding:0 12px;">System: Live • 99.8%</span>
+    <span class="badge badge-success" style="height:32px;padding:0 12px;">System: Live</span>
   `,
   onSearch: (q) => {
     currentSearch = q;

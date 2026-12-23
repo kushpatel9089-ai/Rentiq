@@ -45,15 +45,17 @@ async function updateProviderFirestore(providerId, updates) {
 async function openEditProviderModal(p) {
   if (!categoriesCache.length) {
     try {
-      const res = await apiFetch('/categories?limit=50');
+      const res = await apiFetch('/categories?limit=100');
       categoriesCache = res.items || [];
     } catch {
       categoriesCache = [];
     }
   }
-  const catOpts = categoriesCache
-    .map((c) => `<option value="${escapeHtml(c.name)}" ${p.category === c.name ? 'selected' : ''}>${escapeHtml(c.name)}</option>`)
-    .join('');
+  const hasCurrentCat = categoriesCache.some((c) => c.name === p.category);
+  const catOpts = [
+    ...categoriesCache.map((c) => `<option value="${escapeHtml(c.name)}" ${p.category === c.name ? 'selected' : ''}>${escapeHtml(c.name)}</option>`),
+    `<option value="Other" ${(!hasCurrentCat && p.category === 'Other') || (!p.category && !categoriesCache.length) ? 'selected' : ''}>Other</option>`,
+  ].join('');
 
   const bank = p.bankDetails || {};
   openModal({
@@ -232,7 +234,6 @@ function renderControlPanel(p) {
 
     <div class="doc-pills">
       ${docButton('gstinCert', 'GSTIN Cert', docs.gstinCert)}
-      ${docButton('panCard', 'PAN Card', docs.panCard)}
       ${docButton('bankProof', 'Bank Proof', docs.bankProof)}
     </div>
 
@@ -250,10 +251,10 @@ function renderControlPanel(p) {
       </div>
     </div>
 
-    <div class="perm-row"><span>Storefront Live</span><label class="toggle"><input type="checkbox" data-ctrl="storefrontLive" ${controls.storefrontLive ? 'checked' : ''}><span class="toggle-slider"></span></label></div>
-    <div class="perm-row"><span>Auto-Approve Listings</span><label class="toggle"><input type="checkbox" data-ctrl="autoApproveListings" ${controls.autoApproveListings ? 'checked' : ''}><span class="toggle-slider"></span></label></div>
-    <div class="perm-row"><span>Featured Partner</span><label class="toggle"><input type="checkbox" data-ctrl="featuredPartner" ${controls.featuredPartner ? 'checked' : ''}><span class="toggle-slider"></span></label></div>
-    <div class="perm-row"><span>Payouts Enabled</span><label class="toggle"><input type="checkbox" data-ctrl="payoutsEnabled" ${controls.payoutsEnabled ? 'checked' : ''}><span class="toggle-slider"></span></label></div>
+    <div class="perm-row"><span>Storefront Live</span><label class="toggle"><input type="checkbox" data-ctrl="storefrontLive" ${controls.storefrontLive !== false ? 'checked' : ''}><span class="toggle-slider"></span></label></div>
+    <div class="perm-row"><span>Auto-Approve Listings</span><label class="toggle"><input type="checkbox" data-ctrl="autoApproveListings" ${controls.autoApproveListings !== false ? 'checked' : ''}><span class="toggle-slider"></span></label></div>
+    <div class="perm-row"><span>Featured Partner</span><label class="toggle"><input type="checkbox" data-ctrl="featuredPartner" ${controls.featuredPartner !== false ? 'checked' : ''}><span class="toggle-slider"></span></label></div>
+    <div class="perm-row"><span>Payouts Enabled</span><label class="toggle"><input type="checkbox" data-ctrl="payoutsEnabled" ${controls.payoutsEnabled !== false ? 'checked' : ''}><span class="toggle-slider"></span></label></div>
 
     <div style="display:flex;flex-direction:column;gap:8px;margin-top:14px;">
       <button type="button" class="btn btn-dark btn-block" id="approveSaveBtn">Approve / Save Controls</button>
@@ -352,6 +353,7 @@ function renderControlPanel(p) {
   };
 
   panel.querySelectorAll('input[data-ctrl]').forEach((inp) => {
+    controls[inp.dataset.ctrl] = inp.checked;
     inp.onchange = () => {
       controls[inp.dataset.ctrl] = inp.checked;
     };
@@ -586,14 +588,26 @@ document.getElementById('providerFilterTabs').addEventListener('click', (e) => {
   loadProviders();
 });
 
-document.getElementById('onboardBtn').addEventListener('click', () => {
+document.getElementById('onboardBtn').addEventListener('click', async () => {
+  if (!categoriesCache.length) {
+    try {
+      const res = await apiFetch('/categories?limit=100');
+      categoriesCache = res.items || [];
+    } catch {
+      categoriesCache = [];
+    }
+  }
+  const catOpts = [
+    ...categoriesCache.map((c) => `<option value="${escapeHtml(c.name)}">${escapeHtml(c.name)}</option>`),
+    `<option value="Other">Other</option>`,
+  ].join('');
   openModal({
     title: 'Onboard New Provider',
     bodyHtml: `
       <div class="form-group"><label class="form-label">Business Name</label><input class="form-control" id="pBiz" required></div>
       <div class="form-group"><label class="form-label">Owner Name</label><input class="form-control" id="pOwner" required></div>
       <div class="form-group"><label class="form-label">Email</label><input class="form-control" id="pEmail" type="email"></div>
-      <div class="form-group"><label class="form-label">Category</label><input class="form-control" id="pCat" value="Electronics & Cameras"></div>
+      <div class="form-group"><label class="form-label">Category</label><select class="form-control" id="pCat">${catOpts}</select></div>
       <div class="form-group"><label class="form-label">GSTIN</label><input class="form-control" id="pGstin" placeholder="24AABCA9012K1Z5" required></div>
     `,
     confirmLabel: 'Onboard Provider',
@@ -604,7 +618,7 @@ document.getElementById('onboardBtn').addEventListener('click', () => {
           businessName: modal.querySelector('#pBiz').value.trim(),
           ownerName: modal.querySelector('#pOwner').value.trim(),
           email: modal.querySelector('#pEmail').value.trim() || undefined,
-          category: modal.querySelector('#pCat').value.trim(),
+          category: modal.querySelector('#pCat').value,
           gstin: modal.querySelector('#pGstin').value.trim(),
         }),
       });

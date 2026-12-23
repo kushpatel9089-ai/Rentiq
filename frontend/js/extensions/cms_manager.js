@@ -36,7 +36,7 @@ export function mountCmsManagers({ mountId }) {
         <div class="card-header">
           <div>
             <h2 class="card-title">Homepage Carousel Banners</h2>
-            <div class="card-subtitle">Dynamic banners synced to Flutter dashboard</div>
+            <div class="card-subtitle">Dynamic banners synced to Flutter dashboard (auto-sorted)</div>
           </div>
           <button type="button" class="btn btn-dark btn-sm" id="addBannerBtn">+ Banner</button>
         </div>
@@ -46,7 +46,6 @@ export function mountCmsManagers({ mountId }) {
               <tr>
                 <th>Banner</th>
                 <th>Category</th>
-                <th>Order</th>
                 <th style="text-align:right;">Action</th>
               </tr>
             </thead>
@@ -56,51 +55,25 @@ export function mountCmsManagers({ mountId }) {
       </div>
     </section>
 
-    <section class="split-layout" style="margin-top:16px;">
-      <div class="card">
-        <div class="card-header">
-          <div>
-            <h2 class="card-title">Flash Sales &amp; Top Value Deals</h2>
-            <div class="card-subtitle">Controls Sale countdown and deal badges across app</div>
-          </div>
-          <button type="button" class="btn btn-dark btn-sm" id="addSaleBtn">+ Campaign</button>
-        </div>
-        <div class="table-wrap">
-          <table class="data-table">
-            <thead>
-              <tr>
-                <th>Campaign</th>
-                <th>Type</th>
-                <th>Discount</th>
-                <th>Ends At</th>
-                <th style="text-align:right;">Action</th>
-              </tr>
-            </thead>
-            <tbody id="salesTableBody"></tbody>
-          </table>
+    <section class="card" style="margin-top:16px;">
+      <div class="card-header">
+        <div>
+          <h2 class="card-title">Product Reviews Moderation</h2>
+          <div class="card-subtitle">Show or hide renter reviews</div>
         </div>
       </div>
-
-      <div class="card">
-        <div class="card-header">
-          <div>
-            <h2 class="card-title">Product Reviews Moderation</h2>
-            <div class="card-subtitle">Show or hide renter reviews</div>
-          </div>
-        </div>
-        <div class="table-wrap">
-          <table class="data-table">
-            <thead>
-              <tr>
-                <th>Product &amp; Renter</th>
-                <th>Rating</th>
-                <th>Status</th>
-                <th style="text-align:right;">Toggle</th>
-              </tr>
-            </thead>
-            <tbody id="reviewsModBody"></tbody>
-          </table>
-        </div>
+      <div class="table-wrap">
+        <table class="data-table">
+          <thead>
+            <tr>
+              <th>Product &amp; Renter</th>
+              <th>Rating</th>
+              <th>Status</th>
+              <th style="text-align:right;">Toggle</th>
+            </tr>
+          </thead>
+          <tbody id="reviewsModBody"></tbody>
+        </table>
       </div>
     </section>
   `;
@@ -108,7 +81,7 @@ export function mountCmsManagers({ mountId }) {
   let allProducts = [];
 
   async function loadAll() {
-    await Promise.all([loadPendingProducts(), loadBanners(), loadSales(), loadReviews()]);
+    await Promise.all([loadPendingProducts(), loadBanners(), loadReviews()]);
   }
 
   async function loadPendingProducts() {
@@ -174,16 +147,20 @@ export function mountCmsManagers({ mountId }) {
     const tbody = document.getElementById('bannersTableBody');
     try {
       const res = await apiFetch('/admin/banners', { noCache: true });
-      const items = res.items || [];
+      const items = [...(res.items || [])].sort((a, b) => {
+        const aOn = a.active !== false ? 0 : 1;
+        const bOn = b.active !== false ? 0 : 1;
+        if (aOn !== bOn) return aOn - bOn;
+        return String(b.createdAt || '').localeCompare(String(a.createdAt || ''));
+      });
       if (!items.length) {
-        tbody.innerHTML = '<tr><td colspan="4" style="color:var(--text-muted);">No carousel banners configured.</td></tr>';
+        tbody.innerHTML = '<tr><td colspan="3" style="color:var(--text-muted);">No carousel banners configured.</td></tr>';
         return;
       }
       tbody.innerHTML = items.map((b) => `
         <tr>
           <td><strong>${escapeHtml(b.title)}</strong><div class="sub-line">${escapeHtml(b.subtitle)}</div></td>
           <td>${escapeHtml(b.targetCategoryName || 'All')}</td>
-          <td class="tabular-nums">${escapeHtml(b.sortOrder ?? 0)}</td>
           <td style="text-align:right;">
             <button type="button" class="btn btn-outline btn-sm del-banner-btn" data-id="${escapeHtml(b.id)}">Delete</button>
           </td>
@@ -197,39 +174,7 @@ export function mountCmsManagers({ mountId }) {
         };
       });
     } catch (err) {
-      tbody.innerHTML = `<tr><td colspan="4" style="color:#DC2626;">${escapeHtml(err.message)}</td></tr>`;
-    }
-  }
-
-  async function loadSales() {
-    const tbody = document.getElementById('salesTableBody');
-    try {
-      const res = await apiFetch('/admin/sales', { noCache: true });
-      const items = res.items || [];
-      if (!items.length) {
-        tbody.innerHTML = '<tr><td colspan="5" style="color:var(--text-muted);">No active sales or deal campaigns.</td></tr>';
-        return;
-      }
-      tbody.innerHTML = items.map((s) => `
-        <tr>
-          <td><strong>${escapeHtml(s.title)}</strong><div class="sub-line">${escapeHtml((s.productIds || []).length)} products</div></td>
-          <td><span class="badge ${s.type === 'flash_sale' ? 'badge-warning' : 'badge-success'}">${escapeHtml(s.type)}</span></td>
-          <td class="tabular-nums">${escapeHtml(s.discountPercent || 0)}%</td>
-          <td>${escapeHtml(formatDateIST(s.endsAt, true))}</td>
-          <td style="text-align:right;">
-            <button type="button" class="btn btn-outline btn-sm del-sale-btn" data-id="${escapeHtml(s.id)}">Delete</button>
-          </td>
-        </tr>
-      `).join('');
-      tbody.querySelectorAll('.del-sale-btn').forEach((btn) => {
-        btn.onclick = async () => {
-          await apiFetch(`/admin/sales/${encodeURIComponent(btn.dataset.id)}`, { method: 'DELETE' });
-          showToast('Campaign removed.', 'success');
-          await loadSales();
-        };
-      });
-    } catch (err) {
-      tbody.innerHTML = `<tr><td colspan="5" style="color:#DC2626;">${escapeHtml(err.message)}</td></tr>`;
+      tbody.innerHTML = `<tr><td colspan="3" style="color:#DC2626;">${escapeHtml(err.message)}</td></tr>`;
     }
   }
 
@@ -286,7 +231,6 @@ export function mountCmsManagers({ mountId }) {
           </select>
         </div>
         <div class="form-group" style="margin-top:8px;"><label class="form-label">Target ID / Category Name / URL</label><input class="form-control" id="bTargetId" placeholder="Cameras or PRD-SONY-A7IV or https://..."></div>
-        <div class="form-group" style="margin-top:8px;"><label class="form-label">Sort Order</label><input class="form-control" id="bSort" type="number" value="0"></div>
       `,
       onConfirm: async (modal) => {
         const title = modal.querySelector('#bTitle').value.trim();
@@ -309,64 +253,12 @@ export function mountCmsManagers({ mountId }) {
             targetUrl: targetType === 'external' ? (targetVal || null) : null,
             targetCategoryName: targetType === 'category' ? (targetVal || null) : null,
             productId: targetType === 'product' ? (targetVal || null) : null,
-            sortOrder: Number(modal.querySelector('#bSort').value || 0),
+            sortOrder: 0,
             active: true,
           }),
         });
         showToast('Banner created.', 'success');
         await loadBanners();
-        return true;
-      },
-    });
-  };
-
-  document.getElementById('addSaleBtn').onclick = () => {
-    const productOptions = allProducts.slice(0, 20).map((p) =>
-      `<label style="display:flex;align-items:center;gap:6px;font-size:12px;margin:4px 0;"><input type="checkbox" class="sale-prod-cb" value="${escapeHtml(p.id)}"> ${escapeHtml(p.title)}</label>`
-    ).join('');
-    const defaultEnds = new Date(Date.now() + 24 * 3600 * 1000).toISOString().slice(0, 16);
-
-    openModal({
-      title: 'Create Sale / Top Value Campaign',
-      confirmLabel: 'Publish Campaign',
-      bodyHtml: `
-        <div class="form-group"><label class="form-label">Campaign Title</label><input class="form-control" id="sTitle" placeholder="Weekend Flash Deals"></div>
-        <div class="form-group" style="margin-top:8px;">
-          <label class="form-label">Type</label>
-          <select class="form-control" id="sType">
-            <option value="flash_sale">Flash Sale (Lowest Prices)</option>
-            <option value="top_value">Top Value Deals</option>
-          </select>
-        </div>
-        <div class="form-group" style="margin-top:8px;"><label class="form-label">Discount %</label><input class="form-control" id="sDisc" type="number" value="25" min="0" max="90"></div>
-        <div class="form-group" style="margin-top:8px;"><label class="form-label">Ends At</label><input class="form-control" id="sEnds" type="datetime-local" value="${defaultEnds}"></div>
-        <div class="form-group" style="margin-top:8px;">
-          <label class="form-label">Select Products</label>
-          <div style="max-height:140px;overflow:auto;border:1px solid var(--border-subtle);padding:8px;border-radius:8px;">${productOptions || '<span class="sub-line">No products loaded</span>'}</div>
-        </div>
-      `,
-      onConfirm: async (modal) => {
-        const title = modal.querySelector('#sTitle').value.trim();
-        const productIds = Array.from(modal.querySelectorAll('.sale-prod-cb:checked')).map((el) => el.value);
-        const endsRaw = modal.querySelector('#sEnds').value;
-        const endsAt = endsRaw ? new Date(endsRaw).toISOString() : new Date(Date.now() + 86400000).toISOString();
-        if (!title) {
-          showToast('Campaign title is required.', 'error');
-          return false;
-        }
-        await apiFetch('/admin/sales', {
-          method: 'POST',
-          body: JSON.stringify({
-            title,
-            type: modal.querySelector('#sType').value,
-            discountPercent: Number(modal.querySelector('#sDisc').value || 0),
-            endsAt,
-            productIds,
-            active: true,
-          }),
-        });
-        showToast('Campaign published!', 'success');
-        await loadSales();
         return true;
       },
     });

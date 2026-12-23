@@ -96,6 +96,7 @@ class ProductUpdate(BaseModel):
     sku: Optional[str] = None
     categoryId: Optional[str] = None
     categoryName: Optional[str] = None
+    customCategory: Optional[str] = Field(default=None, max_length=80)
     providerId: Optional[str] = None
     providerName: Optional[str] = None
     pricePerDay: Optional[int] = Field(default=None, ge=1)

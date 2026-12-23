@@ -510,41 +510,79 @@ def update_profile(payload: AdminProfileUpdate, admin: Dict = Depends(verify_adm
     return get_me(admin)
 
 
+ADMIN_SESSION_TTL_MINUTES = 60
+
+
+def _is_session_expired(session_doc: Dict[str, Any]) -> bool:
+    exp_raw = session_doc.get("expiresAt")
+    if not exp_raw:
+        # Treat legacy sessions without expiresAt older than 1 hour as expired.
+        last_raw = session_doc.get("lastActiveAt") or session_doc.get("createdAt")
+        if not last_raw:
+            return True
+        try:
+            return (datetime.now(timezone.utc) - _parse_iso(str(last_raw))) >= timedelta(minutes=ADMIN_SESSION_TTL_MINUTES)
+        except ValueError:
+            return True
+    try:
+        return datetime.now(timezone.utc) >= _parse_iso(str(exp_raw))
+    except ValueError:
+        return True
+
+
 @router.post("/sessions/register")
 def register_session(request: Request, admin: Dict = Depends(verify_admin_token)):
-    """Record or heartbeat an active admin browser session."""
+    """Record a new admin browser session or heartbeat an existing active session."""
     ua = request.headers.get("user-agent", "Unknown")
     browser = "Chrome" if "Chrome" in ua else "Edge" if "Edg" in ua else "Firefox" if "Firefox" in ua else "Safari" if "Safari" in ua else "Browser"
     device = "Mobile" if "Mobile" in ua else "Windows" if "Windows" in ua else "macOS" if "Mac" in ua else "Desktop"
     ip = request.headers.get("x-forwarded-for", request.client.host if request.client else "127.0.0.1").split(",")[0].strip()
-    sid = request.headers.get("x-session-id") or f"SES-{uuid.uuid4().hex[:8].upper()}"
+    incoming_sid = (request.headers.get("x-session-id") or "").strip()
+    now_dt = datetime.now(timezone.utc)
+    now_str = now_dt.isoformat()
+    expires_str = (now_dt + timedelta(minutes=ADMIN_SESSION_TTL_MINUTES)).isoformat()
 
-    existing = store.get_doc("admin_sessions", sid)
-    if existing and existing.get("revoked"):
-        raise HTTPException(status_code=401, detail="This admin session was revoked")
+    if incoming_sid:
+        existing = store.get_doc("admin_sessions", incoming_sid)
+        if existing:
+            if existing.get("revoked"):
+                raise HTTPException(status_code=401, detail="This admin session was revoked")
+            if _is_session_expired(existing):
+                store.update_doc("admin_sessions", incoming_sid, {"revoked": True, "revokedAt": now_str, "expiredReason": "ttl"})
+                raise HTTPException(status_code=401, detail="This admin session expired")
+            updated = store.update_doc(
+                "admin_sessions",
+                incoming_sid,
+                {"lastActiveAt": now_str, "ip": ip, "device": device, "browser": browser},
+            )
+            return updated or existing
 
+    sid = incoming_sid or f"SES-{uuid.uuid4().hex[:8].upper()}"
     session_doc = {
         "id": sid,
         "uid": admin.get("uid", ""),
         "email": admin.get("email", ""),
+        "name": admin.get("name", ""),
         "device": device,
         "browser": browser,
         "ip": ip,
-        "lastActiveAt": now_iso(),
+        "createdAt": now_str,
+        "lastActiveAt": now_str,
+        "expiresAt": expires_str,
         "revoked": False,
     }
-    if existing:
-        store.update_doc("admin_sessions", sid, {"lastActiveAt": session_doc["lastActiveAt"], "ip": ip})
-    else:
-        store.create_doc("admin_sessions", session_doc, doc_id=sid)
+    store.create_doc("admin_sessions", session_doc, doc_id=sid)
     return session_doc
 
 
 @router.get("/sessions")
 def list_sessions(_admin: Dict = Depends(verify_admin_token)):
-    items = [s for s in store.list_collection("admin_sessions") if not s.get("revoked")]
+    items = [
+        s for s in store.list_collection("admin_sessions")
+        if not s.get("revoked") and not _is_session_expired(s)
+    ]
     items.sort(key=lambda x: str(x.get("lastActiveAt", "")), reverse=True)
-    return {"items": items}
+    return {"items": items, "ttlMinutes": ADMIN_SESSION_TTL_MINUTES}
 
 
 @router.post("/sessions/{session_id}/revoke")

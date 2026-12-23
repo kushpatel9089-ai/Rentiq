@@ -43,7 +43,6 @@ export function mountSettingsCms({ mountId }) {
             <thead>
               <tr>
                 <th>Question</th>
-                <th>Order</th>
                 <th style="text-align:right;">Action</th>
               </tr>
             </thead>
@@ -56,33 +55,23 @@ export function mountSettingsCms({ mountId }) {
     <section class="card" style="margin-top:16px;">
       <div class="card-header">
         <div>
-          <h2 class="card-title">Targeted Notification &amp; Promo Management</h2>
-          <div class="card-subtitle">Send targeted FCM notification or delete expired promo codes</div>
+          <h2 class="card-title">Targeted Notification</h2>
+          <div class="card-subtitle">Send targeted FCM notification to a specific user or audience cohort</div>
         </div>
       </div>
-      <div style="display:grid;grid-template-columns:1fr 1fr;gap:16px;align-items:start;">
-        <div>
-          <div class="form-group"><label class="form-label">Recipient UID (optional — leave empty for city/audience)</label><input class="form-control" id="tnUid" placeholder="UID or leave blank"></div>
-          <div style="display:flex;gap:8px;margin-top:8px;">
-            <select class="form-control" id="tnAudience">
-              <option value="all_users">All Renters</option>
-              <option value="all_providers">All Providers</option>
-              <option value="city">By City</option>
-            </select>
-            <input class="form-control" id="tnCity" placeholder="City (if By City)">
-          </div>
-          <div class="form-group" style="margin-top:8px;"><label class="form-label">Title</label><input class="form-control" id="tnTitle" placeholder="Weekend Camera Sale!"></div>
-          <div class="form-group" style="margin-top:8px;"><label class="form-label">Body</label><input class="form-control" id="tnBody" placeholder="Flat 20% off Sony & Canon kits."></div>
-          <button type="button" class="btn btn-dark" id="sendTargetedBtn" style="margin-top:10px;">Send Notification →</button>
+      <div style="max-width:560px;">
+        <div class="form-group"><label class="form-label">Recipient UID (optional — leave empty for city/audience)</label><input class="form-control" id="tnUid" placeholder="UID or leave blank"></div>
+        <div style="display:flex;gap:8px;margin-top:8px;">
+          <select class="form-control" id="tnAudience">
+            <option value="all_users">All Renters</option>
+            <option value="all_providers">All Providers</option>
+            <option value="city">By City</option>
+          </select>
+          <input class="form-control" id="tnCity" placeholder="City (if By City)">
         </div>
-        <div>
-          <div class="form-group"><label class="form-label">Delete Promo Code ID</label>
-            <div style="display:flex;gap:8px;">
-              <input class="form-control" id="delPromoIdInput" placeholder="e.g. WELCOME20">
-              <button type="button" class="btn btn-outline" id="delPromoBtn">Delete Promo</button>
-            </div>
-          </div>
-        </div>
+        <div class="form-group" style="margin-top:8px;"><label class="form-label">Title</label><input class="form-control" id="tnTitle" placeholder="Weekend Camera Sale!"></div>
+        <div class="form-group" style="margin-top:8px;"><label class="form-label">Body</label><input class="form-control" id="tnBody" placeholder="Flat 20% off Sony & Canon kits."></div>
+        <button type="button" class="btn btn-dark" id="sendTargetedBtn" style="margin-top:10px;">Send Notification →</button>
       </div>
     </section>
   `;
@@ -113,13 +102,13 @@ export function mountSettingsCms({ mountId }) {
   function renderFaqs(items) {
     const tbody = document.getElementById('faqsTableBody');
     if (!items.length) {
-      tbody.innerHTML = '<tr><td colspan="3" style="color:var(--text-muted);">No FAQs published yet.</td></tr>';
+      tbody.innerHTML = '<tr><td colspan="2" style="color:var(--text-muted);">No FAQs published yet.</td></tr>';
       return;
     }
-    tbody.innerHTML = items.map((f) => `
+    const sorted = [...items].sort((a, b) => String(a.question || '').localeCompare(String(b.question || '')));
+    tbody.innerHTML = sorted.map((f) => `
       <tr>
         <td><strong>${escapeHtml(f.question)}</strong><div class="sub-line">${escapeHtml((f.answer || '').slice(0, 75))}</div></td>
-        <td class="tabular-nums">${escapeHtml(f.sortOrder ?? 0)}</td>
         <td style="text-align:right;">
           <button type="button" class="btn btn-outline btn-sm del-faq-btn" data-id="${escapeHtml(f.id)}">Delete</button>
         </td>
@@ -163,7 +152,6 @@ export function mountSettingsCms({ mountId }) {
       bodyHtml: `
         <div class="form-group"><label class="form-label">Question</label><input class="form-control" id="fQ" placeholder="How does security deposit refund work?"></div>
         <div class="form-group" style="margin-top:8px;"><label class="form-label">Answer</label><textarea class="form-control" id="fA" rows="3"></textarea></div>
-        <div class="form-group" style="margin-top:8px;"><label class="form-label">Sort Order</label><input class="form-control" id="fSort" type="number" value="0"></div>
       `,
       onConfirm: async (modal) => {
         const question = modal.querySelector('#fQ').value.trim();
@@ -177,7 +165,7 @@ export function mountSettingsCms({ mountId }) {
           body: JSON.stringify({
             question,
             answer,
-            sortOrder: Number(modal.querySelector('#fSort').value || 0),
+            sortOrder: 0,
             active: true,
           }),
         });
@@ -208,17 +196,6 @@ export function mountSettingsCms({ mountId }) {
         }),
       });
       showToast('Notification queued & pushed!', 'success');
-    } catch (err) {
-      showToast(err.message, 'error');
-    }
-  };
-
-  document.getElementById('delPromoBtn').onclick = async () => {
-    const id = document.getElementById('delPromoIdInput').value.trim();
-    if (!id) return showToast('Enter promo code ID to delete.', 'error');
-    try {
-      await apiFetch(`/promos/${encodeURIComponent(id)}`, { method: 'DELETE' });
-      showToast(`Promo ${id} deleted.`, 'success');
     } catch (err) {
       showToast(err.message, 'error');
     }

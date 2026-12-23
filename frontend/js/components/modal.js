@@ -23,16 +23,49 @@ export function openModal({ title, bodyHtml, confirmLabel = 'Confirm', confirmVa
 
   backdrop.classList.add('open');
 
-  const close = () => backdrop.classList.remove('open');
+  const close = () => {
+    backdrop.classList.remove('open');
+    document.removeEventListener('keydown', onEsc);
+  };
+  const onEsc = (e) => {
+    if (e.key === 'Escape' && backdrop.classList.contains('open')) {
+      close();
+    }
+  };
+  document.addEventListener('keydown', onEsc);
+
   backdrop.querySelector('#modalCloseBtn').onclick = close;
   backdrop.querySelector('#modalCancelBtn').onclick = close;
-  backdrop.onclick = (e) => {
-    if (e.target === backdrop) close();
+
+  // Only close when BOTH mousedown AND click started directly on the backdrop.
+  // Prevents closing the modal when selecting text inside an input and dragging out.
+  let pointerDownOnBackdrop = false;
+  backdrop.onmousedown = (e) => {
+    pointerDownOnBackdrop = e.target === backdrop;
   };
-  backdrop.querySelector('#modalConfirmBtn').onclick = async () => {
+  backdrop.onmouseup = (e) => {
+    if (pointerDownOnBackdrop && e.target !== backdrop) {
+      pointerDownOnBackdrop = false;
+    }
+  };
+  backdrop.onclick = (e) => {
+    if (pointerDownOnBackdrop && e.target === backdrop) {
+      close();
+    }
+    pointerDownOnBackdrop = false;
+  };
+
+  backdrop.querySelector('#modalConfirmBtn').onclick = async (e) => {
+    const btn = e.currentTarget;
+    if (btn.disabled) return;
     if (onConfirm) {
-      const ok = await onConfirm(backdrop);
-      if (ok !== false) close();
+      btn.disabled = true;
+      try {
+        const ok = await onConfirm(backdrop);
+        if (ok !== false) close();
+      } finally {
+        btn.disabled = false;
+      }
     } else {
       close();
     }

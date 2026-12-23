@@ -33,7 +33,6 @@ export function mountWithdrawalsPanel({ mountId }) {
               <th>Destination</th>
               <th>Amount</th>
               <th>Status</th>
-              <th>UTR / Note</th>
               <th style="text-align:right;">Control</th>
             </tr>
           </thead>
@@ -49,7 +48,7 @@ export function mountWithdrawalsPanel({ mountId }) {
       const res = await apiFetch(`/admin/withdrawals?status=${encodeURIComponent(activeFilter)}`, { noCache: true });
       const items = res.items || [];
       if (!items.length) {
-        tbody.innerHTML = '<tr><td colspan="7" style="color:var(--text-muted);">No withdrawal requests in this status.</td></tr>';
+        tbody.innerHTML = '<tr><td colspan="6" style="color:var(--text-muted);">No withdrawal requests in this status.</td></tr>';
         return;
       }
       tbody.innerHTML = items.map((w) => {
@@ -63,7 +62,6 @@ export function mountWithdrawalsPanel({ mountId }) {
             <td>${escapeHtml(w.destination)}</td>
             <td class="tabular-nums"><strong>${formatINR(w.amount)}</strong></td>
             <td><span class="badge ${badge}">${escapeHtml(w.status)}</span></td>
-            <td class="sub-line">${escapeHtml(w.utrNumber || w.failureReason || '—')}</td>
             <td style="text-align:right;">
               <button type="button" class="btn btn-dark btn-sm wd-proc-btn" data-id="${escapeHtml(w.id)}" data-tx="${escapeHtml(w.transactionId)}">Process</button>
             </td>
@@ -75,7 +73,7 @@ export function mountWithdrawalsPanel({ mountId }) {
         btn.onclick = () => openProcessModal(btn.dataset.id, btn.dataset.tx);
       });
     } catch (err) {
-      tbody.innerHTML = `<tr><td colspan="7" style="color:#DC2626;">${escapeHtml(err.message)}</td></tr>`;
+      tbody.innerHTML = `<tr><td colspan="6" style="color:#DC2626;">${escapeHtml(err.message)}</td></tr>`;
     }
   }
 
@@ -93,21 +91,16 @@ export function mountWithdrawalsPanel({ mountId }) {
           </select>
         </div>
         <div class="form-group" style="margin-top:8px;">
-          <label class="form-label">UTR / Reference Number</label>
-          <input class="form-control" id="wdUtrInp" placeholder="e.g. HDFC529100394">
-        </div>
-        <div class="form-group" style="margin-top:8px;">
           <label class="form-label">Failure Reason (if marking Failed)</label>
           <input class="form-control" id="wdFailInp" placeholder="e.g. Beneficiary IFSC mismatch">
         </div>
       `,
       onConfirm: async (modal) => {
         const status = modal.querySelector('#wdStatusSel').value;
-        const utrNumber = modal.querySelector('#wdUtrInp').value.trim();
         const failureReason = modal.querySelector('#wdFailInp').value.trim();
         await apiFetch(`/admin/withdrawals/${encodeURIComponent(id)}`, {
           method: 'PATCH',
-          body: JSON.stringify({ status, utrNumber, failureReason }),
+          body: JSON.stringify({ status, failureReason }),
         });
         showToast(`Withdrawal ${txCode} updated to ${status}.`, 'success');
         await loadWithdrawals();

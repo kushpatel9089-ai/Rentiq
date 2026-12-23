@@ -186,8 +186,12 @@ def list_banners(_admin: Dict = Depends(verify_admin_token)):
 
 @router.post("/banners")
 def create_banner(payload: Dict, admin: Dict = Depends(require_roles(["super_admin"]))):
-    bid = payload.get("id") or None
-    banner = store.create_doc("banners", payload, doc_id=bid)
+    existing = store.list_collection("banners")
+    data = dict(payload)
+    if not data.get("sortOrder"):
+        data["sortOrder"] = max((int(b.get("sortOrder", 0)) for b in existing), default=0) + 1
+    bid = data.get("id") or None
+    banner = store.create_doc("banners", data, doc_id=bid)
     store.add_audit(f"{admin.get('email', 'admin')} created carousel banner {banner.get('title', banner['id'])}")
     return banner
 

@@ -1,4 +1,4 @@
-import { clearSession, getAdminProfile } from '../services/api.js';
+import { logoutAndRedirect, getAdminProfile } from '../services/api.js';
 
 const NAV_ITEMS = [
   { id: 'dashboard', label: 'Dashboard', href: 'dashboard.html', icon: '<rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/>' },
@@ -22,13 +22,13 @@ export function renderSidebar(activeId) {
     <div class="sidebar-backdrop" id="sidebarBackdrop"></div>
     <aside class="sidebar" id="appSidebar">
       <div>
-        <div class="sidebar-brand">
+        <a class="sidebar-brand" href="dashboard.html" title="Go to Dashboard" style="cursor:pointer;">
           <img src="../assets/logo/rentiq-logo.png" alt="Rentiq" width="34" height="34" style="border-radius:8px;object-fit:cover;">
           <div>
             <div class="sidebar-brand-title">Rentiq Admin</div>
             <div class="sidebar-brand-sub">Control Center</div>
           </div>
-        </div>
+        </a>
         <nav class="sidebar-nav">
           ${NAV_ITEMS.map((item) => {
             const active = item.id === activeId ? 'active' : '';
@@ -68,7 +68,6 @@ export function renderSidebar(activeId) {
   };
 
   host.querySelector('#sidebarLogoutBtn').addEventListener('click', () => {
-    clearSession();
-    window.location.href = '../index.html';
+    logoutAndRedirect();
   });
 }

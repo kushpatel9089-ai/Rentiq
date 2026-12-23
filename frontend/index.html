@@ -382,8 +382,8 @@
               </svg>
             </div>
             <div>
-              <div class="hero-stat-title tabular-nums">18,420 Users</div>
-              <div class="hero-stat-sub">KYC &amp; Permissions</div>
+              <div class="hero-stat-title">Users &amp; KYC</div>
+              <div class="hero-stat-sub">Real-time verification</div>
             </div>
           </div>
 
@@ -394,7 +394,7 @@
               </svg>
             </div>
             <div>
-              <div class="hero-stat-title tabular-nums">642 Providers</div>
+              <div class="hero-stat-title">Verified Providers</div>
               <div class="hero-stat-sub">GSTIN &amp; Commissions</div>
             </div>
           </div>
@@ -403,8 +403,8 @@
         <div class="hero-escrow-card">
           <div class="escrow-dot-box"><span class="escrow-dot"></span></div>
           <div>
-            <div class="hero-stat-title tabular-nums" style="color:#FFFFFF;">₹14.8L Escrow Protected</div>
-            <div class="hero-stat-sub" style="color:var(--text-sidebar-muted);">System Live 99.8% • Real-time Monitoring</div>
+            <div class="hero-stat-title" style="color:#FFFFFF;">Escrow Protected</div>
+            <div class="hero-stat-sub" style="color:var(--text-sidebar-muted);">Live Monitoring • Audited Admin Access</div>
           </div>
         </div>
       </div>
@@ -497,7 +497,7 @@
 
   <script type="module">
     import { APP_CONFIG } from './js/services/config.js';
-    import { getAuthToken, getFirebaseAuth, setSession } from './js/services/api.js';
+    import { clearSession, getAuthToken, getFirebaseAuth, getSessionValidity, setSession } from './js/services/api.js';
 
     const banner = document.getElementById('loginBanner');
     const emailInput = document.getElementById('emailInput');
@@ -521,28 +521,77 @@
       showBanner('Access denied: Admin privileges are required.', 'error');
     }
 
-    // Auto-redirect only when Firebase Auth session is active
-    (async () => {
-      const tok = getAuthToken();
-      if (!tok) return;
-      if (tok === 'demo-admin-token') {
-        window.location.href = 'pages/dashboard.html';
-        return;
-      }
+    // Strict session validation on index.html:
+    // If expired (e.g., after 1 hour or 1 day) or missing, sign out Firebase Auth & require fresh login.
+    async function clearStaleFirebaseAuth(reason = '') {
+      clearSession(reason);
       try {
         const auth = await getFirebaseAuth();
-        if (auth) {
-          await auth.authStateReady();
-          if (auth.currentUser) {
-            const fresh = await auth.currentUser.getIdToken();
-            localStorage.setItem('rentiq_token', fresh);
-            window.location.href = 'pages/dashboard.html';
-          } else {
-            localStorage.removeItem('rentiq_token');
-          }
+        if (auth && auth.currentUser) {
+          const { signOut } = await import('https://www.gstatic.com/firebasejs/10.14.1/firebase-auth.js');
+          await signOut(auth);
         }
       } catch {
-        // stay on login page
+        // ignore signOut errors
+      }
+    }
+
+    (async () => {
+      const tok = getAuthToken();
+      const validity = getSessionValidity();
+      if (!tok || !validity.valid) {
+        if (tok && !validity.valid) {
+          showBanner(
+            validity.reason === 'inactivity'
+              ? 'You were logged out due to inactivity. Please sign in again.'
+              : 'Your session expired. Please sign in again.',
+            'error'
+          );
+        }
+        await clearStaleFirebaseAuth(validity.reason);
+        return;
+      }
+
+      if (tok === 'demo-admin-token') {
+        window.location.replace('pages/dashboard.html');
+        return;
+      }
+
+      try {
+        const auth = await getFirebaseAuth();
+        if (!auth) {
+          await clearStaleFirebaseAuth('session_expired');
+          return;
+        }
+        await auth.authStateReady();
+        if (!auth.currentUser) {
+          await clearStaleFirebaseAuth('session_expired');
+          return;
+        }
+        const fresh = await auth.currentUser.getIdToken();
+        const sid = localStorage.getItem('rentiq_session_id') || '';
+        const vRes = await fetch(`${APP_CONFIG.apiBaseUrl}/auth/sessions/register`, {
+          method: 'POST',
+          headers: {
+            Authorization: `Bearer ${fresh}`,
+            ...(sid ? { 'X-Session-Id': sid } : {}),
+          },
+        });
+        if (!vRes.ok) {
+          showBanner('Your session expired or was revoked. Please sign in again.', 'error');
+          await clearStaleFirebaseAuth('session_expired');
+          return;
+        }
+        const ses = await vRes.json();
+        localStorage.setItem('rentiq_token', fresh);
+        if (ses.id) localStorage.setItem('rentiq_session_id', ses.id);
+        if (ses.expiresAt) {
+          const expMs = Date.parse(ses.expiresAt);
+          if (!Number.isNaN(expMs)) localStorage.setItem('rentiq_session_expires_at', String(expMs));
+        }
+        window.location.replace('pages/dashboard.html');
+      } catch {
+        // On network/cold-start failure, stay on login screen safely.
       }
     })();
 
@@ -614,6 +663,7 @@
         throw new Error(body.detail || body.message || `Admin verification failed (${res?.status || 'network'})`);
       }
       const admin = await res.json();
+      let sessionMeta = {};
       try {
         const sesRes = await fetch(`${APP_CONFIG.apiBaseUrl}/auth/sessions/register`, {
           method: 'POST',
@@ -621,12 +671,15 @@
         });
         if (sesRes.ok) {
           const ses = await sesRes.json();
-          if (ses.id) localStorage.setItem('rentiq_session_id', ses.id);
+          sessionMeta = {
+            sessionId: ses.id || '',
+            expiresAtIso: ses.expiresAt || '',
+          };
         }
       } catch {
         // optional if backend lacks session endpoint
       }
-      return admin;
+      return { admin, sessionMeta };
     }
 
     document.getElementById('loginForm').addEventListener('submit', async (e) => {
@@ -651,18 +704,19 @@
         if (auth) {
           const { signInWithEmailAndPassword, setPersistence, browserLocalPersistence, browserSessionPersistence } =
             await import('https://www.gstatic.com/firebasejs/10.14.1/firebase-auth.js');
+          // Session expiration is strictly enforced regardless of persistence mode.
           await setPersistence(auth, rememberChk.checked ? browserLocalPersistence : browserSessionPersistence);
           const cred = await signInWithEmailAndPassword(auth, email, password);
           const idToken = await cred.user.getIdToken();
-          const admin = await verifyWithBackend(idToken, (n, total) => {
+          const { admin, sessionMeta } = await verifyWithBackend(idToken, (n, total) => {
             btn.textContent = `Waking server (${n}/${total})...`;
           });
-          setSession(idToken, admin);
+          setSession(idToken, admin, sessionMeta);
         } else {
-          const admin = await verifyWithBackend('demo-admin-token');
-          setSession('demo-admin-token', admin);
+          const { admin, sessionMeta } = await verifyWithBackend('demo-admin-token');
+          setSession('demo-admin-token', admin, sessionMeta);
         }
-        window.location.href = 'pages/dashboard.html';
+        window.location.replace('pages/dashboard.html');
       } catch (err) {
         showBanner(err.message || 'Invalid credentials or unauthorized account.', 'error');
       } finally {

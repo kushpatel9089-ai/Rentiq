@@ -35,7 +35,7 @@
     }
     .audit-mint-card {
       background: var(--accent-mint-soft); border: 1px solid #C2EBD7;
-      border-radius: 0 0 var(--radius-lg) var(--radius-lg); padding: 16px 20px;
+      border-radius: var(--radius-lg); padding: 18px 20px;
     }
     .audit-item { font-size: 12px; padding: 5px 0; color: var(--text-primary); }
     @media (max-width: 1100px) {
@@ -123,7 +123,6 @@
 
             <div style="display:flex;gap:16px;flex-wrap:wrap;margin:10px 0 16px;font-size:12px;font-weight:500;">
               <label><input type="checkbox" id="chPush" checked> App Push Notification</label>
-              <label><input type="checkbox" id="chSms" checked> SMS Alert</label>
               <label><input type="checkbox" id="chEmail"> Email Newsletter</label>
             </div>
 
@@ -132,61 +131,27 @@
               <button type="button" class="btn btn-outline" id="scheduleBroadcastBtn">Schedule for Later</button>
             </div>
           </section>
-
-          <!-- Bottom-Left: Admin Roles & Permission Matrix -->
-          <section class="card">
-            <div class="card-header">
-              <h2 class="card-title">🛡️ Admin Roles &amp; Permission Matrix</h2>
-              <button type="button" class="btn btn-outline btn-sm" id="inviteAdminBtn">+ Invite Admin</button>
-            </div>
-            <div class="table-wrap">
-              <table class="data-table">
-                <thead>
-                  <tr>
-                    <th>Role</th>
-                    <th>User Control</th>
-                    <th>Provider KYC</th>
-                    <th>Payouts</th>
-                    <th>Disputes</th>
-                    <th>System Settings</th>
-                    <th>Status</th>
-                  </tr>
-                </thead>
-                <tbody id="rolesTableBody"></tbody>
-              </table>
-            </div>
-            <div class="ctrl-sub" style="margin-top:12px;">4 Active Admins • 1 Pending Invite</div>
-          </section>
-
-          <!-- Bottom-Right: Active Promo Codes + Live Security Audit Log -->
-          <section style="display:flex;flex-direction:column;">
-            <div class="promo-dark-card">
-              <div style="display:flex;align-items:center;justify-content:space-between;">
-                <h2 class="card-title" style="color:#fff;">🏷️ Active Promo Codes</h2>
-                <button type="button" class="btn btn-outline btn-sm" id="createPromoBtn" style="background:var(--bg-dark-elevated);color:#fff;border-color:var(--border-dark);">+ Create Promo</button>
-              </div>
-              <div class="promo-grid" id="promoGrid"></div>
-            </div>
-            <div class="audit-mint-card" style="flex:1;">
-              <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:8px;">
-                <strong style="font-size:13.5px;">📈 Live Security Audit Log</strong>
-                <button type="button" id="viewAllLogsBtn" style="font-size:11.5px;font-weight:600;color:var(--accent-mint-text);">View All Logs</button>
-              </div>
-              <div id="auditLogList"></div>
-            </div>
-          </section>
         </div>
 
-        <!-- Active Admin Sessions -->
+        <!-- Live Security Audit Log -->
+        <section class="audit-mint-card">
+          <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:8px;">
+            <strong style="font-size:13.5px;">📈 Live Security Audit Log</strong>
+            <button type="button" id="viewAllLogsBtn" style="font-size:11.5px;font-weight:600;color:var(--accent-mint-text);">View All Logs</button>
+          </div>
+          <div id="auditLogList"></div>
+        </section>
+
+        <!-- Active Admin Sessions (Real-Time) -->
         <section class="card" style="margin-top:4px;">
-          <div class="card-header">
+          <div class="card-header" style="flex-wrap:wrap;gap:10px;">
             <div>
               <h2 class="card-title">🖥️ Active Admin Sessions</h2>
-              <div class="card-subtitle">Monitor active admin devices and revoke sessions remotely</div>
+              <div class="card-subtitle" id="sessionsLiveStatus">Live • Connecting real-time session feed...</div>
             </div>
             <div style="display:flex;align-items:center;gap:8px;">
               <label style="font-size:12px;color:var(--text-muted);">Auto-logout (min):</label>
-              <input class="form-control tabular-nums" id="idleTimeoutInput" type="number" min="5" max="120" value="30" style="width:76px;height:32px;font-size:12px;">
+              <input class="form-control tabular-nums" id="idleTimeoutInput" type="number" min="5" max="60" value="30" style="width:76px;height:32px;font-size:12px;">
             </div>
           </div>
           <div class="table-wrap">
@@ -197,6 +162,7 @@
                   <th>Device &amp; Browser</th>
                   <th>IP Address</th>
                   <th>Last Active (IST)</th>
+                  <th>Expires (IST)</th>
                   <th style="text-align:right;">Action</th>
                 </tr>
               </thead>
@@ -204,6 +170,7 @@
             </table>
           </div>
         </section>
+        <div id="settingsCmsMount"></div>
       </main>
     </div>
   </div>

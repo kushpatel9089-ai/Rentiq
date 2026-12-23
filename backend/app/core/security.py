@@ -78,21 +78,27 @@ def verify_user_token(
     return decoded
 
 
-def verify_admin_token(authorization: Optional[str] = Header(default=None)) -> Dict:
-    """Verify Firebase ID token and ensure caller holds an admin role claim."""
+def verify_admin_token(
+    authorization: Optional[str] = Header(default=None),
+    x_session_id: Optional[str] = Header(default=None),
+) -> Dict:
+    """Verify Firebase ID token, admin role claim, and optional admin session validity."""
     settings = get_settings()
     if settings.demo_mode:
         if not authorization or not authorization.startswith("Bearer "):
             raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Missing bearer token")
         token = authorization.split(" ", 1)[1].strip()
         if token == "demo-admin-token":
-            return {
+            decoded = {
                 "uid": "admin_01",
                 "email": "admin@rentiq.in",
                 "name": "Aarav Shah",
                 "role": "super_admin",
                 "admin": True,
             }
+            if x_session_id:
+                _check_admin_session_active(x_session_id)
+            return decoded
         if token in {"demo-user-token", "demo-provider-token"}:
             raise HTTPException(
                 status_code=status.HTTP_403_FORBIDDEN,
@@ -121,7 +127,36 @@ def verify_admin_token(authorization: Optional[str] = Header(default=None)) -> D
             detail="Admin privileges required",
         )
 
+    if x_session_id:
+        _check_admin_session_active(x_session_id)
+
     return decoded
+
+
+def _check_admin_session_active(session_id: str) -> None:
+    """Reject revoked or expired admin panel sessions when X-Session-Id is sent."""
+    from datetime import datetime, timezone
+    from app.services.store import store
+
+    ses = store.get_doc("admin_sessions", session_id.strip())
+    if not ses:
+        return
+    if ses.get("revoked"):
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Your admin session was revoked. Please sign in again.",
+        )
+    expires_raw = ses.get("expiresAt")
+    if expires_raw:
+        try:
+            exp = datetime.fromisoformat(str(expires_raw).replace("Z", "+00:00"))
+            if datetime.now(timezone.utc) >= exp:
+                raise HTTPException(
+                    status_code=status.HTTP_401_UNAUTHORIZED,
+                    detail="Your admin session expired. Please sign in again.",
+                )
+        except ValueError:
+            pass
 
 
 def require_roles(allowed: Iterable[str]):

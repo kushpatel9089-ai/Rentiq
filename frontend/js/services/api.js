@@ -1,5 +1,9 @@
 import { APP_CONFIG } from './config.js';
 
+const SESSION_MAX_MS = 60 * 60 * 1000; // 1 hour hard session TTL
+const DEFAULT_IDLE_MINS = 30;
+const HEARTBEAT_MS = 60 * 1000;
+
 let firebaseAuthInstance = null;
 
 export async function getFirebaseAuth() {
@@ -24,15 +28,41 @@ export function getAdminProfile() {
   }
 }
 
-export function setSession(token, admin) {
+export function updateAdminProfile(admin) {
+  localStorage.setItem('rentiq_admin', JSON.stringify(admin));
+}
+
+export function getIdleTimeoutMs() {
+  const mins = Math.max(5, Math.min(60, Number(localStorage.getItem('rentiq_idle_mins') || DEFAULT_IDLE_MINS)));
+  return mins * 60 * 1000;
+}
+
+export function setSession(token, admin, { expiresAtIso = '', sessionId = '' } = {}) {
+  const now = Date.now();
+  let expiresAtMs = now + SESSION_MAX_MS;
+  if (expiresAtIso) {
+    const parsed = Date.parse(expiresAtIso);
+    if (!Number.isNaN(parsed)) {
+      expiresAtMs = Math.min(parsed, now + SESSION_MAX_MS);
+    }
+  }
   localStorage.setItem('rentiq_token', token);
   localStorage.setItem('rentiq_admin', JSON.stringify(admin));
+  localStorage.setItem('rentiq_login_at', String(now));
+  localStorage.setItem('rentiq_session_expires_at', String(expiresAtMs));
+  localStorage.setItem('rentiq_last_activity', String(now));
+  if (sessionId) {
+    localStorage.setItem('rentiq_session_id', sessionId);
+  }
 }
 
 export function clearSession(reason = '') {
   localStorage.removeItem('rentiq_token');
   localStorage.removeItem('rentiq_admin');
   localStorage.removeItem('rentiq_session_id');
+  localStorage.removeItem('rentiq_login_at');
+  localStorage.removeItem('rentiq_session_expires_at');
+  localStorage.removeItem('rentiq_last_activity');
   localStorage.setItem('rentiq_logout_sync', String(Date.now()));
   responseCache.clear();
   if (reason) {
@@ -40,13 +70,148 @@ export function clearSession(reason = '') {
   }
 }
 
+export async function logoutAndRedirect(reason = '') {
+  const token = getAuthToken();
+  const sid = localStorage.getItem('rentiq_session_id') || '';
+
+  // Best-effort revoke active server session so Active Admin Sessions updates immediately.
+  if (token && sid) {
+    try {
+      const controller = new AbortController();
+      const t = setTimeout(() => controller.abort(), 2500);
+      await fetch(`${APP_CONFIG.apiBaseUrl}/auth/sessions/${encodeURIComponent(sid)}/revoke`, {
+        method: 'POST',
+        headers: { Authorization: `Bearer ${token}`, 'X-Session-Id': sid },
+        signal: controller.signal,
+      });
+      clearTimeout(t);
+    } catch {
+      // continue logout even if offline
+    }
+  }
+
+  // Sign out Firebase Auth so reopening index.html after logout/expiry prompts login again.
+  try {
+    const auth = await getFirebaseAuth();
+    if (auth && auth.currentUser) {
+      const { signOut } = await import('https://www.gstatic.com/firebasejs/10.14.1/firebase-auth.js');
+      await signOut(auth);
+    }
+  } catch {
+    // ignore SDK sign-out errors
+  }
+
+  clearSession(reason);
+  redirectToLogin(reason);
+}
+
+export function getSessionValidity() {
+  const token = getAuthToken();
+  if (!token) return { valid: false, reason: '' };
+
+  const now = Date.now();
+  const expiresAt = Number(localStorage.getItem('rentiq_session_expires_at') || 0);
+  const lastActivity = Number(localStorage.getItem('rentiq_last_activity') || 0);
+
+  if (!expiresAt || now >= expiresAt) {
+    return { valid: false, reason: 'session_expired' };
+  }
+  if (!lastActivity || now - lastActivity >= getIdleTimeoutMs()) {
+    return { valid: false, reason: 'inactivity' };
+  }
+  return { valid: true, reason: '' };
+}
+
 function redirectToLogin(reason = '') {
   const inPages = window.location.pathname.includes('/pages/');
   const base = inPages ? '../index.html' : 'index.html';
-  window.location.href = reason ? `${base}?reason=${encodeURIComponent(reason)}` : base;
+  const target = reason ? `${base}?reason=${encodeURIComponent(reason)}` : base;
+  window.location.replace(target);
+}
+
+function showSessionWarningModal(onStay) {
+  let backdrop = document.getElementById('sessionWarnModal');
+  if (!backdrop) {
+    backdrop = document.createElement('div');
+    backdrop.id = 'sessionWarnModal';
+    backdrop.className = 'modal-backdrop';
+    backdrop.style.zIndex = '140';
+    document.body.appendChild(backdrop);
+  }
+  backdrop.innerHTML = `
+    <div class="modal-box" role="dialog" aria-modal="true" style="max-width:400px;">
+      <div class="modal-header">
+        <h3 class="card-title">Session Expiring Soon</h3>
+      </div>
+      <div class="modal-body">
+        <p>You will be automatically logged out in <strong>1 minute</strong> due to inactivity. Any open form stays safe while you continue.</p>
+      </div>
+      <div class="modal-footer">
+        <button type="button" class="btn btn-dark" id="staySignedInBtn">Stay Signed In</button>
+      </div>
+    </div>
+  `;
+  backdrop.classList.add('open');
+  backdrop.querySelector('#staySignedInBtn').onclick = () => {
+    backdrop.classList.remove('open');
+    onStay();
+  };
 }
 
 let idleWatcherInitialized = false;
+
+async function sendSessionHeartbeat() {
+  const token = await getFreshToken();
+  if (!token) return;
+  const sid = localStorage.getItem('rentiq_session_id') || '';
+  try {
+    const res = await fetch(`${APP_CONFIG.apiBaseUrl}/auth/sessions/register`, {
+      method: 'POST',
+      headers: {
+        Authorization: `Bearer ${token}`,
+        ...(sid ? { 'X-Session-Id': sid } : {}),
+      },
+    });
+    if (res.status === 401 || res.status === 403) {
+      await logoutAndRedirect(res.status === 403 ? 'unauthorized' : 'session_expired');
+      return;
+    }
+    if (res.ok) {
+      const data = await res.json();
+      if (data?.id) localStorage.setItem('rentiq_session_id', data.id);
+      if (data?.expiresAt) {
+        const expMs = Date.parse(data.expiresAt);
+        if (!Number.isNaN(expMs)) {
+          localStorage.setItem('rentiq_session_expires_at', String(expMs));
+        }
+      }
+    }
+  } catch {
+    // Allow brief network blips without kicking active admin mid-edit
+  }
+}
+
+async function verifyFirebaseSessionMatches() {
+  const stored = getAuthToken();
+  if (!stored || stored === 'demo-admin-token') return;
+  try {
+    const auth = await getFirebaseAuth();
+    if (!auth) return;
+    await auth.authStateReady();
+    if (!auth.currentUser) {
+      await logoutAndRedirect('session_expired');
+      return;
+    }
+    const fresh = await auth.currentUser.getIdToken();
+    if (!fresh) {
+      await logoutAndRedirect('session_expired');
+      return;
+    }
+    localStorage.setItem('rentiq_token', fresh);
+  } catch {
+    // keep current check for heartbeat
+  }
+}
 
 function initSessionGuards() {
   if (idleWatcherInitialized || !window.location.pathname.includes('/pages/')) return;
@@ -60,55 +225,63 @@ function initSessionGuards() {
   };
   window.addEventListener('storage', onStorage);
 
-  // Configurable inactivity auto-logout (default 30 min, warning 1 min prior)
-  const idleMinutes = Math.max(2, Number(localStorage.getItem('rentiq_idle_mins') || 30));
-  const warnMs = (idleMinutes - 1) * 60 * 1000;
-  const logoutMs = idleMinutes * 60 * 1000;
-  let lastActivity = Date.now();
+  // Throttled cross-tab persisted activity tracking
+  let lastWrite = 0;
   let warned = false;
-
   const bumpActivity = () => {
-    lastActivity = Date.now();
+    const now = Date.now();
     warned = false;
+    if (now - lastWrite >= 5000) {
+      lastWrite = now;
+      localStorage.setItem('rentiq_last_activity', String(now));
+    }
   };
-  ['mousemove', 'keydown', 'click', 'scroll'].forEach((evt) =>
+  ['mousemove', 'keydown', 'click', 'scroll', 'input', 'touchstart'].forEach((evt) =>
     window.addEventListener(evt, bumpActivity, { passive: true })
   );
 
-  const timer = setInterval(async () => {
-    const idle = Date.now() - lastActivity;
-    if (idle >= logoutMs) {
-      clearInterval(timer);
-      clearSession('inactivity');
-      redirectToLogin('inactivity');
-    } else if (idle >= warnMs && !warned) {
+  // Immediate async verification of Firebase user + backend session revocation/TTL
+  verifyFirebaseSessionMatches().then(() => sendSessionHeartbeat());
+
+  const checkTimer = setInterval(async () => {
+    const validity = getSessionValidity();
+    if (!validity.valid) {
+      clearInterval(checkTimer);
+      clearInterval(heartbeatTimer);
+      await logoutAndRedirect(validity.reason || 'session_expired');
+      return;
+    }
+    const idleMs = getIdleTimeoutMs();
+    const warnMs = Math.max(60 * 1000, idleMs - 60 * 1000);
+    const lastAct = Number(localStorage.getItem('rentiq_last_activity') || Date.now());
+    if (Date.now() - lastAct >= warnMs && !warned) {
       warned = true;
-      try {
-        const { openModal } = await import('../components/modal.js');
-        openModal({
-          title: 'Session Expiring Soon',
-          bodyHtml: '<p>You will be automatically logged out in <strong>1 minute</strong> due to inactivity.</p>',
-          confirmLabel: 'Stay Signed In',
-          onConfirm: () => {
-            bumpActivity();
-          },
-        });
-      } catch {
-        // ignore if modal not available
-      }
+      showSessionWarningModal(() => {
+        localStorage.setItem('rentiq_last_activity', String(Date.now()));
+        lastWrite = Date.now();
+        warned = false;
+      });
     }
   }, 15000);
 
+  const heartbeatTimer = setInterval(() => {
+    if (document.visibilityState === 'visible') {
+      sendSessionHeartbeat();
+    }
+  }, HEARTBEAT_MS);
+
   window.addEventListener('pagehide', () => {
-    clearInterval(timer);
+    clearInterval(checkTimer);
+    clearInterval(heartbeatTimer);
     window.removeEventListener('storage', onStorage);
   });
 }
 
 export function requireAuth() {
-  const token = getAuthToken();
-  if (!token) {
-    redirectToLogin();
+  const validity = getSessionValidity();
+  if (!validity.valid) {
+    document.documentElement.style.visibility = 'hidden';
+    logoutAndRedirect(validity.reason);
     return false;
   }
   initSessionGuards();
@@ -129,9 +302,10 @@ async function getFreshToken() {
           return fresh;
         }
       }
+      return '';
     }
   } catch {
-    // Fallback to stored token if Firebase SDK fails
+    // Fallback to stored token only if Firebase SDK transiently fails to load
   }
   return stored;
 }
@@ -154,7 +328,8 @@ export function createRequestController() {
 
 export async function apiFetch(path, options = {}) {
   const method = (options.method || 'GET').toUpperCase();
-  const useCache = method === 'GET' && !options.skipCache;
+  const skipCache = Boolean(options.skipCache || options.noCache);
+  const useCache = method === 'GET' && !skipCache;
 
   if (useCache) {
     const hit = responseCache.get(path);
@@ -165,7 +340,18 @@ export async function apiFetch(path, options = {}) {
     responseCache.clear();
   }
 
+  const validity = getSessionValidity();
+  if (!validity.valid) {
+    await logoutAndRedirect(validity.reason || 'session_expired');
+    throw new Error('Session expired. Please sign in again.');
+  }
+
   const token = await getFreshToken();
+  if (!token) {
+    await logoutAndRedirect('session_expired');
+    throw new Error('Session expired. Please sign in again.');
+  }
+
   const sid = localStorage.getItem('rentiq_session_id') || '';
   const headers = { ...(options.headers || {}) };
   if (!(options.body instanceof FormData) && !headers['Content-Type']) {
@@ -204,8 +390,7 @@ export async function apiFetch(path, options = {}) {
 
   if (res.status === 401 || res.status === 403) {
     const reason = res.status === 403 ? 'unauthorized' : 'session_expired';
-    clearSession(reason);
-    redirectToLogin(reason);
+    await logoutAndRedirect(reason);
     throw new Error(res.status === 403 ? 'Admin access required.' : 'Session expired. Please sign in again.');
   }
 

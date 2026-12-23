@@ -218,7 +218,11 @@ def list_categories(
 
 @router.post("/categories")
 def create_category(payload: CategoryCreate, _admin: Dict = Depends(require_roles(["kyc_officer"]))):
-    cat = store.create_doc("categories", {**payload.model_dump(), "count": 0})
+    existing = store.list_collection("categories")
+    data = payload.model_dump()
+    if not data.get("sortOrder"):
+        data["sortOrder"] = max((int(c.get("sortOrder", 0)) for c in existing), default=0) + 1
+    cat = store.create_doc("categories", {**data, "count": 0})
     store.add_audit(f"Created category {cat['name']}")
     return cat
 

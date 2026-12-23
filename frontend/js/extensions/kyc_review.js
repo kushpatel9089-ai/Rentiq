@@ -1,4 +1,5 @@
 import { apiFetch } from '../services/api.js';
+import { openDocViewer } from '../components/doc-viewer.js';
 import { openModal } from '../components/modal.js';
 import { showToast } from '../components/toast.js';
 import { escapeHtml, formatDateIST } from '../utils/format.js';
@@ -111,15 +112,16 @@ export function mountKycReviewQueue({ mountId, target }) {
       : `
         <div style="font-size:12.5px;margin-bottom:10px;">
           <strong>Aadhaar Last 4 Digits:</strong> ${escapeHtml(docs.aadhaarLast4 || 'Not provided')}
+          <div class="sub-line">Click "Aadhaar Front" below to inspect the full card image.</div>
         </div>
         <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:12px;">
           <div>
             <div class="sub-line" style="margin-bottom:4px;">Aadhaar Front Image</div>
-            ${docs.frontUrl ? `<img src="${escapeHtml(docs.frontUrl)}" alt="Aadhaar Front" style="width:100%;height:130px;object-fit:cover;border-radius:8px;border:1px solid var(--border-subtle);">` : '<div style="padding:20px;border:1px dashed var(--border-subtle);border-radius:8px;font-size:11px;color:var(--text-muted);">No image uploaded</div>'}
+            ${docs.frontUrl ? `<img src="${escapeHtml(docs.frontUrl)}" data-title="${escapeHtml(name)} — Aadhaar Front" data-url="${escapeHtml(docs.frontUrl)}" class="kyc-zoom-img" alt="Aadhaar Front" style="width:100%;height:130px;object-fit:cover;border-radius:8px;border:1px solid var(--border-subtle);cursor:pointer;">` : '<div style="padding:20px;border:1px dashed var(--border-subtle);border-radius:8px;font-size:11px;color:var(--text-muted);">No image uploaded</div>'}
           </div>
           <div>
             <div class="sub-line" style="margin-bottom:4px;">Selfie Photo</div>
-            ${docs.selfieUrl ? `<img src="${escapeHtml(docs.selfieUrl)}" alt="Selfie" style="width:100%;height:130px;object-fit:cover;border-radius:8px;border:1px solid var(--border-subtle);">` : '<div style="padding:20px;border:1px dashed var(--border-subtle);border-radius:8px;font-size:11px;color:var(--text-muted);">No selfie uploaded</div>'}
+            ${docs.selfieUrl ? `<img src="${escapeHtml(docs.selfieUrl)}" data-title="${escapeHtml(name)} — Selfie" data-url="${escapeHtml(docs.selfieUrl)}" class="kyc-zoom-img" alt="Selfie" style="width:100%;height:130px;object-fit:cover;border-radius:8px;border:1px solid var(--border-subtle);cursor:pointer;">` : '<div style="padding:20px;border:1px dashed var(--border-subtle);border-radius:8px;font-size:11px;color:var(--text-muted);">No selfie uploaded</div>'}
           </div>
         </div>
       `;
@@ -157,6 +159,12 @@ export function mountKycReviewQueue({ mountId, target }) {
         return true;
       },
     });
+
+    setTimeout(() => {
+      document.querySelectorAll('.kyc-zoom-img').forEach((im) => {
+        im.onclick = () => openDocViewer({ title: im.dataset.title, url: im.dataset.url });
+      });
+    }, 20);
   }
 
   document.getElementById('kycRefreshBtn').onclick = loadQueue;
