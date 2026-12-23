@@ -120,7 +120,7 @@ def update_provider_product(
         )
     if "images" in updates and updates["images"]:
         updates["imageUrl"] = updates["images"][0]
-    if "available" in updates and product.get("status") not in ("pending_review", "rejected"):
+    if "available" in updates and product.get("status") not in ("pending_review", "rejected", "taken_down", "flagged"):
         updates["status"] = "live" if updates["available"] else "draft"
     updates["updatedAt"] = now_iso()
 

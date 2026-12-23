@@ -165,9 +165,10 @@ def _ensure_admin_not_blocked(uid: str) -> None:
                 blocked = True
                 break
         _ADMIN_STATUS_CACHE[uid] = (blocked, now)
-    except Exception:
-        # On transient Firestore quota errors (429), fall back to Firebase Auth claims + check_revoked=True.
-        return
+    except Exception as exc:
+        if "ResourceExhausted" in type(exc).__name__ or "Quota exceeded" in str(exc):
+            return
+        raise
 
     if blocked:
         raise HTTPException(
@@ -184,9 +185,10 @@ def _check_admin_session_active(session_id: str) -> None:
     sid = session_id.strip()
     try:
         ses = store.get_doc("admin_sessions", sid)
-    except Exception:
-        # On Firestore 429 quota exhaustion, rely on Firebase check_revoked=True instead of 500 CORS failure.
-        return
+    except Exception as exc:
+        if "ResourceExhausted" in type(exc).__name__ or "Quota exceeded" in str(exc):
+            return
+        raise
     if not ses:
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
@@ -215,8 +217,6 @@ def require_roles(allowed: Iterable[str]):
     allowed_set = set(allowed) | {"super_admin"}
 
     def _checker(admin: Dict = Depends(verify_admin_token)) -> Dict:
-        if admin.get("admin") is True and admin.get("role") not in ALLOWED_ADMIN_ROLES:
-            return admin
         if admin.get("role") not in allowed_set:
             raise HTTPException(
                 status_code=status.HTTP_403_FORBIDDEN,

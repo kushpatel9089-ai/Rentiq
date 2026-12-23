@@ -21,7 +21,7 @@ def list_providers(
     all_providers = store.list_collection("providers")
     items = list(all_providers)
     if tab == "kyc_queue":
-        items = [p for p in items if p.get("kycStatus") in ("kyc_pending", "under_review") or p.get("status") == "pending"]
+        items = [p for p in items if p.get("kycStatus") in ("pending", "kyc_pending", "under_review") or p.get("status") == "pending"]
     elif tab == "top_rated":
         items = [p for p in items if (p.get("rating") or 0) >= 4.7]
     elif tab == "paused":
@@ -44,7 +44,7 @@ def list_providers(
         **paged,
         "kpis": {
             "verifiedProviders": sum(1 for p in all_providers if p.get("status") == "live"),
-            "pendingApproval": sum(1 for p in all_providers if p.get("kycStatus") in ("kyc_pending", "under_review") or p.get("status") == "pending"),
+            "pendingApproval": sum(1 for p in all_providers if p.get("kycStatus") in ("pending", "kyc_pending", "under_review") or p.get("status") == "pending"),
             "avgCommissionLabel": f"{avg_comm}% avg rate",
             "frozenPayouts": sum(1 for p in all_providers if p.get("status") == "frozen" or not p.get("controls", {}).get("payoutsEnabled", True)),
         },
@@ -81,7 +81,7 @@ def update_provider_controls(
         for p in store.list_collection("providers"):
             if p.get("id") != provider_id and str(p.get("email", "")).lower() == str(updates["email"]).lower():
                 raise HTTPException(status_code=409, detail="Email is already used by another provider")
-        uid = existing.get("uid") or existing.get("userId")
+        uid = existing.get("ownerUid") or existing.get("uid") or existing.get("userId") or provider_id
         if uid and not get_settings().demo_mode:
             try:
                 get_auth().update_user(uid, email=updates["email"])
@@ -129,7 +129,7 @@ def suspend_provider(
     })
     _sync_provider_products_status(provider_id, target_status)
 
-    uid = existing.get("uid") or existing.get("userId")
+    uid = existing.get("ownerUid") or existing.get("uid") or existing.get("userId") or provider_id
     if uid and not get_settings().demo_mode:
         try:
             get_auth().update_user(uid, disabled=True)
@@ -168,7 +168,7 @@ def unsuspend_provider(
     })
     _sync_provider_products_status(provider_id, "live")
 
-    uid = existing.get("uid") or existing.get("userId")
+    uid = existing.get("ownerUid") or existing.get("uid") or existing.get("userId") or provider_id
     if uid and not get_settings().demo_mode:
         try:
             get_auth().update_user(uid, disabled=False)

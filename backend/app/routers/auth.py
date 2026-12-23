@@ -342,7 +342,9 @@ def verify_otp(request: Request, payload: VerifyOtpRequest):
 
     store.delete_doc("otp_requests", doc_id)
 
-    role = payload.role
+    role = str(record.get("role") or payload.role or "user").strip().lower()
+    if role not in {"user", "provider"}:
+        role = "user"
     if settings.demo_mode:
         uid = f"USR-{uuid.uuid5(uuid.NAMESPACE_DNS, email).hex[:8].upper()}"
         custom_token = "demo-provider-token" if role == "provider" else "demo-user-token"
@@ -569,6 +571,8 @@ def register_session(request: Request, admin: Dict = Depends(verify_admin_token)
     if incoming_sid:
         existing = store.get_doc("admin_sessions", incoming_sid)
         if existing:
+            if existing.get("uid") and existing.get("uid") != admin.get("uid"):
+                raise HTTPException(status_code=403, detail="Session belongs to a different admin")
             if existing.get("revoked"):
                 raise HTTPException(status_code=401, detail="This admin session was revoked")
             if _is_session_expired(existing):
@@ -616,6 +620,11 @@ def list_sessions(_admin: Dict = Depends(verify_admin_token)):
 
 @router.post("/sessions/{session_id}/revoke")
 def revoke_session(session_id: str, admin: Dict = Depends(verify_admin_token)):
+    existing = store.get_doc("admin_sessions", session_id)
+    if not existing:
+        raise HTTPException(status_code=404, detail="Session not found")
+    if existing.get("uid") != admin.get("uid") and admin.get("role") != "super_admin":
+        raise HTTPException(status_code=403, detail="Only a Super Admin can revoke another admin's session")
     updated = store.update_doc(
         "admin_sessions",
         session_id,

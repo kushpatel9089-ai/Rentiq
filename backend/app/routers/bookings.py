@@ -1,3 +1,4 @@
+import hmac
 import secrets
 from datetime import datetime, timedelta, timezone
 from typing import Any, Dict, List
@@ -598,8 +599,8 @@ def update_booking_client_status(
             )
         elif action == "handover_verify":
             expected_otp = str(booking.get("handoverOtpCode", "")).strip()
-            if payload.otp and expected_otp and payload.otp.strip() != expected_otp:
-                raise HTTPException(status_code=400, detail="Invalid 4-digit handover OTP.")
+            if expected_otp and (not payload.otp or not hmac.compare_digest(payload.otp.strip(), expected_otp)):
+                raise HTTPException(status_code=400, detail="Valid 4-digit handover OTP is required.")
             updates["stage"] = "in_use"
             status_timeline["delivered"] = now
             for step_key in ("qr_verified", "delivered"):
@@ -615,6 +616,8 @@ def update_booking_client_status(
                 ref_id=booking_id,
             )
         elif action == "complete_return":
+            if str(booking.get("stage", "")).lower() == "completed":
+                raise HTTPException(status_code=409, detail="Return has already been completed and settled.")
             updates = {
                 **updates,
                 **_complete_return_settlement(
@@ -883,10 +886,10 @@ def _complete_return_settlement(
 def cron_advance_tracking(
     x_cron_secret: str | None = Header(default=None),
 ):
-    """Scheduled cron endpoint to advance active order tracking statuses."""
+    """Scheduled cron endpoint to advance active order tracking statuses (fail-closed)."""
     expected = get_settings().cron_secret.strip()
-    if expected and (x_cron_secret or "").strip() != expected:
-        raise HTTPException(status_code=403, detail="Invalid cron secret")
+    if not expected or not hmac.compare_digest((x_cron_secret or "").strip(), expected):
+        raise HTTPException(status_code=403, detail="Invalid or unconfigured cron secret")
     return advance_all_active_bookings()
 
 

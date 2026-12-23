@@ -154,11 +154,17 @@ def send_broadcast(payload: BroadcastRequest, _admin: Dict = Depends(verify_admi
                 for u in store.list_collection("users"):
                     if payload.audience == "city" and payload.city and payload.city.lower() not in str(u.get("city", "")).lower():
                         continue
+                    fcm_list = u.get("fcmTokens") or []
+                    if isinstance(fcm_list, list):
+                        tokens.extend([t for t in fcm_list if isinstance(t, str) and t])
                     tok = u.get("fcmToken") or u.get("deviceToken")
                     if tok:
                         tokens.append(tok)
             if payload.audience in ("all_providers", "both"):
                 for p in store.list_collection("providers"):
+                    fcm_list = p.get("fcmTokens") or []
+                    if isinstance(fcm_list, list):
+                        tokens.extend([t for t in fcm_list if isinstance(t, str) and t])
                     tok = p.get("fcmToken") or p.get("deviceToken")
                     if tok:
                         tokens.append(tok)

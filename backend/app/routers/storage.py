@@ -7,7 +7,7 @@ from fastapi import APIRouter, Depends, File, HTTPException, Query, UploadFile
 from pydantic import BaseModel, Field
 
 from app.core.config import get_settings
-from app.core.security import ALLOWED_ADMIN_ROLES, verify_admin_token, verify_user_token
+from app.core.security import ALLOWED_ADMIN_ROLES, require_roles, verify_admin_token, verify_user_token
 from app.services.cloudinary_service import (
     delete_image,
     extract_public_id_from_url,
@@ -90,10 +90,11 @@ async def upload_image(
                 raise HTTPException(status_code=400, detail="Invalid returns upload path")
             booking_ref = parts[1].removeprefix("review_")
             booking = store.get_doc("bookings", booking_ref)
-            if booking is not None:
-                renter_id = booking.get("renterId") or booking.get("userId")
-                if uid not in {renter_id, booking.get("providerId")}:
-                    raise HTTPException(status_code=403, detail="Not authorized for this booking upload")
+            if booking is None:
+                raise HTTPException(status_code=404, detail="Booking not found for return upload")
+            renter_id = booking.get("renterId") or booking.get("userId")
+            if uid not in {renter_id, booking.get("providerId")}:
+                raise HTTPException(status_code=403, detail="Not authorized for this booking upload")
 
     content = await file.read()
     if not content:
@@ -135,28 +136,36 @@ def remove_image(
 @router.get("/signed-url")
 def get_signed_url(
     path: str = Query(..., min_length=3),
-    _admin: Dict = Depends(verify_admin_token),
+    admin: Dict = Depends(require_roles(["kyc_officer"])),
 ):
-    """Generate a signed URL for private KYC/document assets via Cloudinary (admin-only)."""
+    """Generate a signed URL for private KYC/document assets via Cloudinary (kyc_officer/super_admin, audited)."""
+    clean_path = path.strip().strip("/")
+    if not clean_path or ".." in clean_path or clean_path.split("/")[0] not in _ALLOWED_ROOTS:
+        raise HTTPException(status_code=400, detail="Invalid storage path")
     settings = get_settings()
+    store.add_audit(f"Admin {admin.get('email', admin.get('uid', 'admin'))} signed asset {clean_path}")
     if settings.demo_mode:
-        return {"url": "../assets/images/products/macbook.svg", "path": path, "expiresInSeconds": 900}
+        return {"url": "../assets/images/products/macbook.svg", "path": clean_path, "expiresInSeconds": 900}
 
-    url = generate_signed_kyc_url(path)
+    url = generate_signed_kyc_url(clean_path)
     if not url:
         raise HTTPException(status_code=404, detail="Document file could not be signed or storage is unconfigured")
-    return {"url": url, "path": path, "expiresInSeconds": 900}
+    return {"url": url, "path": clean_path, "expiresInSeconds": 900}
 
 
 @router.delete("/file")
 def delete_storage_file(
     path: str = Query(..., min_length=3),
-    _admin: Dict = Depends(verify_admin_token),
+    admin: Dict = Depends(require_roles(["super_admin"])),
 ):
-    """Delete an obsolete image asset from Cloudinary (admin-only)."""
+    """Delete an obsolete image asset from Cloudinary (super_admin only, audited)."""
+    clean_path = path.strip().strip("/")
+    if not clean_path or ".." in clean_path or clean_path.split("/")[0] not in _ALLOWED_ROOTS:
+        raise HTTPException(status_code=400, detail="Invalid storage path")
     settings = get_settings()
+    store.add_audit(f"Admin {admin.get('email', admin.get('uid', 'admin'))} deleted asset {clean_path}")
     if settings.demo_mode:
-        return {"deleted": True, "path": path}
+        return {"deleted": True, "path": clean_path}
 
-    deleted = delete_image(path)
-    return {"deleted": deleted, "path": path}
+    deleted = delete_image(clean_path)
+    return {"deleted": deleted, "path": clean_path}
