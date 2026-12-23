@@ -197,8 +197,7 @@ function renderControlPanel(user) {
         data = await apiFetch(`/users/${user.id}/kyc-docs`, { skipCache: true });
       }
       const docs = data?.docs || data || {};
-      const fullAadhaar = docs.aadhaarNumber || user.aadhaarNumber || '';
-      const last4 = docs.aadhaarLast4 || user.aadhaarLast4 || (fullAadhaar ? String(fullAadhaar).slice(-4) : '');
+      const last4 = docs.aadhaarLast4 || user.aadhaarLast4 || '';
       const maskedAadhaar = last4 ? `XXXX-XXXX-${last4}` : (user.kycDocId || 'Not uploaded');
       const frontUrl = docs.frontUrl || docs.aadhaarFront || '';
       const selfieUrl = docs.selfieUrl || docs.selfie || '';
@@ -224,16 +223,10 @@ function renderControlPanel(user) {
       box.innerHTML = `
         <div style="margin-bottom:8px;">
           <div style="display:flex;align-items:center;gap:6px;">
-            <strong>Aadhaar No:</strong>
+            <strong>Aadhaar Last 4:</strong>
             <span class="tabular-nums" id="aadhaarText">${escapeHtml(maskedAadhaar)}</span>
-            ${last4 ? `
-              <button type="button" id="toggleAadhaarEye" title="Show/Hide Aadhaar Number" style="display:inline-flex;align-items:center;padding:2px;color:var(--text-secondary);border-radius:4px;">
-                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-                  <path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/>
-                </svg>
-              </button>
-            ` : ''}
           </div>
+          ${last4 ? `<div class="sub-line" style="margin-top:2px;">Only last 4 digits are stored for privacy compliance. Click "View Aadhaar Front" below to inspect the card image.</div>` : ''}
           ${user.kycSubmittedAt ? `<div><strong>Submitted:</strong> ${escapeHtml(String(user.kycSubmittedAt).slice(0, 10))}</div>` : ''}
           ${user.kycRejectedReason ? `<div style="color:var(--status-rejected-text);"><strong>Reason:</strong> ${escapeHtml(user.kycRejectedReason)}</div>` : ''}
         </div>
@@ -247,22 +240,8 @@ function renderControlPanel(user) {
       box.querySelectorAll('.doc-thumb-btn').forEach((btn) => {
         btn.onclick = () => openDocViewer({ title: `${user.name} — ${btn.dataset.title}`, url: btn.dataset.url });
       });
-
-      const eyeBtn = box.querySelector('#toggleAadhaarEye');
-      if (eyeBtn) {
-        let revealed = false;
-        eyeBtn.onclick = () => {
-          const textEl = box.querySelector('#aadhaarText');
-          if (!fullAadhaar) {
-            showToast('Only masked last 4 digits are stored for privacy compliance. Open "Aadhaar Front" above to inspect the full card image.', 'error');
-            return;
-          }
-          revealed = !revealed;
-          textEl.textContent = revealed ? fullAadhaar : maskedAadhaar;
-        };
-      }
     } catch {
-      box.innerHTML = `<div><strong>Aadhaar No:</strong> ${escapeHtml(user.kycDocId || 'Not uploaded')}</div>`;
+      box.innerHTML = `<div><strong>Aadhaar Last 4:</strong> ${escapeHtml(user.kycDocId || 'Not uploaded')}</div>`;
     }
   })();
 
