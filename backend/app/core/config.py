@@ -49,7 +49,6 @@ class Settings(BaseSettings):
     tracking_fast_test_mode: bool = False
     cron_secret: str = ""
     max_rental_days: int = 90
-    bank_encryption_key: str = ""
 
     model_config = SettingsConfigDict(
         env_file=".env",

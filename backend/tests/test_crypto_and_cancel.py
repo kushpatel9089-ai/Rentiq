@@ -1,18 +1,9 @@
 import os
 
-import pytest
-
 os.environ.setdefault("DEMO_MODE", "true")
-os.environ.setdefault("BANK_ENCRYPTION_KEY", "unit-test-32byte-bank-secret-key-rentiq")
 
-from app.core.config import get_settings
 from app.routers.bookings import CANCELLABLE_STAGES
-from app.services.crypto_service import (
-    ENCRYPTION_VERSION,
-    decrypt_bank_account,
-    encrypt_bank_account,
-    mask_account_number,
-)
+from app.routers.provider_ops import IFSC_PATTERN, mask_account_number
 
 
 def test_mask_account_number_hides_prefix():
@@ -21,21 +12,11 @@ def test_mask_account_number_hides_prefix():
     assert mask_account_number("") == ""
 
 
-def test_encrypt_decrypt_roundtrip_and_unique_nonce():
-    get_settings.cache_clear()
-    enc1 = encrypt_bank_account("123456789012")
-    enc2 = encrypt_bank_account("123456789012")
-    assert enc1["version"] == ENCRYPTION_VERSION
-    assert enc1["nonce"] != enc2["nonce"]
-    assert enc1["ciphertext"] != enc2["ciphertext"]
-    assert "123456789012" not in enc1["ciphertext"]
-    assert decrypt_bank_account(enc1) == "123456789012"
-    assert decrypt_bank_account(enc2) == "123456789012"
-
-
-def test_encrypt_rejects_invalid_account_length():
-    with pytest.raises(ValueError):
-        encrypt_bank_account("12345")
+def test_ifsc_pattern_validation():
+    assert IFSC_PATTERN.match("SBIN0001234")
+    assert IFSC_PATTERN.match("HDFC0ABC123")
+    assert not IFSC_PATTERN.match("SBIN1001234")
+    assert not IFSC_PATTERN.match("SBI0001234")
 
 
 def test_cancellable_stages_allow_through_out_for_delivery():

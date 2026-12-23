@@ -16,14 +16,20 @@ from app.models.schemas import (
     ProviderProfileMeUpdate,
     WithdrawalCreateRequest,
 )
-from app.services.crypto_service import (
-    IFSC_PATTERN,
-    encrypt_bank_account,
-    mask_account_number,
-)
 from app.services.notifications_service import create_and_push_notification
 from app.services.pricing_service import build_search_keywords
 from app.services.store import now_iso, store
+
+IFSC_PATTERN = re.compile(r"^[A-Z]{4}0[A-Z0-9]{6}$")
+
+
+def mask_account_number(account_number: str) -> str:
+    digits = re.sub(r"\D", "", account_number or "")
+    if not digits:
+        return ""
+    if len(digits) <= 4:
+        return digits
+    return ("X" * (len(digits) - 4)) + digits[-4:]
 
 router = APIRouter(tags=["Provider Operations & Withdrawals"])
 
@@ -184,19 +190,19 @@ def update_my_provider_profile(payload: ProviderProfileMeUpdate, user: Dict = De
                     status_code=400,
                     detail="Account number must be between 9 and 18 digits.",
                 )
-            try:
-                encrypted_blob = encrypt_bank_account(digits)
-            except RuntimeError as exc:
-                raise HTTPException(status_code=503, detail=str(exc)) from exc
             last4 = digits[-4:]
             masked = mask_account_number(digits)
-            # Store encrypted blob ONLY in private owner/admin subcollection (never public doc).
+            # Store account number ONLY in private owner/admin subcollection (never public doc).
             if not get_settings().demo_mode:
                 get_db().collection("providers").document(uid).collection("private").document("bank").set(
                     {
-                        **encrypted_blob,
+                        "accountNumber": digits,
                         "accountLast4": last4,
+                        "accountNumberMasked": masked,
+                        "bankName": bank_name,
+                        "holderName": holder_name,
                         "ifscCode": ifsc,
+                        "upiId": upi_id,
                         "updatedAt": now,
                     }
                 )

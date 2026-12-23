@@ -190,7 +190,7 @@ service cloud.firestore {
       );
       allow update, delete: if isAdmin();
 
-      // Strictly private provider documents (encrypted bank account blob).
+      // Strictly private provider documents (bank account details).
       // Written exclusively by Render API; readable only by owner or admin.
       match /private/{docId} {
         allow read: if isAdmin() || isOwner(providerId);
