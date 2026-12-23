@@ -283,7 +283,7 @@ function renderTable() {
 async function loadCategories(skipCache = false) {
   try {
     const data = await apiFetch(
-      `/categories?search=${encodeURIComponent(currentSearch)}&page=1&limit=100`,
+      `/categories?search=${encodeURIComponent(currentSearch)}&page=1&limit=50`,
       { skipCache }
     );
     const fetched = [...(data.items || [])];
@@ -298,7 +298,7 @@ async function loadCategories(skipCache = false) {
     if (!currentSearch) {
       allCategoriesList = fetched;
     } else if (!allCategoriesList.length) {
-      const allRes = await apiFetch('/categories?limit=100', { skipCache });
+      const allRes = await apiFetch('/categories?limit=50', { skipCache });
       allCategoriesList = [...(allRes.items || [])].sort((a, b) =>
         String(a.name || '').localeCompare(String(b.name || ''))
       );
@@ -335,6 +335,10 @@ async function loadCategories(skipCache = false) {
       },
     });
   } catch (err) {
+    const tbody = document.getElementById('categoriesTableBody');
+    if (tbody) {
+      tbody.innerHTML = `<tr><td colspan="6" class="empty-state" style="color:var(--status-rejected-text);">${escapeHtml(err.message || 'Failed to load categories.')}</td></tr>`;
+    }
     showToast(err.message, 'error');
   }
 }

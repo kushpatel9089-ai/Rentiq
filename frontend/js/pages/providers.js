@@ -48,7 +48,7 @@ async function updateProviderFirestore(providerId, updates) {
 async function openEditProviderModal(p) {
   if (!categoriesCache.length) {
     try {
-      const res = await apiFetch('/categories?limit=100');
+      const res = await apiFetch('/categories?limit=50');
       categoriesCache = res.items || [];
     } catch {
       categoriesCache = [];
@@ -606,7 +606,7 @@ document.getElementById('providerFilterTabs').addEventListener('click', (e) => {
 document.getElementById('onboardBtn').addEventListener('click', async () => {
   if (!categoriesCache.length) {
     try {
-      const res = await apiFetch('/categories?limit=100');
+      const res = await apiFetch('/categories?limit=50');
       categoriesCache = res.items || [];
     } catch {
       categoriesCache = [];

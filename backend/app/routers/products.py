@@ -25,7 +25,7 @@ def list_products(
     search: str = Query(default=""),
     sort: str = Query(default="recent"),
     page: int = Query(default=1, ge=1),
-    limit: int = Query(default=12, ge=1, le=50),
+    limit: int = Query(default=12, ge=1, le=100),
     _admin: Dict = Depends(verify_admin_token),
 ):
     cols = store.list_collections_parallel(["products", "categories", "providers"])
@@ -187,7 +187,7 @@ def delete_product(product_id: str, _admin: Dict = Depends(require_roles(["kyc_o
 def list_categories(
     search: str = Query(default=""),
     page: int = Query(default=1, ge=1),
-    limit: int = Query(default=20, ge=1, le=50),
+    limit: int = Query(default=20, ge=1, le=100),
     _admin: Dict = Depends(verify_admin_token),
 ):
     cols = store.list_collections_parallel(["categories", "products"])

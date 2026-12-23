@@ -494,7 +494,11 @@ export async function apiFetch(path, options = {}) {
     let msg = `Request failed (${res.status})`;
     try {
       const err = await res.json();
-      msg = err.detail || err.message || msg;
+      if (Array.isArray(err.detail)) {
+        msg = err.detail.map((d) => (typeof d === 'string' ? d : d?.msg || JSON.stringify(d))).join('; ');
+      } else {
+        msg = err.detail || err.message || msg;
+      }
     } catch {
       // ignore non-json
     }

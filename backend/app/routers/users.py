@@ -19,7 +19,7 @@ def list_users(
     search: str = Query(default=""),
     sort: str = Query(default="recent"),
     page: int = Query(default=1, ge=1),
-    limit: int = Query(default=10, ge=1, le=50),
+    limit: int = Query(default=10, ge=1, le=100),
     _admin: Dict = Depends(verify_admin_token),
 ):
     all_users = store.list_collection("users")

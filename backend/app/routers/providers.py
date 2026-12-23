@@ -15,7 +15,7 @@ def list_providers(
     tab: str = Query(default="all"),
     search: str = Query(default=""),
     page: int = Query(default=1, ge=1),
-    limit: int = Query(default=10, ge=1, le=50),
+    limit: int = Query(default=10, ge=1, le=100),
     _admin: Dict = Depends(verify_admin_token),
 ):
     all_providers = store.list_collection("providers")

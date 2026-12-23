@@ -12,7 +12,7 @@ export function mountKycReviewQueue({ mountId, target }) {
   const title = isProvider
     ? 'Provider KYC & Document Review Queue'
     : 'Customer Aadhaar KYC Verification Queue';
-  const endpoint = isProvider ? '/providers?tab=all&page=1&limit=100' : '/users?tab=all&page=1&limit=100';
+  const endpoint = isProvider ? '/providers?tab=all&page=1&limit=50' : '/users?tab=all&page=1&limit=50';
 
   host.innerHTML = `
     <div class="card" style="margin-top:16px;">
