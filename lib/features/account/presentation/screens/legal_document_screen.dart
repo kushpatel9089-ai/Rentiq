@@ -6,7 +6,6 @@ import 'package:material_ui/material_ui.dart';
 import '../../../../core/constants/app_spacing.dart';
 import '../../../../core/services/runtime_config_provider.dart';
 import '../../../../core/theme/app_colors.dart';
-import '../../../../core/theme/app_radius.dart';
 import '../../../../core/theme/app_typography.dart';
 import '../../../../core/utils/responsive.dart';
 import '../../../../core/widgets/app_header_bar.dart';
@@ -151,9 +150,7 @@ class LegalDocumentScreen extends ConsumerWidget {
                       final remoteBody = doc?['content']?.toString().trim() ??
                           appConfigText.trim();
                       final lastUpdated =
-                          doc?['lastUpdated']?.toString().trim() ??
-                              'Pending review';
-                      final isDraft = doc == null || (doc['isDraft'] == true);
+                          doc?['lastUpdated']?.toString().trim() ?? '';
 
                       final List<(String, String)> sections;
                       if (remoteSectionsRaw is List &&
@@ -179,45 +176,16 @@ class LegalDocumentScreen extends ConsumerWidget {
                           24,
                         ),
                         children: [
-                          if (isDraft)
-                            Container(
-                              margin: const EdgeInsets.only(bottom: 12),
-                              padding: const EdgeInsets.symmetric(
-                                horizontal: 12,
-                                vertical: 9,
-                              ),
-                              decoration: BoxDecoration(
-                                color: AppColors.accentOrangeTint,
-                                borderRadius: AppRadius.brMd,
-                              ),
-                              child: Row(
-                                children: [
-                                  const Icon(
-                                    Icons.info_outline_rounded,
-                                    size: 16,
-                                    color: AppColors.accentOrange,
-                                  ),
-                                  const SizedBox(width: 8),
-                                  Expanded(
-                                    child: Text(
-                                      'Draft — Needs legal review before final publication.',
-                                      style: AppTypography.caption(
-                                        color: AppColors.accentOrange,
-                                      ).copyWith(fontWeight: FontWeight.w700),
-                                    ),
-                                  ),
-                                ],
+                          if (lastUpdated.isNotEmpty)
+                            Padding(
+                              padding: const EdgeInsets.only(bottom: 12),
+                              child: Text(
+                                'Last updated: $lastUpdated',
+                                style: AppTypography.caption(
+                                  color: AppColors.textMuted,
+                                ),
                               ),
                             ),
-                          Padding(
-                            padding: const EdgeInsets.only(bottom: 12),
-                            child: Text(
-                              'Last updated: $lastUpdated',
-                              style: AppTypography.caption(
-                                color: AppColors.textMuted,
-                              ),
-                            ),
-                          ),
                           for (final section in sections)
                             Container(
                               margin: const EdgeInsets.only(bottom: 12),
