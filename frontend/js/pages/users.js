@@ -247,19 +247,11 @@ function renderControlPanel(user) {
 
   panel.querySelector('#approveKycBtn').onclick = async () => {
     try {
-      let updated = null;
-      try {
-        updated = await apiFetch(`/admin/kyc/${user.id}`, {
-          method: 'PATCH',
-          body: JSON.stringify({ kycStatus: 'verified', status: 'active' }),
-        });
-      } catch {
-        updated = await apiFetch(`/users/${user.id}`, {
-          method: 'PATCH',
-          body: JSON.stringify({ kycStatus: 'verified', status: 'active' }),
-        });
-      }
-      Object.assign(user, updated || { kycStatus: 'verified', status: 'active' });
+      const updated = await apiFetch(`/admin/kyc/${user.id}`, {
+        method: 'PATCH',
+        body: JSON.stringify({ target: 'user', approved: true }),
+      });
+      Object.assign(user, updated || { kycStatus: 'verified' }, { kycStatus: 'verified' });
       renderTable();
       renderControlPanel(user);
       showToast(`KYC approved for ${user.name}`);
@@ -286,19 +278,11 @@ function renderControlPanel(user) {
           return false;
         }
         try {
-          let updated = null;
-          try {
-            updated = await apiFetch(`/admin/kyc/${user.id}`, {
-              method: 'PATCH',
-              body: JSON.stringify({ kycStatus: 'rejected', kycRejectedReason: reason }),
-            });
-          } catch {
-            updated = await apiFetch(`/users/${user.id}`, {
-              method: 'PATCH',
-              body: JSON.stringify({ kycStatus: 'rejected', statusReason: reason }),
-            });
-          }
-          Object.assign(user, updated || { kycStatus: 'rejected', kycRejectedReason: reason });
+          const updated = await apiFetch(`/admin/kyc/${user.id}`, {
+            method: 'PATCH',
+            body: JSON.stringify({ target: 'user', approved: false, reason }),
+          });
+          Object.assign(user, updated || { kycStatus: 'rejected' }, { kycStatus: 'rejected', kycRejectedReason: reason });
           renderTable();
           renderControlPanel(user);
           showToast(`KYC rejected for ${user.name}`);

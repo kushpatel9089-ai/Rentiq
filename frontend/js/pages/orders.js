@@ -38,7 +38,7 @@ function stageBadge(stage) {
     in_use: ['badge-success', '• In Use'],
     cancelled: ['badge-danger', 'Cancelled'],
   };
-  const [cls, label] = map[stage] || ['badge-neutral', stage];
+  const [cls, label] = map[stage] || ['badge-neutral', escapeHtml(stage || 'Unknown')];
   return `<span class="badge ${cls}">${label}</span>`;
 }
 

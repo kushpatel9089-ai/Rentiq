@@ -5,7 +5,8 @@ import { escapeHtml } from '../utils/format.js';
  * and PDFs (embedded iframe).
  */
 export function openDocViewer({ title, url }) {
-  if (!url) return;
+  const safeUrl = String(url || '').trim();
+  if (!safeUrl || !/^(https?:\/\/|\.\.\/assets\/|blob:)/i.test(safeUrl)) return;
   let backdrop = document.getElementById('docViewerModal');
   if (!backdrop) {
     backdrop = document.createElement('div');

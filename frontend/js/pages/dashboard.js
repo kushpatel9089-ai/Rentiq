@@ -570,7 +570,7 @@ function openBannerModal(banner = null) {
             <option value="category" ${(banner?.targetType || (banner?.targetCategoryName ? 'category' : '')) === 'category' ? 'selected' : ''}>Category</option>
             <option value="product" ${(banner?.targetType || (banner?.productId ? 'product' : '')) === 'product' ? 'selected' : ''}>Product</option>
             <option value="sale" ${banner?.targetType === 'sale' ? 'selected' : ''}>Deals / Sale</option>
-            <option value="url" ${banner?.targetType === 'url' ? 'selected' : ''}>External Link</option>
+            <option value="external" ${(banner?.targetType === 'external' || banner?.targetType === 'url') ? 'selected' : ''}>External Link</option>
           </select>
         </div>
         <div class="form-group">
@@ -611,7 +611,7 @@ function openBannerModal(banner = null) {
         targetId,
         targetCategoryName: catName || (targetType === 'category' ? targetId : ''),
         productId: prodId || (targetType === 'product' ? targetId : ''),
-        ctaUrl: targetType === 'url' ? targetId : '',
+        targetUrl: targetType === 'external' ? targetId : '',
         active: banner ? banner.active !== false : true,
       };
       try {

@@ -1,3 +1,5 @@
+import { escapeHtml } from '../utils/format.js';
+
 export function isModalOpen() {
   const backdrop = document.getElementById('globalModal');
   return Boolean(backdrop && backdrop.classList.contains('open'));
@@ -15,13 +17,13 @@ export function openModal({ title, bodyHtml, confirmLabel = 'Confirm', confirmVa
   backdrop.innerHTML = `
     <div class="modal-box" role="dialog" aria-modal="true">
       <div class="modal-header">
-        <h3 class="card-title">${title}</h3>
+        <h3 class="card-title">${escapeHtml(title)}</h3>
         <button type="button" class="icon-btn" id="modalCloseBtn" aria-label="Close">✕</button>
       </div>
       <div class="modal-body">${bodyHtml}</div>
       <div class="modal-footer">
         <button type="button" class="btn btn-outline" id="modalCancelBtn">Cancel</button>
-        <button type="button" class="btn ${confirmVariant}" id="modalConfirmBtn">${confirmLabel}</button>
+        <button type="button" class="btn ${escapeHtml(confirmVariant)}" id="modalConfirmBtn">${escapeHtml(confirmLabel)}</button>
       </div>
     </div>
   `;

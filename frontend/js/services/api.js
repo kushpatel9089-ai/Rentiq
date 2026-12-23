@@ -484,10 +484,19 @@ export async function apiFetch(path, options = {}) {
     }
   }
 
-  if (res.status === 401 || res.status === 403) {
-    const reason = res.status === 403 ? 'unauthorized' : 'session_expired';
-    await logoutAndRedirect(reason);
-    throw new Error(res.status === 403 ? 'Admin access required.' : 'Session expired. Please sign in again.');
+  if (res.status === 401) {
+    await logoutAndRedirect('session_expired');
+    throw new Error('Session expired, please log in again.');
+  }
+  if (res.status === 403) {
+    let permMsg = 'You do not have permission for this action.';
+    try {
+      const errBody = await res.json();
+      permMsg = errBody.detail || errBody.message || permMsg;
+    } catch {
+      // ignore non-json
+    }
+    throw new Error(permMsg);
   }
 
   if (!res.ok) {

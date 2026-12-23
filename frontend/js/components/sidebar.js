@@ -1,5 +1,6 @@
 import { logoutAndRedirect, getAdminProfile } from '../services/api.js';
 import { renderAvatarHtml } from '../utils/avatar.js';
+import { escapeHtml } from '../utils/format.js';
 
 const NAV_ITEMS = [
   { id: 'dashboard', label: 'Dashboard', href: 'dashboard.html', icon: '<rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/>' },
@@ -49,8 +50,8 @@ export function renderSidebar(activeId) {
           <div class="sidebar-profile-left">
             <span id="sidebarAvatarWrap">${renderAvatarHtml({ url: admin.avatarUrl, name: admin.name, email: admin.email, className: 'sidebar-avatar', size: 34 })}</span>
             <div style="min-width:0">
-              <div class="sidebar-user-name">${admin.name}</div>
-              <div class="sidebar-user-role">${admin.role === 'super_admin' ? 'Super Admin' : admin.role}</div>
+              <div class="sidebar-user-name">${escapeHtml(admin.name)}</div>
+              <div class="sidebar-user-role">${escapeHtml(admin.role === 'super_admin' ? 'Super Admin' : admin.role)}</div>
             </div>
           </div>
           <button type="button" class="logout-icon-btn" id="sidebarLogoutBtn" title="Logout">

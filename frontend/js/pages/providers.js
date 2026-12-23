@@ -60,7 +60,9 @@ async function openEditProviderModal(p) {
     `<option value="Other" ${(!hasCurrentCat && p.category === 'Other') || (!p.category && !categoriesCache.length) ? 'selected' : ''}>Other</option>`,
   ].join('');
 
-  const bank = p.bankDetails || {};
+  const bank = p.bankAccount || p.bankDetails || {};
+  const maskedBankDisplay = bank.accountNumberMasked || (bank.accountLast4 ? `••••${bank.accountLast4}` : 'Not set');
+  const ifscDisplay = bank.ifscCode || bank.ifsc || '';
   openModal({
     title: `Edit Provider — ${p.businessName}`,
     bodyHtml: `
@@ -107,20 +109,8 @@ async function openEditProviderModal(p) {
           <div class="sub-line" id="epGstinErr" style="color:var(--status-rejected-text);"></div>
         </div>
         <div class="form-group">
-          <label class="form-label">PAN (10 chars)</label>
-          <input class="form-control" id="epPan" value="${escapeHtml(p.pan || '')}" placeholder="ABCDE1234F">
-          <div class="sub-line" id="epPanErr" style="color:var(--status-rejected-text);"></div>
-        </div>
-      </div>
-      <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;">
-        <div class="form-group">
-          <label class="form-label">Bank Account No</label>
-          <input class="form-control" id="epBankAcc" value="${escapeHtml(bank.accountNumber || '')}">
-        </div>
-        <div class="form-group">
-          <label class="form-label">IFSC Code</label>
-          <input class="form-control" id="epIfsc" value="${escapeHtml(bank.ifsc || '')}" placeholder="HDFC0001234">
-          <div class="sub-line" id="epIfscErr" style="color:var(--status-rejected-text);"></div>
+          <label class="form-label">Bank (Masked, read-only)</label>
+          <input class="form-control" value="${escapeHtml(maskedBankDisplay)}${ifscDisplay ? ` • ${escapeHtml(ifscDisplay)}` : ''}" disabled>
         </div>
       </div>
     `,
@@ -129,8 +119,6 @@ async function openEditProviderModal(p) {
       const email = modal.querySelector('#epEmail').value.trim();
       const phone = modal.querySelector('#epPhone').value.trim();
       const gstin = modal.querySelector('#epGstin').value.trim().toUpperCase();
-      const pan = modal.querySelector('#epPan').value.trim().toUpperCase();
-      const ifsc = modal.querySelector('#epIfsc').value.trim().toUpperCase();
 
       let ok = true;
       if (email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
@@ -145,16 +133,9 @@ async function openEditProviderModal(p) {
         modal.querySelector('#epGstinErr').textContent = 'Invalid 15-char GSTIN format.';
         ok = false;
       }
-      if (pan && !/^[A-Z]{5}[0-9]{4}[A-Z]{1}$/.test(pan)) {
-        modal.querySelector('#epPanErr').textContent = 'Invalid PAN (e.g. ABCDE1234F).';
-        ok = false;
-      }
-      if (ifsc && !/^[A-Z]{4}0[A-Z0-9]{6}$/.test(ifsc)) {
-        modal.querySelector('#epIfscErr').textContent = 'Invalid IFSC (e.g. HDFC0001234).';
-        ok = false;
-      }
       if (!ok) return false;
 
+      // Never write raw bank account numbers or PAN to the publicly readable providers/{id} doc.
       const payload = {
         businessName: modal.querySelector('#epBiz').value.trim(),
         ownerName: modal.querySelector('#epOwner').value.trim(),
@@ -164,24 +145,13 @@ async function openEditProviderModal(p) {
         city: modal.querySelector('#epCity').value.trim(),
         address: modal.querySelector('#epAddr').value.trim(),
         gstin,
-        ...(pan ? { pan } : {}),
-        bankDetails: {
-          accountNumber: modal.querySelector('#epBankAcc').value.trim(),
-          ifsc,
-        },
       };
       try {
-        try {
-          const updated = await apiFetch(`/providers/${p.id}/controls`, {
-            method: 'PATCH',
-            body: JSON.stringify(payload),
-          });
-          Object.assign(p, updated, payload);
-        } catch {
-          // ignore if backend rejects extra profile fields
-        }
-        await updateProviderFirestore(p.id, payload);
-        Object.assign(p, payload);
+        const updated = await apiFetch(`/providers/${p.id}/controls`, {
+          method: 'PATCH',
+          body: JSON.stringify(payload),
+        });
+        Object.assign(p, updated, payload);
         renderTable();
         renderControlPanel(p);
         showToast('Provider profile updated');
@@ -381,7 +351,7 @@ function renderControlPanel(p) {
         body: JSON.stringify({
           commissionRate: p.commissionRate,
           controls,
-          status: controls.storefrontLive ? 'live' : p.status,
+          status: controls.storefrontLive ? 'live' : (p.status === 'live' ? 'paused' : p.status),
         }),
       });
       Object.assign(p, updated);

@@ -63,7 +63,7 @@ export function mountWithdrawalsPanel({ mountId }) {
             <td class="tabular-nums"><strong>${formatINR(w.amount)}</strong></td>
             <td><span class="badge ${badge}">${escapeHtml(w.status)}</span></td>
             <td style="text-align:right;">
-              <button type="button" class="btn btn-dark btn-sm wd-proc-btn" data-id="${escapeHtml(w.id)}" data-tx="${escapeHtml(w.transactionId)}" data-utr="${escapeHtml(w.utr || '')}">Process</button>
+              <button type="button" class="btn btn-dark btn-sm wd-proc-btn" data-id="${escapeHtml(w.id)}" data-tx="${escapeHtml(w.transactionId)}" data-utr="${escapeHtml(w.utrNumber || w.utr || '')}">Process</button>
             </td>
           </tr>
         `;

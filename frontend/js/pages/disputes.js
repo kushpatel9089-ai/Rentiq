@@ -57,22 +57,25 @@ function renderPanel(d) {
     </div>
 
     <div style="display:flex;flex-direction:column;gap:8px;">
-      <button type="button" class="btn btn-dark btn-block" id="resolveClaimBtn">Resolve &amp; Settle Escrow</button>
+      <button type="button" class="btn btn-dark btn-block" id="resolveClaimBtn">Resolve Dispute</button>
       <button type="button" class="btn btn-outline btn-block" id="investigateClaimBtn">Mark Investigating</button>
     </div>
   `;
 
   async function save(status) {
-    const resolution = panel.querySelector('#claimResolutionInput').value.trim() || 'Reviewed by Support Lead.';
-    const refundAmount = Number(panel.querySelector('#claimRefundInput').value || 0);
-    const updated = await apiFetch(`/disputes/${d.id}/resolve`, {
-      method: 'PATCH',
-      body: JSON.stringify({ status, resolution, refundAmount }),
-    });
-    Object.assign(d, updated);
-    renderTable();
-    renderPanel(d);
-    showToast(`Claim ${d.id} updated to ${status}`);
+    try {
+      const resolution = panel.querySelector('#claimResolutionInput').value.trim() || 'Reviewed by Support Lead.';
+      const refundAmount = Number(panel.querySelector('#claimRefundInput').value || 0);
+      const updated = await apiFetch(`/disputes/${d.id}/resolve`, {
+        method: 'PATCH',
+        body: JSON.stringify({ status, resolution, refundAmount }),
+      });
+      Object.assign(d, updated);
+      await loadDisputes();
+      showToast(`Claim ${d.id} updated to ${status}`);
+    } catch (err) {
+      showToast(err.message || 'Failed to update dispute', 'error');
+    }
   }
 
   panel.querySelector('#resolveClaimBtn').onclick = () => save('resolved');
