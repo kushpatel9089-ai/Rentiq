@@ -106,6 +106,7 @@ class FirestoreCatalogRepository implements CatalogRepository {
         .limit(20)
         .snapshots()
         .map((snap) => snap.docs
+            .where((d) => d.data()['isDemo'] != true)
             .map((d) => ProductReview.fromFirestore(d.data()))
             .toList());
   }

@@ -166,10 +166,12 @@ class _MyRentalsScreenState extends ConsumerState<MyRentalsScreen> {
           ),
         ),
       ),
-      bottomNavigationBar: AppBottomNav(
-        currentIndex: widget.openedFromProfile ? 3 : 1,
-        onTap: (index) => navigateCustomerTab(context, index),
-      ),
+      bottomNavigationBar: widget.openedFromProfile
+          ? null
+          : AppBottomNav(
+              currentIndex: 1,
+              onTap: (index) => navigateCustomerTab(context, index),
+            ),
       ),
     );
   }

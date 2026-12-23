@@ -48,6 +48,20 @@ class LocationServiceException implements Exception {
 abstract final class LocationService {
   static const MethodChannel _channel = MethodChannel('com.rentiq.rentiq/device');
 
+  static Future<void> openAppSettings() async {
+    if (kIsWeb || defaultTargetPlatform != TargetPlatform.android) return;
+    try {
+      await _channel.invokeMethod<bool>('openAppSettings');
+    } catch (_) {}
+  }
+
+  static Future<void> openLocationSettings() async {
+    if (kIsWeb || defaultTargetPlatform != TargetPlatform.android) return;
+    try {
+      await _channel.invokeMethod<bool>('openLocationSettings');
+    } catch (_) {}
+  }
+
   static Future<DetectedLocation> detectCurrentLocation() async {
     if (kIsWeb) {
       throw const LocationServiceException(

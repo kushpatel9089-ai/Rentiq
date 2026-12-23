@@ -60,20 +60,17 @@ class NotificationPreferences {
     this.returnReminders = true,
     this.deliveryUpdates = true,
     this.promotionalAlerts = false,
-    this.smsUpdates = true,
   });
 
   final bool returnReminders;
   final bool deliveryUpdates;
   final bool promotionalAlerts;
-  final bool smsUpdates;
 
   factory NotificationPreferences.fromMap(Map<String, dynamic> map) {
     return NotificationPreferences(
       returnReminders: map['returnReminders'] as bool? ?? true,
       deliveryUpdates: map['deliveryUpdates'] as bool? ?? true,
       promotionalAlerts: map['promotionalAlerts'] as bool? ?? false,
-      smsUpdates: map['smsUpdates'] as bool? ?? true,
     );
   }
 
@@ -81,20 +78,17 @@ class NotificationPreferences {
         'returnReminders': returnReminders,
         'deliveryUpdates': deliveryUpdates,
         'promotionalAlerts': promotionalAlerts,
-        'smsUpdates': smsUpdates,
       };
 
   NotificationPreferences copyWith({
     bool? returnReminders,
     bool? deliveryUpdates,
     bool? promotionalAlerts,
-    bool? smsUpdates,
   }) {
     return NotificationPreferences(
       returnReminders: returnReminders ?? this.returnReminders,
       deliveryUpdates: deliveryUpdates ?? this.deliveryUpdates,
       promotionalAlerts: promotionalAlerts ?? this.promotionalAlerts,
-      smsUpdates: smsUpdates ?? this.smsUpdates,
     );
   }
 }

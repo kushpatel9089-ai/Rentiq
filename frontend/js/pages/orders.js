@@ -183,6 +183,13 @@ function renderControlPanel(o) {
       <div class="sub-line" style="margin-top:4px;">
         <a href="products.html?id=${encodeURIComponent(o.productId || '')}&from=orders" style="font-weight:600;color:var(--accent-mint-text);text-decoration:underline;">${escapeHtml(o.productTitle)}</a> • ${o.days} Days • ${formatINR(o.totalAmount)}
       </div>
+      ${isCancelled ? `
+        <div style="margin-top:6px;padding:6px 8px;border-radius:6px;background:rgba(239,68,68,0.08);color:var(--status-rejected-text);">
+          <strong>Reason:</strong> ${escapeHtml(o.cancellationReason || 'Cancelled')} •
+          <strong>Refund:</strong> ${escapeHtml((o.refundStatus || 'not_applicable').replaceAll('_', ' '))}
+          ${o.refundAmount ? `(${formatINR(o.refundAmount)})` : ''}
+        </div>
+      ` : ''}
     </div>
 
     <div class="timeline">

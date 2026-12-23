@@ -7,6 +7,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../../../auth/presentation/providers/auth_provider.dart';
+import '../../../../core/services/runtime_config_provider.dart';
 import '../../data/catalog_repository.dart';
 import '../../data/category_repository.dart';
 import '../../domain/category.dart';
@@ -148,27 +149,34 @@ final selectedHomeDateRangeProvider =
   SelectedHomeDateRangeNotifier.new,
 );
 
-/// Top published reviews across the catalog for the Home reviews carousel.
-/// Sorted client-side to avoid requiring an extra composite index.
+/// Top published reviews across the catalog for the Home reviews slider.
+/// Excludes `isDemo: true` reviews from real ratings; demo reviews only display
+/// when `app_config/public.showDemoReviews` is true AND no real reviews exist.
 final topReviewsProvider = StreamProvider<List<Map<String, dynamic>>>((ref) {
   if (Firebase.apps.isEmpty) return Stream.value(const []);
+  final showDemo =
+      ref.watch(runtimeAppConfigProvider).value?.showDemoReviews ?? false;
   return FirebaseFirestore.instance
       .collection('reviews')
       .where('status', isEqualTo: 'published')
-      .limit(20)
+      .limit(30)
       .snapshots()
       .map((snap) {
-    final list = snap.docs
+    final all = snap.docs
         .map((d) => <String, dynamic>{...d.data(), 'id': d.id})
         .toList();
-    list.sort((a, b) {
+    final real = all.where((r) => r['isDemo'] != true).toList();
+    final demo = all.where((r) => r['isDemo'] == true).toList();
+    final chosen = real.isNotEmpty ? real : (showDemo ? demo : const <Map<String, dynamic>>[]);
+    final sorted = [...chosen];
+    sorted.sort((a, b) {
       final ra = (a['rating'] as num?)?.toDouble() ?? 0;
       final rb = (b['rating'] as num?)?.toDouble() ?? 0;
       if (rb != ra) return rb.compareTo(ra);
       return (b['createdAt']?.toString() ?? '')
           .compareTo(a['createdAt']?.toString() ?? '');
     });
-    return list.take(10).toList();
+    return sorted.take(10).toList();
   });
 });
 

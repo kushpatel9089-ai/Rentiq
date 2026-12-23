@@ -1,3 +1,4 @@
+import re
 import secrets
 from concurrent.futures import ThreadPoolExecutor
 from typing import Dict
@@ -14,6 +15,11 @@ from app.models.schemas import (
     ProviderProductUpdateRequest,
     ProviderProfileMeUpdate,
     WithdrawalCreateRequest,
+)
+from app.services.crypto_service import (
+    IFSC_PATTERN,
+    encrypt_bank_account,
+    mask_account_number,
 )
 from app.services.notifications_service import create_and_push_notification
 from app.services.pricing_service import build_search_keywords
@@ -116,6 +122,31 @@ def update_provider_product(
     return updated
 
 
+@router.get("/providers/me/bank-account")
+def get_my_bank_account(user: Dict = Depends(verify_user_token)):
+    """Return ONLY masked bank account summary for the authenticated provider."""
+    uid = user["uid"]
+    provider = store.get_doc("providers", uid)
+    if not provider:
+        raise HTTPException(status_code=404, detail="Provider profile not found")
+    bank = provider.get("bankAccount") or {}
+    last4 = str(bank.get("accountLast4") or "").strip()
+    masked = str(bank.get("accountNumberMasked") or "").strip()
+    if not masked and last4:
+        masked = f"XXXXXX{last4}"
+    return {
+        "bankName": str(bank.get("bankName") or ""),
+        "holderName": str(bank.get("holderName") or ""),
+        "accountLast4": last4,
+        "accountNumberMasked": masked,
+        "ifscCode": str(bank.get("ifscCode") or ""),
+        "upiId": str(bank.get("upiId") or ""),
+        "hasBankAccount": bool(
+            bank.get("bankName") and bank.get("holderName") and last4 and bank.get("ifscCode")
+        ),
+    }
+
+
 @router.patch("/providers/me")
 def update_my_provider_profile(payload: ProviderProfileMeUpdate, user: Dict = Depends(verify_user_token)):
     uid = user["uid"]
@@ -126,10 +157,68 @@ def update_my_provider_profile(payload: ProviderProfileMeUpdate, user: Dict = De
     updates = {k: v for k, v in payload.model_dump().items() if v is not None}
     # Email is immutable after account creation.
     updates.pop("email", None)
-    updates["updatedAt"] = now_iso()
+    now = now_iso()
+
+    if "bankAccount" in updates:
+        incoming_bank = dict(updates["bankAccount"] or {})
+        existing_bank = dict(provider.get("bankAccount") or {})
+        raw_acc = str(incoming_bank.pop("accountNumber", "") or "").strip()
+        digits = re.sub(r"\D", "", raw_acc)
+        ifsc = str(incoming_bank.get("ifscCode") or existing_bank.get("ifscCode") or "").strip().upper()
+        bank_name = str(incoming_bank.get("bankName") or existing_bank.get("bankName") or "").strip()
+        holder_name = str(incoming_bank.get("holderName") or existing_bank.get("holderName") or "").strip()
+        upi_id = str(incoming_bank.get("upiId") if "upiId" in incoming_bank else existing_bank.get("upiId") or "").strip()
+
+        if ifsc and not IFSC_PATTERN.match(ifsc):
+            raise HTTPException(
+                status_code=400,
+                detail="Invalid IFSC code. Expected 11 characters like SBIN0001234.",
+            )
+
+        last4 = str(incoming_bank.get("accountLast4") or existing_bank.get("accountLast4") or "").strip()
+        masked = str(existing_bank.get("accountNumberMasked") or "").strip()
+
+        if raw_acc:
+            if len(digits) < 9 or len(digits) > 18:
+                raise HTTPException(
+                    status_code=400,
+                    detail="Account number must be between 9 and 18 digits.",
+                )
+            try:
+                encrypted_blob = encrypt_bank_account(digits)
+            except RuntimeError as exc:
+                raise HTTPException(status_code=503, detail=str(exc)) from exc
+            last4 = digits[-4:]
+            masked = mask_account_number(digits)
+            # Store encrypted blob ONLY in private owner/admin subcollection (never public doc).
+            if not get_settings().demo_mode:
+                get_db().collection("providers").document(uid).collection("private").document("bank").set(
+                    {
+                        **encrypted_blob,
+                        "accountLast4": last4,
+                        "ifscCode": ifsc,
+                        "updatedAt": now,
+                    }
+                )
+        elif last4 and not masked:
+            masked = f"XXXXXX{last4}"
+
+        # Public provider doc stores ONLY non-sensitive masked summary.
+        updates["bankAccount"] = {
+            "bankName": bank_name,
+            "holderName": holder_name,
+            "accountLast4": last4,
+            "accountNumberMasked": masked,
+            "ifscCode": ifsc,
+            "upiId": upi_id,
+            "hasBankAccount": bool(bank_name and holder_name and last4 and ifsc),
+            "updatedAt": now,
+        }
+
+    updates["updatedAt"] = now
     updated = store.update_doc("providers", uid, updates)
 
-    user_updates: Dict = {"updatedAt": updates["updatedAt"]}
+    user_updates: Dict = {"updatedAt": now}
     if "ownerName" in updates:
         user_updates["name"] = updates["ownerName"]
     if "avatarUrl" in updates:

@@ -185,7 +185,6 @@ class NotificationPreferencesNotifier extends Notifier<NotificationPreferences> 
   static const String _kReturnKey = 'settings_notif_return_reminders';
   static const String _kDeliveryKey = 'settings_notif_delivery_updates';
   static const String _kPromoKey = 'settings_notif_promotional_alerts';
-  static const String _kSmsKey = 'settings_notif_sms_updates';
 
   StreamSubscription<DocumentSnapshot<Map<String, dynamic>>>? _sub;
   String _boundUid = '';
@@ -235,8 +234,6 @@ class NotificationPreferencesNotifier extends Notifier<NotificationPreferences> 
             prefs.getBool(_scopedKey(_kDeliveryKey, uid)) ?? state.deliveryUpdates,
         promotionalAlerts:
             prefs.getBool(_scopedKey(_kPromoKey, uid)) ?? state.promotionalAlerts,
-        smsUpdates:
-            prefs.getBool(_scopedKey(_kSmsKey, uid)) ?? state.smsUpdates,
       );
     } catch (_) {}
   }
@@ -247,7 +244,6 @@ class NotificationPreferencesNotifier extends Notifier<NotificationPreferences> 
       await prefs.setBool(_scopedKey(_kReturnKey, uid), next.returnReminders);
       await prefs.setBool(_scopedKey(_kDeliveryKey, uid), next.deliveryUpdates);
       await prefs.setBool(_scopedKey(_kPromoKey, uid), next.promotionalAlerts);
-      await prefs.setBool(_scopedKey(_kSmsKey, uid), next.smsUpdates);
     } catch (_) {}
   }
 
@@ -268,9 +264,6 @@ class NotificationPreferencesNotifier extends Notifier<NotificationPreferences> 
 
   Future<void> togglePromotionalAlerts(bool v) =>
       _save(state.copyWith(promotionalAlerts: v));
-
-  Future<void> toggleSmsUpdates(bool v) =>
-      _save(state.copyWith(smsUpdates: v));
 }
 
 final notificationPreferencesProvider = NotifierProvider<

@@ -452,7 +452,13 @@ class _RentalDurationScreenState extends ConsumerState<RentalDurationScreen> {
                               child: Column(
                                 children: [
                                   _SummaryRow(
-                                    label: draft.durationLabel,
+                                    label: draft.pricingBreakdown != null &&
+                                            draft.pricingBreakdown!.summaryLabel
+                                                    .toLowerCase() !=
+                                                draft.durationLabel
+                                                    .toLowerCase()
+                                        ? '${draft.durationLabel} (${draft.pricingBreakdown!.summaryLabel})'
+                                        : draft.durationLabel,
                                     value: CurrencyFormatter.format(
                                       draft.subtotal,
                                     ),

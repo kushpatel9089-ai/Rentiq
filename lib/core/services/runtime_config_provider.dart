@@ -19,6 +19,8 @@ class RuntimeAppConfig {
     this.ordersServedLabel = '1K+ Orders',
     this.instantUpiCheckout = true,
     this.emergencyMaintenance = false,
+    this.showDemoReviews = false,
+    this.policyCards = const [],
   });
 
   final String helplinePhone;
@@ -36,6 +38,8 @@ class RuntimeAppConfig {
   final String ordersServedLabel;
   final bool instantUpiCheckout;
   final bool emergencyMaintenance;
+  final bool showDemoReviews;
+  final List<Map<String, dynamic>> policyCards;
 
   Duration get carouselDuration => Duration(
         seconds: carouselIntervalSeconds.clamp(1, 30),
@@ -114,6 +118,13 @@ class RuntimeAppConfig {
           : '1K+ Orders',
       instantUpiCheckout: map['instantUpiCheckout'] as bool? ?? true,
       emergencyMaintenance: map['emergencyMaintenance'] as bool? ?? false,
+      showDemoReviews: map['showDemoReviews'] as bool? ?? false,
+      policyCards: (map['policies'] is List)
+          ? (map['policies'] as List)
+              .whereType<Map>()
+              .map((m) => m.cast<String, dynamic>())
+              .toList()
+          : const [],
     );
   }
 }

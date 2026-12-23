@@ -46,6 +46,20 @@ class ProviderProfile {
   final String avatarUrl;
   final Uint8List? avatarBytes;
 
+  bool get hasBankAccount =>
+      bankName.trim().isNotEmpty &&
+      accountHolderName.trim().isNotEmpty &&
+      accountLast4.trim().isNotEmpty &&
+      ifscCode.trim().isNotEmpty;
+
+  /// Formats a bank account number or last-4 suffix as `XXXXXX1234`.
+  static String maskAccountNumber(String raw) {
+    final digits = raw.replaceAll(RegExp(r'\D'), '');
+    if (digits.isEmpty) return '';
+    if (digits.length <= 4) return 'XXXXXX$digits';
+    return '${'X' * (digits.length - 4)}${digits.substring(digits.length - 4)}';
+  }
+
   String get bankSummary {
     if (bankName.isEmpty && accountNumberMasked.isEmpty) {
       return 'Bank Account Not Linked';
@@ -57,7 +71,10 @@ class ProviderProfile {
   factory ProviderProfile.fromMap(String id, Map<String, dynamic> map) {
     final bank = (map['bankAccount'] as Map?)?.cast<String, dynamic>() ?? const {};
     final last4 = bank['accountLast4']?.toString() ?? '';
-    final masked = last4.isNotEmpty ? '••$last4' : '';
+    final serverMasked = bank['accountNumberMasked']?.toString() ?? '';
+    final masked = serverMasked.isNotEmpty
+        ? serverMasked
+        : (last4.isNotEmpty ? maskAccountNumber(last4) : '');
     final kyc = map['kycStatus']?.toString() ?? 'not_uploaded';
     final badge = switch (kyc) {
       'verified' => 'KYC & GSTIN Verified',

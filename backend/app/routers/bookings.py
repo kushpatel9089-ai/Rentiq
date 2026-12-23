@@ -1,8 +1,10 @@
 import secrets
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from typing import Any, Dict, List
 
+import httpx
 from fastapi import APIRouter, Depends, Header, HTTPException, Query, status
+from pydantic import BaseModel, Field
 from firebase_admin import firestore as fb_firestore
 
 from app.core.config import get_settings
@@ -43,6 +45,77 @@ ACTIVE_CONFLICT_STAGES = {
     "return_inspection",
     "overdue",
 }
+
+CANCELLABLE_STAGES = {
+    "requested",
+    "confirmed",
+    "qr_verified",
+    "pending_handover",
+    "out_for_delivery",
+    "in_transit",
+}
+
+
+class BookingExtendRequest(BaseModel):
+    newEndDate: str = Field(..., pattern="^\\d{4}-\\d{2}-\\d{2}$")
+
+
+def _initiate_cancel_refund(booking: Dict[str, Any], reason: str) -> Dict[str, Any]:
+    """Initiate Razorpay refund when configured, else queue manual user_refund."""
+    payment_status = str(booking.get("paymentStatus") or "").lower()
+    payment_id = str(booking.get("paymentGatewayPaymentId") or "").strip()
+    total_amount = max(0, int(booking.get("totalAmount") or booking.get("subtotal") or 0))
+    now = now_iso()
+
+    if payment_status != "paid" and not payment_id:
+        return {"refundStatus": "not_applicable", "refundAmount": 0, "refundId": ""}
+    if total_amount <= 0:
+        return {"refundStatus": "not_applicable", "refundAmount": 0, "refundId": ""}
+
+    settings = get_settings()
+    refund_id = ""
+    refund_status = "refund_pending"
+    if settings.razorpay_configured and payment_id:
+        try:
+            resp = httpx.post(
+                f"https://api.razorpay.com/v1/payments/{payment_id}/refund",
+                auth=(settings.razorpay_key_id.strip(), settings.razorpay_key_secret.strip()),
+                json={
+                    "amount": total_amount * 100,
+                    "notes": {
+                        "bookingId": booking.get("id", ""),
+                        "reason": reason[:200],
+                    },
+                },
+                timeout=15.0,
+            )
+            if resp.status_code in (200, 201):
+                refund_id = str(resp.json().get("id") or "")
+                refund_status = "refund_initiated"
+        except Exception:
+            refund_status = "refund_pending"
+
+    store.create_doc(
+        "transactions",
+        {
+            "refCode": f"#REF-{str(booking.get('id', '')).replace('RLX-', '')}",
+            "type": "user_refund",
+            "recipientName": booking.get("userName", "Renter"),
+            "recipientRole": "User Cancellation Refund",
+            "userId": booking.get("userId", ""),
+            "orderCode": f"Order {booking.get('orderCode', booking.get('id', ''))}",
+            "breakdown": ["Cancellation Refund (₹0 fee)", reason[:120]],
+            "netAmount": total_amount,
+            "status": "approved" if refund_status == "refund_initiated" else "pending",
+            "refundId": refund_id,
+            "createdAt": now,
+        },
+    )
+    return {
+        "refundStatus": refund_status,
+        "refundAmount": total_amount,
+        "refundId": refund_id,
+    }
 
 
 def _find_promo(promo_code: str | None) -> Dict[str, Any] | None:
@@ -370,24 +443,103 @@ def update_booking_client_status(
     if action == "cancel":
         if not (is_renter or is_admin):
             raise HTTPException(status_code=403, detail="Only renter or admin can cancel")
-        if booking.get("stage") in ("in_use", "completed", "cancelled"):
-            raise HTTPException(status_code=400, detail="Booking cannot be cancelled in its current stage")
-        reason = payload.reason or "Cancelled by renter"
+        current_stage = str(booking.get("stage") or "")
+        if current_stage not in CANCELLABLE_STAGES:
+            raise HTTPException(
+                status_code=400,
+                detail="Booking cannot be cancelled once delivered, completed, or already cancelled.",
+            )
+        reason = (payload.reason or "Cancelled by renter").strip()
+
+        if not get_settings().demo_mode:
+            db = get_db()
+            b_ref = db.collection("bookings").document(booking_id)
+            tx = db.transaction()
+
+            @fb_firestore.transactional
+            def _txn_cancel(transaction):
+                snap = b_ref.get(transaction=transaction)
+                if not snap.exists:
+                    raise HTTPException(status_code=404, detail="Booking not found")
+                latest = snap.to_dict() or {}
+                stage_now = str(latest.get("stage") or "")
+                if stage_now not in CANCELLABLE_STAGES:
+                    raise HTTPException(
+                        status_code=409,
+                        detail=f"Order already moved to '{stage_now}' and can no longer be cancelled.",
+                    )
+                tl = list(latest.get("timeline") or [])
+                if "cancelled" not in tl:
+                    tl.append("cancelled")
+                stl = dict(latest.get("statusTimeline") or {})
+                stl["cancelled"] = now
+                tsteps = build_tracking_steps_from_timeline(
+                    stage="cancelled",
+                    status_timeline=stl,
+                    cancellation_reason=reason,
+                )
+                transaction.update(
+                    b_ref,
+                    {
+                        "stage": "cancelled",
+                        "cancellationReason": reason,
+                        "cancellationFee": 0,
+                        "timeline": tl,
+                        "statusTimeline": stl,
+                        "trackingSteps": tsteps,
+                        "updatedAt": now,
+                    },
+                )
+                return {**latest, "id": booking_id}
+
+            booking = _txn_cancel(tx)
+            store.invalidate_cache("col:bookings")
+            store.invalidate_cache(f"doc:bookings:{booking_id}")
+
         status_timeline["cancelled"] = now
-        updates["stage"] = "cancelled"
-        updates["cancellationReason"] = reason
-        updates["statusTimeline"] = status_timeline
         if "cancelled" not in timeline:
             timeline.append("cancelled")
+        refund_info = _initiate_cancel_refund(booking, reason)
+        updates["stage"] = "cancelled"
+        updates["cancellationReason"] = reason
+        updates["cancellationFee"] = 0
+        updates["statusTimeline"] = status_timeline
+        updates["refundStatus"] = refund_info["refundStatus"]
+        updates["refundAmount"] = refund_info["refundAmount"]
+        if refund_info["refundId"]:
+            updates["refundId"] = refund_info["refundId"]
         _release_product_dates(booking)
         create_and_push_notification(
             recipient_uid=str(booking["providerId"]),
             target_role="provider",
             category="bookingRequest",
             title="Booking Cancelled",
-            body=f"Order {booking['orderCode']} was cancelled by {booking['userName']}.",
+            body=f"Order {booking['orderCode']} was cancelled by {booking['userName']}. Reason: {reason}.",
             target_route="/orders",
             ref_id=booking_id,
+        )
+        create_and_push_notification(
+            recipient_uid=str(booking["userId"]),
+            target_role="user",
+            category="refund",
+            title="Order Cancelled",
+            body=(
+                f"Order {booking['orderCode']} cancelled (₹0 fee). "
+                + (
+                    f"Refund of ₹{refund_info['refundAmount']:,} initiated."
+                    if refund_info["refundStatus"] == "refund_initiated"
+                    else (
+                        f"Refund of ₹{refund_info['refundAmount']:,} queued for processing."
+                        if refund_info["refundStatus"] == "refund_pending"
+                        else "No payment refund required."
+                    )
+                )
+            ),
+            target_route=f"/tracking/{booking_id}",
+            ref_id=booking_id,
+        )
+        store.add_audit(
+            f"Booking {booking.get('orderCode', booking_id)} cancelled ({reason}) • refund: {refund_info['refundStatus']}"
         )
     else:
         if not (is_provider or is_admin):
@@ -486,6 +638,112 @@ def update_booking_client_status(
     )
     updated = store.update_doc("bookings", booking_id, updates)
     return updated
+
+
+@router.post("/{booking_id}/extend")
+def extend_booking(
+    booking_id: str,
+    payload: BookingExtendRequest,
+    caller: Dict = Depends(verify_user_token),
+):
+    """Extend an active rental end date after verifying availability and recomputing pricing."""
+    booking = store.get_doc("bookings", booking_id)
+    if not booking:
+        raise HTTPException(status_code=404, detail="Booking not found")
+    uid = caller["uid"]
+    is_admin = caller.get("admin") is True or caller.get("role") in ALLOWED_ADMIN_ROLES
+    if not (is_admin or uid == booking.get("userId")):
+        raise HTTPException(status_code=403, detail="Only the renter or admin can extend this booking")
+    if booking.get("stage") in ("cancelled", "completed", "returned"):
+        raise HTTPException(status_code=400, detail="Cannot extend a cancelled or completed booking.")
+
+    current_end_iso = str(booking.get("endDateIso") or "")[:10]
+    start_iso = str(booking.get("startDateIso") or "")[:10]
+    if not current_end_iso or not start_iso:
+        raise HTTPException(status_code=400, detail="Booking dates are missing.")
+    if payload.newEndDate <= current_end_iso:
+        raise HTTPException(status_code=400, detail="New end date must be after the current end date.")
+
+    product_id = str(booking.get("productId") or "")
+    product = store.get_doc("products", product_id)
+    if not product:
+        raise HTTPException(status_code=404, detail="Product not found")
+
+    next_day = (datetime.strptime(current_end_iso, "%Y-%m-%d") + timedelta(days=1)).strftime("%Y-%m-%d")
+    extra_dates = enumerate_dates_iso(next_day, payload.newEndDate)
+    blocked = set(product.get("blockedDates") or [])
+    conflict_blocked = [d for d in extra_dates if d in blocked]
+    if conflict_blocked:
+        raise HTTPException(
+            status_code=409,
+            detail=f"Product is unavailable on: {', '.join(conflict_blocked[:5])}",
+        )
+
+    stock = max(1, int(product.get("stock", 1)))
+    qty = max(1, int(booking.get("quantity", 1)))
+    for other in store.list_collection("bookings"):
+        if other.get("id") == booking_id:
+            continue
+        if other.get("productId") != product_id or other.get("stage") not in ACTIVE_CONFLICT_STAGES:
+            continue
+        o_start = str(other.get("startDateIso") or "")
+        o_end = str(other.get("endDateIso") or o_start)
+        if o_start and dates_overlap(next_day, payload.newEndDate, o_start, o_end):
+            if int(other.get("quantity", 1)) + qty > stock:
+                raise HTTPException(
+                    status_code=409,
+                    detail="Selected extra dates are already booked by another renter.",
+                )
+
+    gst_rate, commission_pct = _get_pricing_rules(str(booking.get("providerId", "")))
+    quote = calculate_booking_quote(
+        product=product,
+        plan_type="days",
+        start_date_iso=start_iso,
+        end_date_iso=payload.newEndDate,
+        quantity=qty,
+        gst_rate_pct=gst_rate,
+        commission_pct=commission_pct,
+        promo=None,
+    )
+    old_total = int(booking.get("totalAmount") or 0)
+    extra_amount = max(0, int(quote["totalAmount"]) - old_total)
+    now = now_iso()
+
+    updated = store.update_doc(
+        "bookings",
+        booking_id,
+        {
+            "endDateIso": payload.newEndDate,
+            "endDate": _format_display_date(payload.newEndDate),
+            "days": quote["days"],
+            "planType": quote["planType"],
+            "durationUnits": quote["durationUnits"],
+            "subtotal": quote["subtotal"],
+            "baseSubtotal": quote["baseRent"],
+            "taxAmount": quote["taxAmount"],
+            "totalAmount": quote["totalAmount"],
+            "priceBreakdown": quote["priceBreakdown"],
+            "extensionExtraAmount": extra_amount,
+            "updatedAt": now,
+        },
+    )
+    existing_booked = list(product.get("bookedDates") or [])
+    store.update_doc(
+        "products",
+        product_id,
+        {"bookedDates": sorted(set(existing_booked + extra_dates)), "updatedAt": now},
+    )
+    create_and_push_notification(
+        recipient_uid=str(booking.get("providerId", "")),
+        target_role="provider",
+        category="bookingRequest",
+        title="Rental Extended",
+        body=f"{booking.get('userName', 'Renter')} extended {booking.get('orderCode', booking_id)} until {_format_display_date(payload.newEndDate)}.",
+        target_route="/orders",
+        ref_id=booking_id,
+    )
+    return {**(updated or {}), "extraAmount": extra_amount}
 
 
 def _release_product_dates(booking: Dict[str, Any]) -> None:

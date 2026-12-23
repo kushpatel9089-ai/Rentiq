@@ -8,6 +8,7 @@ import '../features/account/presentation/screens/help_support_screen.dart';
 import '../features/account/presentation/screens/kyc_verification_screen.dart';
 import '../features/account/presentation/screens/legal_document_screen.dart';
 import '../features/account/presentation/screens/manage_addresses_screen.dart';
+import '../features/account/presentation/screens/my_tickets_screen.dart';
 import '../features/account/presentation/screens/notification_settings_screen.dart';
 import '../features/account/presentation/screens/notifications_screen.dart';
 import '../features/account/presentation/screens/payment_methods_screen.dart';
@@ -35,6 +36,7 @@ import '../features/catalog/presentation/screens/categories_screen.dart';
 import '../features/catalog/presentation/screens/deals_list_screen.dart';
 import '../features/catalog/presentation/screens/home_screen.dart';
 import '../features/catalog/presentation/screens/product_details_screen.dart';
+import '../features/catalog/presentation/screens/product_not_available_screen.dart';
 import '../features/catalog/presentation/screens/search_filter_screen.dart';
 import '../features/catalog/presentation/screens/wishlist_screen.dart';
 import '../features/dashboard/presentation/provider_dashboard_screen.dart';
@@ -71,6 +73,7 @@ abstract final class AppRoutes {
   static const String deals = '/deals/:type';
   static const String search = '/search';
   static const String productDetails = '/product/:id';
+  static const String productNotAvailable = '/product-not-available';
   static const String rentalDuration = '/rental-duration/:id';
   static const String checkout = '/checkout';
   static const String payment = '/payment';
@@ -95,6 +98,7 @@ abstract final class AppRoutes {
   static const String tracking = '/tracking/:orderId';
   static const String review = '/review/:orderId';
   static const String support = '/support';
+  static const String myTickets = '/my-tickets';
   static const String chats = '/chats';
   static const String chatDetail = '/chat/:id';
   static const String rentalHistory = '/rental-history';
@@ -121,6 +125,22 @@ abstract final class AppRoutes {
   static const String providerBankAccount = '/provider-bank-account';
   static const String providerZones = '/provider-zones';
   static const String providerReviews = '/provider-reviews';
+
+  /// Centralized list of routes that intentionally hide the persistent bottom nav bar.
+  static const List<String> routesHidingBottomNav = [
+    profileBookings,
+    profileWishlist,
+    checkout,
+    payment,
+    confirmation,
+    tracking,
+    chatDetail,
+    productDetails,
+    productNotAvailable,
+    rentalDuration,
+    invoice,
+    myTickets,
+  ];
 }
 
 /// Exposes the Customer [StatefulNavigationShell] to child tab screens.
@@ -305,6 +325,7 @@ bool isGuestAllowedLocation(String matchedLocation) {
     AppRoutes.categories,
     AppRoutes.search,
     AppRoutes.deals,
+    AppRoutes.productNotAvailable,
     AppRoutes.support,
     AppRoutes.about,
   };
@@ -461,11 +482,13 @@ final GoRouter appRouter = GoRouter(
           builder: () => const ProfileSettingsScreen(),
           nestedRoutes: [
             GoRoute(
+              parentNavigatorKey: _rootNavigatorKey,
               path: 'bookings',
               builder: (context, state) =>
                   const MyRentalsScreen(openedFromProfile: true),
             ),
             GoRoute(
+              parentNavigatorKey: _rootNavigatorKey,
               path: 'wishlist',
               builder: (context, state) =>
                   const WishlistScreen(openedFromProfile: true),
@@ -496,9 +519,17 @@ final GoRouter appRouter = GoRouter(
     ),
     GoRoute(
       path: AppRoutes.productDetails,
-      builder: (context, state) => ProductDetailsScreen(
-        productId: state.pathParameters['id'] ?? 'macbook-pro-m3',
-      ),
+      builder: (context, state) {
+        final rawId = state.pathParameters['id']?.trim() ?? '';
+        if (rawId.isEmpty) {
+          return const ProductNotAvailableScreen();
+        }
+        return ProductDetailsScreen(productId: rawId);
+      },
+    ),
+    GoRoute(
+      path: AppRoutes.productNotAvailable,
+      builder: (context, state) => const ProductNotAvailableScreen(),
     ),
     GoRoute(
       path: AppRoutes.rentalDuration,
@@ -597,6 +628,10 @@ final GoRouter appRouter = GoRouter(
     GoRoute(
       path: AppRoutes.support,
       builder: (context, state) => const HelpSupportScreen(),
+    ),
+    GoRoute(
+      path: AppRoutes.myTickets,
+      builder: (context, state) => const MyTicketsScreen(),
     ),
     GoRoute(
       path: AppRoutes.chats,

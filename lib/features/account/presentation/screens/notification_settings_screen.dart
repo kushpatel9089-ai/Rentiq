@@ -65,13 +65,6 @@ class NotificationSettingsScreen extends ConsumerWidget {
                             value: prefs.promotionalAlerts,
                             onChanged: notifier.togglePromotionalAlerts,
                           ),
-                          SettingsSwitchTile(
-                            title: 'SMS Status Alerts',
-                            subtitle:
-                                'Critical booking OTPs and deposit release SMS.',
-                            value: prefs.smsUpdates,
-                            onChanged: notifier.toggleSmsUpdates,
-                          ),
                         ],
                       ),
                     ],

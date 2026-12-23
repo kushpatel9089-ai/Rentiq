@@ -116,6 +116,38 @@ class _LocationPickerSheetState extends State<_LocationPickerSheet> {
 
   Future<void> _handleUseCurrentLocation() async {
     if (_detecting) return;
+
+    // Show short explanation before triggering the OS permission prompt.
+    if (widget.detectLocationOverride == null) {
+      final proceed = await showDialog<bool>(
+        context: context,
+        builder: (dCtx) => AlertDialog(
+          backgroundColor: AppColors.surface,
+          shape: const RoundedRectangleBorder(borderRadius: AppRadius.brLg),
+          title: Text('Use your location?', style: AppTypography.sectionTitle()),
+          content: Text(
+            'Rentiq uses your location to show products near you. Only your city name is saved.',
+            style: AppTypography.bodySmall(color: AppColors.textSecondary),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.of(dCtx).pop(false),
+              child: const Text('Not now'),
+            ),
+            FilledButton(
+              style: FilledButton.styleFrom(
+                backgroundColor: AppColors.primaryBlue,
+                foregroundColor: AppColors.surface,
+              ),
+              onPressed: () => Navigator.of(dCtx).pop(true),
+              child: const Text('Allow'),
+            ),
+          ],
+        ),
+      );
+      if (proceed != true || !mounted) return;
+    }
+
     setState(() {
       _detecting = true;
       _errorText = null;
@@ -124,6 +156,9 @@ class _LocationPickerSheetState extends State<_LocationPickerSheet> {
       final detector =
           widget.detectLocationOverride ?? LocationService.detectCurrentLocation;
       final detected = await detector();
+      final supported = widget.allCities
+          .where((c) => c.toLowerCase() == detected.city.toLowerCase())
+          .firstOrNull;
       final subtitle = detected.subtitleLabel.isNotEmpty
           ? detected.subtitleLabel
           : '${detected.city}, India';
@@ -136,13 +171,69 @@ class _LocationPickerSheetState extends State<_LocationPickerSheet> {
         _detecting = false;
         _detectedSubtitle = subtitle;
       });
-      Navigator.of(context).pop(detected.city);
+      if (supported == null && widget.detectLocationOverride == null) {
+        setState(() {
+          _errorText =
+              'Detected "${detected.city}", which is not in our supported list yet. Please choose a nearby city below.';
+        });
+        return;
+      }
+      Navigator.of(context).pop(supported ?? detected.city);
     } on LocationServiceException catch (e) {
       if (!mounted) return;
       setState(() {
         _detecting = false;
         _errorText = e.message;
       });
+      if (e.code == 'PERMISSION_DENIED_FOREVER') {
+        await showDialog<void>(
+          context: context,
+          builder: (dCtx) => AlertDialog(
+            backgroundColor: AppColors.surface,
+            title: const Text('Permission Required'),
+            content: const Text(
+              'Location permission is permanently denied. Open app settings to allow location, or pick your city manually.',
+            ),
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.of(dCtx).pop(),
+                child: const Text('Choose manually'),
+              ),
+              FilledButton(
+                onPressed: () {
+                  Navigator.of(dCtx).pop();
+                  LocationService.openAppSettings();
+                },
+                child: const Text('Open settings'),
+              ),
+            ],
+          ),
+        );
+      } else if (e.code == 'LOCATION_DISABLED') {
+        await showDialog<void>(
+          context: context,
+          builder: (dCtx) => AlertDialog(
+            backgroundColor: AppColors.surface,
+            title: const Text('Location Services Off'),
+            content: const Text(
+              'Turn on GPS / Location services to detect your city automatically, or pick your city manually.',
+            ),
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.of(dCtx).pop(),
+                child: const Text('Choose manually'),
+              ),
+              FilledButton(
+                onPressed: () {
+                  Navigator.of(dCtx).pop();
+                  LocationService.openLocationSettings();
+                },
+                child: const Text('Open location settings'),
+              ),
+            ],
+          ),
+        );
+      }
     } catch (_) {
       if (!mounted) return;
       setState(() {

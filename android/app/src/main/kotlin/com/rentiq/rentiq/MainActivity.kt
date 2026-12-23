@@ -2,7 +2,10 @@ package com.rentiq.rentiq
 
 import android.Manifest
 import android.content.Context
+import android.content.Intent
 import android.content.pm.PackageManager
+import android.net.Uri
+import android.provider.Settings
 import android.location.Address
 import android.location.Geocoder
 import android.location.Location
@@ -39,6 +42,21 @@ class MainActivity : FlutterActivity() {
                 }
                 "getCurrentLocation" -> {
                     handleGetCurrentLocation(result)
+                }
+                "openAppSettings" -> {
+                    val intent = Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS).apply {
+                        data = Uri.fromParts("package", packageName, null)
+                        addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                    }
+                    runCatching { startActivity(intent) }
+                    result.success(true)
+                }
+                "openLocationSettings" -> {
+                    val intent = Intent(Settings.ACTION_LOCATION_SOURCE_SETTINGS).apply {
+                        addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                    }
+                    runCatching { startActivity(intent) }
+                    result.success(true)
                 }
                 else -> result.notImplemented()
             }

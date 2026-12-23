@@ -135,10 +135,12 @@ class WishlistScreen extends ConsumerWidget {
           ),
         ),
       ),
-      bottomNavigationBar: AppBottomNav(
-        currentIndex: openedFromProfile ? 3 : 2,
-        onTap: (index) => navigateCustomerTab(context, index),
-      ),
+      bottomNavigationBar: openedFromProfile
+          ? null
+          : AppBottomNav(
+              currentIndex: 2,
+              onTap: (index) => navigateCustomerTab(context, index),
+            ),
       ),
     );
   }

@@ -82,6 +82,12 @@ service cloud.firestore {
       allow write: if isAdmin();
     }
 
+    // Legal documents (Terms & Conditions, Privacy Policy, Rental Terms)
+    match /legal/{docId} {
+      allow read: if true;
+      allow write: if isAdmin();
+    }
+
     // Catalog, banners, sales, FAQs & promos
     match /categories/{categoryId} {
       allow read: if true;
@@ -183,6 +189,13 @@ service cloud.firestore {
         && request.resource.data.get('kycStatus', 'not_uploaded') in ['not_uploaded', 'not_submitted', 'kyc_pending', 'pending']
       );
       allow update, delete: if isAdmin();
+
+      // Strictly private provider documents (encrypted bank account blob).
+      // Written exclusively by Render API; readable only by owner or admin.
+      match /private/{docId} {
+        allow read: if isAdmin() || isOwner(providerId);
+        allow write: if false;
+      }
     }
 
     // Bookings & invoices (created/mutated exclusively by Render API transactions)

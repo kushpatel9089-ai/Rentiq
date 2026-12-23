@@ -351,17 +351,36 @@ class BookingDraftNotifier extends Notifier<BookingDraft> {
     }
 
     if (state.planType != RentalPlanType.days) {
-      if (state.startDate != null && _sameDay(d, state.startDate!)) {
-        state = state.copyWith(clearStartDate: true, clearEndDate: true);
+      // Allow freely extending/shortening end date even after auto-conversion
+      // to Week/Month — never lock the user onto a fixed 7-day or 30-day span.
+      final curStart = state.startDate;
+      if (curStart == null || editingStart) {
+        if (curStart != null && _sameDay(d, curStart)) {
+          state = state.copyWith(clearStartDate: true, clearEndDate: true);
+          return null;
+        }
+        final curEnd = state.endDate;
+        final nextEnd = (curEnd != null && curEnd.isAfter(d))
+            ? curEnd
+            : d.add(const Duration(days: 1));
+        if (!rangeHasUnavailableDates(d, nextEnd)) {
+          final days = nextEnd.difference(d).inDays;
+          final autoPlan = switch (autoPricingUnitForDays(days)) {
+            PricingUnit.month => RentalPlanType.month,
+            PricingUnit.week => RentalPlanType.week,
+            PricingUnit.day => RentalPlanType.days,
+          };
+          state = state.copyWith(planType: autoPlan, startDate: d, endDate: nextEnd);
+          return null;
+        }
+        state = state.copyWith(
+          planType: RentalPlanType.days,
+          startDate: d,
+          clearEndDate: true,
+        );
         return null;
       }
-      final span = state.planType == RentalPlanType.week ? 7 : 30;
-      final candidateEnd = d.add(Duration(days: span));
-      if (rangeHasUnavailableDates(d, candidateEnd)) {
-        return 'Selected plan span includes unavailable dates.';
-      }
-      state = state.copyWith(startDate: d, endDate: candidateEnd);
-      return null;
+      // Otherwise fall through to normal end-date extension/shortening logic below!
     }
 
     final currentStart = state.startDate;
@@ -485,7 +504,14 @@ class BookingDraftNotifier extends Notifier<BookingDraft> {
     if (rangeHasUnavailableDates(normStart, normEnd)) {
       return 'Date range contains unavailable or booked dates.';
     }
+    final days = normEnd.difference(normStart).inDays;
+    final autoPlan = switch (autoPricingUnitForDays(days)) {
+      PricingUnit.month => RentalPlanType.month,
+      PricingUnit.week => RentalPlanType.week,
+      PricingUnit.day => RentalPlanType.days,
+    };
     state = state.copyWith(
+      planType: autoPlan,
       startDate: normStart,
       endDate: normEnd,
     );

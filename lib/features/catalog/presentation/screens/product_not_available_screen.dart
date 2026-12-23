@@ -40,7 +40,7 @@ class ProductNotAvailableScreen extends ConsumerWidget {
           onPressed: () => popOrGo(context, AppRoutes.home),
         ),
         title: Text(
-          'Item Unavailable',
+          'No Product Is There',
           style: AppTypography.appBarTitle(),
         ),
       ),
@@ -78,7 +78,7 @@ class ProductNotAvailableScreen extends ConsumerWidget {
                     ),
                     const SizedBox(height: 20),
                     Text(
-                      'Product Not Available',
+                      'No Product Is There',
                       textAlign: TextAlign.center,
                       style: AppTypography.headlineMedium(),
                     ),
@@ -103,9 +103,7 @@ class ProductNotAvailableScreen extends ConsumerWidget {
                         ),
                         icon: const Icon(Icons.explore_outlined, size: 20),
                         label: Text(
-                          categoryName != null && categoryName!.trim().isNotEmpty
-                              ? 'Browse similar in $categoryName'
-                              : 'Browse similar products',
+                          'Browse products',
                           style: AppTypography.button(),
                           overflow: TextOverflow.ellipsis,
                         ),

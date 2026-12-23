@@ -1118,33 +1118,54 @@ class HomeTrendingItemCard extends StatelessWidget {
 
 /// "Transparent prices / Zero Surprises" Rentiq policy carousel using clean icons (no copied artwork).
 class HomeHighlightCarousel extends StatelessWidget {
-  const HomeHighlightCarousel({super.key});
+  const HomeHighlightCarousel({
+    super.key,
+    this.policyCards = const [],
+  });
+
+  final List<Map<String, dynamic>> policyCards;
+
+  static const _defaults = [
+    (
+      title: 'Low Security Deposit',
+      desc:
+          'Transparent refundable deposits returned quickly after item inspection.',
+      svgAsset: AppAssets.policySafeSvg,
+      accent: AppColors.primaryBlue,
+    ),
+    (
+      title: 'Doorstep Delivery',
+      desc:
+          'Track your delivery and pickup live with flexible time slots.',
+      svgAsset: AppAssets.policyParcelSvg,
+      accent: AppColors.walletBadgeAccent,
+    ),
+    (
+      title: 'Zero Hidden Charges',
+      desc:
+          'Every fee and discount is broken down clearly before you confirm.',
+      svgAsset: AppAssets.policyMagnifierSvg,
+      accent: AppColors.accentPurple,
+    ),
+  ];
 
   @override
   Widget build(BuildContext context) {
-    const items = [
-      (
-        title: 'Low Security Deposit',
-        desc:
-            'Transparent refundable deposits returned quickly after item inspection.',
-        icon: Icons.verified_user_outlined,
-        accent: AppColors.accentOrange,
-      ),
-      (
-        title: 'Doorstep Delivery',
-        desc:
-            'Track your delivery and pickup live with flexible time slots.',
-        icon: Icons.local_shipping_outlined,
-        accent: AppColors.accentGreen,
-      ),
-      (
-        title: 'No Hidden Charges',
-        desc:
-            'Every fee and discount is broken down clearly before you confirm.',
-        icon: Icons.receipt_long_outlined,
-        accent: AppColors.accentPurple,
-      ),
-    ];
+    final items = List.generate(_defaults.length, (idx) {
+      final def = _defaults[idx];
+      final override = idx < policyCards.length ? policyCards[idx] : null;
+      return (
+        title: (override?['title']?.toString().trim().isNotEmpty == true)
+            ? override!['title'].toString().trim()
+            : def.title,
+        desc: (override?['description']?.toString().trim().isNotEmpty == true)
+            ? override!['description'].toString().trim()
+            : def.desc,
+        imageUrl: override?['imageUrl']?.toString().trim() ?? '',
+        svgAsset: def.svgAsset,
+        accent: def.accent,
+      );
+    });
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -1183,7 +1204,7 @@ class HomeHighlightCarousel extends StatelessWidget {
         ),
         const SizedBox(height: 12),
         SizedBox(
-          height: 238,
+          height: 244,
           child: ListView.separated(
             scrollDirection: Axis.horizontal,
             padding: AppSpacing.screenPadding,
@@ -1223,17 +1244,28 @@ class HomeHighlightCarousel extends StatelessWidget {
                       ),
                     ),
                     const SizedBox(height: 10),
-                    Container(
-                      width: 56,
-                      height: 56,
-                      decoration: BoxDecoration(
-                        color: AppColors.tintForAccent(
-                          item.accent,
-                          strength: 0.14,
-                        ),
-                        borderRadius: AppRadius.brLg,
+                    Align(
+                      alignment: Alignment.bottomRight,
+                      child: SizedBox(
+                        width: 74,
+                        height: 74,
+                        child: item.imageUrl.startsWith('http')
+                            ? ClipRRect(
+                                borderRadius: AppRadius.brLg,
+                                child: HighQualityImage(
+                                  source: item.imageUrl,
+                                  width: 74,
+                                  height: 74,
+                                  fit: BoxFit.contain,
+                                ),
+                              )
+                            : SvgPicture.asset(
+                                item.svgAsset,
+                                width: 74,
+                                height: 74,
+                                fit: BoxFit.contain,
+                              ),
                       ),
-                      child: Icon(item.icon, size: 30, color: item.accent),
                     ),
                   ],
                 ),
@@ -1246,8 +1278,9 @@ class HomeHighlightCarousel extends StatelessWidget {
   }
 }
 
-/// "Served more than N orders" centered heading + horizontal live Firestore reviews carousel.
-class HomeReviewsCarousel extends StatelessWidget {
+/// "Served more than N orders" centered heading + auto-advancing animated
+/// reviews slider (~4s/slide, pauses on touch/drag, looping, dot indicators).
+class HomeReviewsCarousel extends StatefulWidget {
   const HomeReviewsCarousel({
     super.key,
     required this.ordersLabel,
@@ -1258,7 +1291,55 @@ class HomeReviewsCarousel extends StatelessWidget {
   final List<Map<String, dynamic>> reviews;
 
   @override
+  State<HomeReviewsCarousel> createState() => _HomeReviewsCarouselState();
+}
+
+class _HomeReviewsCarouselState extends State<HomeReviewsCarousel> {
+  late final PageController _pageCtrl;
+  Timer? _autoTimer;
+  int _activeIndex = 0;
+  bool _userDragging = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _pageCtrl = PageController(viewportFraction: 0.84);
+    _startTimer();
+  }
+
+  @override
+  void didUpdateWidget(covariant HomeReviewsCarousel oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.reviews.length != widget.reviews.length) {
+      if (_activeIndex >= widget.reviews.length) _activeIndex = 0;
+      _startTimer();
+    }
+  }
+
+  void _startTimer() {
+    _autoTimer?.cancel();
+    if (widget.reviews.length <= 1) return;
+    _autoTimer = Timer.periodic(const Duration(seconds: 4), (_) {
+      if (!mounted || _userDragging || !_pageCtrl.hasClients) return;
+      final next = (_activeIndex + 1) % widget.reviews.length;
+      _pageCtrl.animateToPage(
+        next,
+        duration: const Duration(milliseconds: 520),
+        curve: Curves.easeInOutCubic,
+      );
+    });
+  }
+
+  @override
+  void dispose() {
+    _autoTimer?.cancel();
+    _pageCtrl.dispose();
+    super.dispose();
+  }
+
+  @override
   Widget build(BuildContext context) {
+    final reviews = widget.reviews;
     if (reviews.isEmpty) return const SizedBox.shrink();
     return Column(
       children: [
@@ -1273,7 +1354,7 @@ class HomeReviewsCarousel extends StatelessWidget {
                 ).copyWith(fontSize: 22, fontWeight: FontWeight.w800),
               ),
               Text(
-                ordersLabel,
+                widget.ordersLabel,
                 style: AppTypography.headlineLarge(
                   color: AppColors.ordersAccentOrange,
                 ).copyWith(fontSize: 24, fontWeight: FontWeight.w800),
@@ -1283,94 +1364,152 @@ class HomeReviewsCarousel extends StatelessWidget {
         ),
         const SizedBox(height: 14),
         SizedBox(
-          height: 174,
-          child: ListView.separated(
-            scrollDirection: Axis.horizontal,
-            padding: AppSpacing.screenPadding,
-            itemCount: reviews.length,
-            separatorBuilder: (_, _) => const SizedBox(width: 12),
-            itemBuilder: (_, idx) {
-              final r = reviews[idx];
-              final rating = ((r['rating'] as num?)?.toDouble() ?? 5.0)
-                  .round()
-                  .clamp(1, 5);
-              final comment = r['comment']?.toString() ?? '';
-              final author = r['userName']?.toString() ?? 'Rentiq User';
-              final city = r['city']?.toString() ?? '';
-              final cat = r['categoryName']?.toString() ?? 'Verified Rental';
-              final meta = city.isNotEmpty ? '$city • $cat' : cat;
-              final isGoogle =
-                  (r['source']?.toString().toLowerCase() ?? '') == 'google';
+          height: 186,
+          child: Listener(
+            onPointerDown: (_) => _userDragging = true,
+            onPointerUp: (_) => _userDragging = false,
+            onPointerCancel: (_) => _userDragging = false,
+            child: PageView.builder(
+              controller: _pageCtrl,
+              itemCount: reviews.length,
+              onPageChanged: (i) {
+                if (mounted) setState(() => _activeIndex = i);
+              },
+              itemBuilder: (_, idx) {
+                final r = reviews[idx];
+                final rating = ((r['rating'] as num?)?.toDouble() ?? 5.0)
+                    .round()
+                    .clamp(1, 5);
+                final comment = r['comment']?.toString() ?? '';
+                final author = (r['reviewerName'] ?? r['userName'])?.toString() ??
+                    'Rentiq User';
+                final city = r['city']?.toString() ?? '';
+                final cat =
+                    (r['category'] ?? r['categoryName'])?.toString() ??
+                        'Verified Rental';
+                final meta = city.isNotEmpty ? '$city • $cat' : cat;
+                final isGoogle =
+                    (r['source']?.toString().toLowerCase() ?? '') == 'google';
+                final isDemo = r['isDemo'] == true;
 
-              return Container(
-                width: 268,
-                padding: const EdgeInsets.all(16),
-                decoration: BoxDecoration(
-                  color: AppColors.surface,
-                  borderRadius: AppRadius.brXl,
-                  boxShadow: AppShadows.cardSubtle,
-                  border: Border.all(color: AppColors.borderLight),
-                ),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Row(
+                return Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 6),
+                  child: Container(
+                    padding: const EdgeInsets.all(16),
+                    decoration: BoxDecoration(
+                      color: AppColors.surface,
+                      borderRadius: AppRadius.brXl,
+                      boxShadow: AppShadows.cardSubtle,
+                      border: Border.all(color: AppColors.borderLight),
+                    ),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        if (isGoogle)
-                          SvgPicture.asset(
-                            AppAssets.googleGSvg,
-                            width: 18,
-                            height: 18,
-                          )
-                        else
-                          const Icon(
-                            Icons.verified_rounded,
-                            size: 18,
-                            color: AppColors.primaryBlue,
+                        Row(
+                          children: [
+                            if (isGoogle)
+                              SvgPicture.asset(
+                                AppAssets.googleGSvg,
+                                width: 18,
+                                height: 18,
+                              )
+                            else
+                              const Icon(
+                                Icons.verified_rounded,
+                                size: 18,
+                                color: AppColors.primaryBlue,
+                              ),
+                            const SizedBox(width: 8),
+                            ...List.generate(
+                              5,
+                              (s) => Icon(
+                                s < rating
+                                    ? Icons.star_rounded
+                                    : Icons.star_outline_rounded,
+                                size: 17,
+                                color: AppColors.ratingGold,
+                              ),
+                            ),
+                            if (isDemo) ...[
+                              const Spacer(),
+                              Container(
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 7,
+                                  vertical: 2,
+                                ),
+                                decoration: const BoxDecoration(
+                                  color: AppColors.surfaceMuted,
+                                  borderRadius: AppRadius.brPill,
+                                ),
+                                child: Text(
+                                  'Sample review',
+                                  style: AppTypography.caption(
+                                    color: AppColors.textMuted,
+                                  ).copyWith(
+                                    fontSize: 9.5,
+                                    fontWeight: FontWeight.w600,
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ],
+                        ),
+                        const SizedBox(height: 10),
+                        Expanded(
+                          child: Text(
+                            comment,
+                            maxLines: 3,
+                            overflow: TextOverflow.ellipsis,
+                            style: AppTypography.body(
+                              color: AppColors.textPrimary,
+                            ).copyWith(fontSize: 13, height: 1.38),
                           ),
-                        const SizedBox(width: 8),
-                        ...List.generate(
-                          5,
-                          (s) => Icon(
-                            s < rating
-                                ? Icons.star_rounded
-                                : Icons.star_outline_rounded,
-                            size: 17,
-                            color: AppColors.ratingGold,
+                        ),
+                        const SizedBox(height: 8),
+                        Text(
+                          author,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style:
+                              AppTypography.cardTitle().copyWith(fontSize: 13),
+                        ),
+                        Text(
+                          meta,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: AppTypography.caption(
+                            color: AppColors.textMuted,
                           ),
                         ),
                       ],
                     ),
-                    const SizedBox(height: 10),
-                    Expanded(
-                      child: Text(
-                        comment,
-                        maxLines: 3,
-                        overflow: TextOverflow.ellipsis,
-                        style: AppTypography.body(
-                          color: AppColors.textPrimary,
-                        ).copyWith(fontSize: 13, height: 1.38),
-                      ),
-                    ),
-                    const SizedBox(height: 8),
-                    Text(
-                      author,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: AppTypography.cardTitle().copyWith(fontSize: 13),
-                    ),
-                    Text(
-                      meta,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: AppTypography.caption(color: AppColors.textMuted),
-                    ),
-                  ],
-                ),
-              );
-            },
+                  ),
+                );
+              },
+            ),
           ),
         ),
+        if (reviews.length > 1) ...[
+          const SizedBox(height: 10),
+          Row(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: List.generate(reviews.length, (idx) {
+              final active = idx == _activeIndex;
+              return AnimatedContainer(
+                duration: const Duration(milliseconds: 220),
+                margin: const EdgeInsets.symmetric(horizontal: 3),
+                width: active ? 18 : 6,
+                height: 6,
+                decoration: BoxDecoration(
+                  color: active
+                      ? AppColors.primaryBlue
+                      : AppColors.borderSubtle,
+                  borderRadius: AppRadius.brPill,
+                ),
+              );
+            }),
+          ),
+        ],
       ],
     );
   }

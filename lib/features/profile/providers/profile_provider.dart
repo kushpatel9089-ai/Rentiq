@@ -99,18 +99,37 @@ class ProfileNotifier extends Notifier<ProviderProfile> {
     final last4 = cleanDigits.length >= 4
         ? cleanDigits.substring(cleanDigits.length - 4)
         : cleanDigits;
-    await ref.read(apiClientProvider).patch(
+    final payloadBank = <String, dynamic>{
+      'bankName': bankName,
+      'holderName': holderName,
+      'ifscCode': ifscCode,
+      'upiId': upiId,
+    };
+    if (cleanDigits.isNotEmpty) {
+      // Sent over HTTPS to the Render API, which AES-256-GCM encrypts it
+      // into providers/{uid}/private/bank and persists only the masked suffix publicly.
+      payloadBank['accountNumber'] = cleanDigits;
+      payloadBank['accountLast4'] = last4;
+    }
+    final resp = await ref.read(apiClientProvider).patch(
           '/providers/me',
-          body: {
-            'bankAccount': {
-              'bankName': bankName,
-              'holderName': holderName,
-              'accountLast4': last4,
-              'ifscCode': ifscCode,
-              'upiId': upiId,
-            },
-          },
+          body: {'bankAccount': payloadBank},
         );
+    final bankResp =
+        (resp['bankAccount'] as Map?)?.cast<String, dynamic>() ?? const {};
+    final nextLast4 = bankResp['accountLast4']?.toString() ?? last4;
+    final nextMasked = bankResp['accountNumberMasked']?.toString() ??
+        (nextLast4.isNotEmpty
+            ? ProviderProfile.maskAccountNumber(nextLast4)
+            : state.accountNumberMasked);
+    state = state.copyWith(
+      bankName: bankResp['bankName']?.toString() ?? bankName,
+      accountHolderName: bankResp['holderName']?.toString() ?? holderName,
+      accountLast4: nextLast4,
+      accountNumberMasked: nextMasked,
+      ifscCode: bankResp['ifscCode']?.toString() ?? ifscCode,
+      upiId: bankResp['upiId']?.toString() ?? upiId,
+    );
   }
 
   Future<void> updatePickupZones({

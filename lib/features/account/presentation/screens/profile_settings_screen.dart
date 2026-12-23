@@ -446,7 +446,7 @@ class ProfileSettingsScreen extends ConsumerWidget {
                                     icon: Icons.confirmation_number_outlined,
                                     label: 'My Tickets',
                                     onTap: () =>
-                                        context.push(AppRoutes.support),
+                                        context.push(AppRoutes.myTickets),
                                   ),
                                 ],
                               ),

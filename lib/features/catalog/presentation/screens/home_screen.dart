@@ -75,40 +75,6 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
     return AppColors.fromHex(slide.accentColorHex, fallback);
   }
 
-  Future<void> _pickRentalDates() async {
-    final now = DateTime.now();
-    final today = DateTime(now.year, now.month, now.day);
-    final current = ref.read(selectedHomeDateRangeProvider);
-    final picked = await showDateRangePicker(
-      context: context,
-      firstDate: today,
-      lastDate: today.add(const Duration(days: 365)),
-      initialDateRange: current ??
-          DateTimeRange(
-            start: today.add(const Duration(days: 1)),
-            end: today.add(const Duration(days: 3)),
-          ),
-      builder: (ctx, child) => Theme(
-        data: Theme.of(ctx).copyWith(
-          colorScheme: Theme.of(ctx).colorScheme.copyWith(
-                primary: AppColors.primaryBlue,
-                onPrimary: AppColors.surface,
-              ),
-        ),
-        child: child ?? const SizedBox.shrink(),
-      ),
-    );
-    if (picked == null) return;
-    final start = DateTime(picked.start.year, picked.start.month, picked.start.day);
-    final rawEnd = DateTime(picked.end.year, picked.end.month, picked.end.day);
-    final safeEnd = rawEnd.isAfter(start)
-        ? rawEnd
-        : start.add(const Duration(days: 1));
-    ref
-        .read(selectedHomeDateRangeProvider.notifier)
-        .setRange(DateTimeRange(start: start, end: safeEnd));
-  }
-
   Future<void> _openCityPicker() async {
     final current = ref.read(selectedCityProvider);
     final picked = await showCityPickerSheet(context, currentCity: current);
@@ -135,7 +101,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
           launchUrl(uri, mode: LaunchMode.externalApplication);
         }
       case BannerNavType.none:
-        break;
+        context.push(AppRoutes.productNotAvailable);
     }
   }
 
@@ -153,7 +119,6 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
     final runtimeConfig =
         ref.watch(runtimeAppConfigProvider).value ?? const RuntimeAppConfig();
     final selectedCity = ref.watch(selectedCityProvider);
-    final dateRange = ref.watch(selectedHomeDateRangeProvider);
     final categoriesAsync = ref.watch(categoriesProvider);
     final bannersAsync = ref.watch(bannersProvider);
     final productsAsync = ref.watch(productsProvider);
@@ -233,72 +198,41 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                                 : AppColors.transparent,
                             surfaceTintColor: AppColors.transparent,
                             titleSpacing: AppSpacing.screenH,
-                            title: _isCompactHeader
-                                ? Row(
-                                    children: [
-                                      Flexible(
-                                        child: HomeLocationPill(
-                                          city: selectedCity,
-                                          onTap: _openCityPicker,
-                                          compact: true,
-                                        ),
-                                      ),
-                                      const SizedBox(width: 8),
-                                      Expanded(
-                                        child: HomeDateSelectorCard(
-                                          dateRange: dateRange,
-                                          onTap: _pickRentalDates,
-                                          compact: true,
-                                        ),
-                                      ),
-                                    ],
-                                  )
-                                : Row(
-                                    children: [
-                                      Flexible(
-                                        child: HomeLocationPill(
-                                          city: selectedCity,
-                                          onTap: _openCityPicker,
-                                        ),
-                                      ),
-                                      const Spacer(),
-                                      HomeCircleAction(
-                                        icon: Icons.search_rounded,
-                                        semanticLabel: 'Search rentals',
-                                        onTap: () {
-                                          ref
-                                              .read(
-                                                searchFilterProvider.notifier,
-                                              )
-                                              .applyCategoryRoute(null);
-                                          context.push(AppRoutes.search);
-                                        },
-                                      ),
-                                      const SizedBox(width: 8),
-                                      HomeCircleAction(
-                                        icon: Icons.shopping_cart_outlined,
-                                        semanticLabel: 'My orders and cart',
-                                        badgeCount: activeBookingsCount,
-                                        onTap: () =>
-                                            navigateCustomerTab(context, 1),
-                                      ),
-                                    ],
+                            title: Row(
+                              children: [
+                                Flexible(
+                                  child: HomeLocationPill(
+                                    city: selectedCity,
+                                    onTap: _openCityPicker,
+                                    compact: _isCompactHeader,
                                   ),
+                                ),
+                                const Spacer(),
+                                HomeCircleAction(
+                                  icon: Icons.search_rounded,
+                                  semanticLabel: 'Search rentals',
+                                  onTap: () {
+                                    ref
+                                        .read(searchFilterProvider.notifier)
+                                        .applyCategoryRoute(null);
+                                    context.push(AppRoutes.search);
+                                  },
+                                ),
+                                const SizedBox(width: 8),
+                                HomeCircleAction(
+                                  icon: Icons.shopping_cart_outlined,
+                                  semanticLabel: 'My orders and cart',
+                                  badgeCount: activeBookingsCount,
+                                  onTap: () => navigateCustomerTab(context, 1),
+                                ),
+                              ],
+                            ),
                           ),
                           SliverToBoxAdapter(
                             child: Column(
                               crossAxisAlignment: CrossAxisAlignment.start,
                               children: [
-                                const SizedBox(height: 6),
-                                // Full-width "Select rental dates" card
-                                Padding(
-                                  padding: AppSpacing.screenPadding,
-                                  child: HomeDateSelectorCard(
-                                    dateRange: dateRange,
-                                    onTap: _pickRentalDates,
-                                  ),
-                                ),
-                                const SizedBox(height: 16),
+                                const SizedBox(height: 8),
                                 // Auto-advancing banner carousel with next-slide peek
                                 if (bannersAsync.isLoading && slides.isEmpty)
                                   const Padding(
@@ -481,7 +415,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                                           final product = popularRentals[index];
                                           return HomeTrendingItemCard(
                                             product: product,
-                                            dateRange: dateRange,
+                                            dateRange: null,
                                             isWishlisted:
                                                 wishlist.contains(product.id),
                                             onTap: () => context.push(
@@ -501,7 +435,9 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                                 ),
                                 const SizedBox(height: 28),
                                 // "Transparent prices / Zero Surprises" policy carousel
-                                const HomeHighlightCarousel(),
+                                HomeHighlightCarousel(
+                                  policyCards: runtimeConfig.policyCards,
+                                ),
                                 if (topReviews.isNotEmpty) ...[
                                   const SizedBox(height: 28),
                                   // "Served more than N orders" + live reviews carousel

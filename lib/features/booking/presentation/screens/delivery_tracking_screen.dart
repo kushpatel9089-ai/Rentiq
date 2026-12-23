@@ -9,6 +9,7 @@ import '../../../../core/constants/app_spacing.dart';
 import '../../../../core/services/api_client.dart';
 import '../../../../core/theme/app_colors.dart';
 import '../../../../core/theme/app_typography.dart';
+import '../../../../core/utils/currency_formatter.dart';
 import '../../../../core/utils/responsive.dart';
 import '../../../../core/widgets/app_header_bar.dart';
 import '../../../../core/widgets/high_quality_image.dart';
@@ -17,6 +18,7 @@ import '../../../../core/widgets/rentiq_loader.dart';
 import '../../../../core/widgets/state_views.dart';
 import '../../../../core/widgets/status_timeline.dart';
 import '../../../../routes.dart';
+import '../../domain/booking.dart';
 import '../providers/booking_provider.dart';
 
 /// Screen 17: Server-driven Delivery Tracking with lazy API sync on open.
@@ -35,6 +37,16 @@ class DeliveryTrackingScreen extends ConsumerStatefulWidget {
 
 class _DeliveryTrackingScreenState
     extends ConsumerState<DeliveryTrackingScreen> {
+  bool _isCancelling = false;
+
+  static const List<String> _cancelReasons = [
+    'Changed my mind',
+    'Found a better option',
+    'Ordered by mistake',
+    'Delivery taking too long',
+    'Other',
+  ];
+
   @override
   void initState() {
     super.initState();
@@ -47,6 +59,155 @@ class _DeliveryTrackingScreenState
             .get('/bookings/${Uri.encodeComponent(cleanId)}/live')
             .catchError((_) => <String, dynamic>{}),
       );
+    }
+  }
+
+  Future<void> _confirmCancelOrder(RentalBooking booking) async {
+    if (_isCancelling || !booking.canCancel) return;
+    String selectedReason = _cancelReasons.first;
+    final noteCtrl = TextEditingController();
+    var submitting = false;
+
+    final confirmed = await showDialog<bool>(
+      context: context,
+      barrierDismissible: !submitting,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setDialogState) => AlertDialog(
+          backgroundColor: AppColors.surface,
+          title: Text(
+            'Cancel Order ${booking.orderCode.isNotEmpty ? booking.orderCode : booking.id}?',
+            style: AppTypography.cardTitle().copyWith(fontSize: 16),
+          ),
+          content: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Container(
+                  width: double.infinity,
+                  padding: const EdgeInsets.all(10),
+                  decoration: BoxDecoration(
+                    color: AppColors.lavenderPayable,
+                    borderRadius: BorderRadius.circular(10),
+                  ),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        'Cancellation Fee: ₹0',
+                        style: AppTypography.caption(
+                          color: AppColors.primaryBlue,
+                        ).copyWith(fontWeight: FontWeight.w700),
+                      ),
+                      const SizedBox(height: 2),
+                      Text(
+                        booking.totalPaid > 0
+                            ? 'Refund summary: ${CurrencyFormatter.format(booking.totalPaid)} will be initiated to your original payment method.'
+                            : 'No payment refund is required for this order.',
+                        style: AppTypography.caption(
+                          color: AppColors.textSecondary,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                const SizedBox(height: 12),
+                Text(
+                  'Select a reason:',
+                  style: AppTypography.caption(color: AppColors.textPrimary)
+                      .copyWith(fontWeight: FontWeight.w700),
+                ),
+                const SizedBox(height: 6),
+                Wrap(
+                  spacing: 6,
+                  runSpacing: 6,
+                  children: [
+                    for (final reason in _cancelReasons)
+                      ChoiceChip(
+                        label: Text(reason),
+                        selected: selectedReason == reason,
+                        onSelected: submitting
+                            ? null
+                            : (_) =>
+                                setDialogState(() => selectedReason = reason),
+                        selectedColor: AppColors.lavenderPayable,
+                        labelStyle: AppTypography.caption(
+                          color: selectedReason == reason
+                              ? AppColors.primaryBlue
+                              : AppColors.textPrimary,
+                        ),
+                      ),
+                  ],
+                ),
+                const SizedBox(height: 10),
+                TextField(
+                  controller: noteCtrl,
+                  enabled: !submitting,
+                  maxLines: 2,
+                  decoration: const InputDecoration(
+                    hintText: 'Optional note...',
+                    border: OutlineInputBorder(),
+                    isDense: true,
+                  ),
+                ),
+              ],
+            ),
+          ),
+          actions: [
+            TextButton(
+              onPressed: submitting ? null : () => Navigator.of(ctx).pop(false),
+              child: const Text('Keep Order'),
+            ),
+            ElevatedButton(
+              style: ElevatedButton.styleFrom(
+                backgroundColor: AppColors.dangerRed,
+                foregroundColor: AppColors.textOnDark,
+              ),
+              onPressed: submitting
+                  ? null
+                  : () {
+                      setDialogState(() => submitting = true);
+                      Navigator.of(ctx).pop(true);
+                    },
+              child: const Text('Confirm Cancel'),
+            ),
+          ],
+        ),
+      ),
+    );
+
+    final note = noteCtrl.text.trim();
+    noteCtrl.dispose();
+    if (confirmed != true || !mounted) return;
+
+    final fullReason =
+        note.isNotEmpty ? '$selectedReason — $note' : selectedReason;
+    setState(() => _isCancelling = true);
+    try {
+      await ref.read(apiClientProvider).patch(
+        '/bookings/${Uri.encodeComponent(booking.id)}/status',
+        body: {
+          'action': 'cancel',
+          'reason': fullReason,
+        },
+      );
+      ref.invalidate(bookingsProvider);
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text(
+            'Order cancelled successfully. Refund status updated on your timeline.',
+          ),
+        ),
+      );
+    } catch (e) {
+      ref.invalidate(bookingsProvider);
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Unable to cancel order: $e')),
+      );
+    } finally {
+      if (mounted) setState(() => _isCancelling = false);
     }
   }
 
@@ -327,25 +488,58 @@ class _DeliveryTrackingScreenState
                           top: BorderSide(color: AppColors.borderLight),
                         ),
                       ),
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
+                      child: Row(
                         children: [
-                          Text(
-                            '${booking.product.name} • ${booking.id}',
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: AppTypography.cardTitle().copyWith(
-                              fontSize: 13.5,
-                              fontWeight: FontWeight.w700,
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(
+                                  '${booking.product.name} • ${booking.id}',
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: AppTypography.cardTitle().copyWith(
+                                    fontSize: 13.5,
+                                    fontWeight: FontWeight.w700,
+                                  ),
+                                ),
+                                const SizedBox(height: 2),
+                                Text(
+                                  '$startStr - $endStr',
+                                  style: AppTypography.bodySmall(
+                                    color: AppColors.textSecondary,
+                                  ).copyWith(fontSize: 12),
+                                ),
+                              ],
                             ),
                           ),
-                          const SizedBox(height: 2),
-                          Text(
-                            '$startStr - $endStr',
-                            style: AppTypography.bodySmall(
-                              color: AppColors.textSecondary,
-                            ).copyWith(fontSize: 12),
-                          ),
+                          if (booking.canCancel && !booking.isCancelled) ...[
+                            const SizedBox(width: 12),
+                            OutlinedButton(
+                              style: OutlinedButton.styleFrom(
+                                foregroundColor: AppColors.dangerRed,
+                                side: const BorderSide(
+                                  color: AppColors.dangerRed,
+                                ),
+                                shape: RoundedRectangleBorder(
+                                  borderRadius: BorderRadius.circular(999),
+                                ),
+                              ),
+                              onPressed: _isCancelling
+                                  ? null
+                                  : () => _confirmCancelOrder(booking),
+                              child: _isCancelling
+                                  ? const SizedBox(
+                                      width: 16,
+                                      height: 16,
+                                      child: CircularProgressIndicator(
+                                        strokeWidth: 2,
+                                        color: AppColors.dangerRed,
+                                      ),
+                                    )
+                                  : const Text('Cancel Order'),
+                            ),
+                          ],
                         ],
                       ),
                     ),

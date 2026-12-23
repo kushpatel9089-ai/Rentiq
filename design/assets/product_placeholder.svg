@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 240 240" width="240" height="240">
+  <rect width="240" height="240" rx="28" fill="#F1F3F7"/>
+  <rect x="64" y="68" width="112" height="92" rx="14" fill="#FFFFFF" stroke="#DDE1EB" stroke-width="3"/>
+  <path d="M64 134 L96 104 L126 132 L146 112 L176 142 V146 C176 153.7 169.7 160 162 160 H78 C70.3 160 64 153.7 64 146 Z" fill="#E8EEFF"/>
+  <circle cx="98" cy="96" r="10" fill="#B5A9EB"/>
+  <text x="120" y="190" text-anchor="middle" font-family="Inter, Arial, sans-serif" font-size="13" font-weight="600" fill="#6B6B73">No Image Available</text>
+</svg>

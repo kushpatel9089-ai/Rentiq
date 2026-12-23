@@ -1,11 +1,10 @@
-import 'package:cached_network_image/cached_network_image.dart';
 import 'package:material_ui/material_ui.dart';
 import '../theme/app_colors.dart';
+import 'product_image.dart';
 
 /// Unified high-quality image renderer for local assets and remote URLs.
-/// Uses `FilterQuality.high`, preserves aspect ratios with [fit], calculates
-/// `cacheWidth` / `memCacheWidth` from the device pixel ratio, and wraps network
-/// images in [CachedNetworkImage] with placeholder & error states.
+/// Delegates network & missing/empty rendering to [ProductImage] for
+/// `FilterQuality.high`, 10-second timeout, inline loader, and crisp SVG fallback.
 class HighQualityImage extends StatelessWidget {
   const HighQualityImage({
     super.key,
@@ -37,87 +36,34 @@ class HighQualityImage extends StatelessWidget {
     return trimmed.startsWith('http://') || trimmed.startsWith('https://');
   }
 
-  Widget _buildFallback({double? boxWidth, double? boxHeight}) {
-    return Container(
-      width: boxWidth,
-      height: boxHeight,
-      color: backgroundColor,
-      alignment: Alignment.center,
-      child: Icon(
-        fallbackIcon,
-        color: errorIconColor,
-      ),
-    );
-  }
-
   @override
   Widget build(BuildContext context) {
     final trimmedSource = source.trim();
-    if (trimmedSource.isEmpty) {
-      return _buildFallback(boxWidth: width, boxHeight: height);
+    if (_isNetwork || trimmedSource.isEmpty) {
+      return ProductImage(
+        source: trimmedSource,
+        width: width,
+        height: height,
+        fit: fit,
+        alignment:
+            alignment is Alignment ? alignment as Alignment : Alignment.center,
+        backgroundColor: backgroundColor,
+      );
     }
 
     final dpr = MediaQuery.devicePixelRatioOf(context);
-
     return LayoutBuilder(
       builder: (context, constraints) {
-        final double? targetLogicalWidth =
-            (width != null && width!.isFinite)
-                ? width
-                : (constraints.hasBoundedWidth && constraints.maxWidth.isFinite
-                    ? constraints.maxWidth
-                    : null);
-        final double? targetLogicalHeight =
-            (height != null && height!.isFinite)
-                ? height
-                : (constraints.hasBoundedHeight && constraints.maxHeight.isFinite
-                    ? constraints.maxHeight
-                    : null);
+        final double? targetLogicalWidth = (width != null && width!.isFinite)
+            ? width
+            : (constraints.hasBoundedWidth && constraints.maxWidth.isFinite
+                ? constraints.maxWidth
+                : null);
         final int? targetCacheWidth = (targetLogicalWidth != null &&
                 targetLogicalWidth.isFinite &&
                 targetLogicalWidth > 0)
             ? (targetLogicalWidth * dpr).round().clamp(1, 2000)
             : null;
-        final int? targetCacheHeight = (targetLogicalHeight != null &&
-                targetLogicalHeight.isFinite &&
-                targetLogicalHeight > 0)
-            ? (targetLogicalHeight * dpr).round().clamp(1, 2000)
-            : null;
-
-        if (_isNetwork) {
-          return CachedNetworkImage(
-            imageUrl: trimmedSource,
-            width: width,
-            height: height,
-            fit: fit,
-            alignment:
-                alignment is Alignment ? alignment as Alignment : Alignment.center,
-            filterQuality: FilterQuality.high,
-            fadeInDuration: const Duration(milliseconds: 180),
-            // Cap disk & memory decode sizes cleanly without distorting aspect ratio.
-            maxWidthDiskCache: targetCacheWidth,
-            maxHeightDiskCache: targetCacheHeight,
-            memCacheWidth: targetCacheWidth,
-            placeholder: (_, _) => Container(
-              width: width,
-              height: height,
-              color: backgroundColor,
-              alignment: Alignment.center,
-              child: SizedBox(
-                width: 18,
-                height: 18,
-                child: CircularProgressIndicator(
-                  strokeWidth: 2,
-                  color: progressColor,
-                ),
-              ),
-            ),
-            errorWidget: (_, _, _) => _buildFallback(
-              boxWidth: width,
-              boxHeight: height,
-            ),
-          );
-        }
 
         return Image.asset(
           trimmedSource,
@@ -128,9 +74,12 @@ class HighQualityImage extends StatelessWidget {
           filterQuality: FilterQuality.high,
           cacheWidth: targetCacheWidth,
           semanticLabel: semanticLabel,
-          errorBuilder: (_, _, _) => _buildFallback(
-            boxWidth: width,
-            boxHeight: height,
+          errorBuilder: (_, _, _) => ProductImage(
+            source: '',
+            width: width,
+            height: height,
+            fit: fit,
+            backgroundColor: backgroundColor,
           ),
         );
       },

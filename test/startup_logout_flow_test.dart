@@ -253,7 +253,7 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.byType(HomeScreen), findsOneWidget);
       expect(find.byType(FloatingRentiqNav), findsOneWidget);
-      expect(find.text('Select rental dates'), findsOneWidget);
+      expect(find.text('Select rental dates'), findsNothing);
       expect(find.textContaining('Hello,'), findsNothing);
     },
   );

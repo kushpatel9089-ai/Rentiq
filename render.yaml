@@ -46,3 +46,5 @@ services:
         value: "90"
       - key: CRON_SECRET
         sync: false
+      - key: BANK_ENCRYPTION_KEY
+        sync: false

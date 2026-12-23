@@ -7,6 +7,13 @@ abstract final class AppAssets {
   // Brand & Vector Icons (present in repo)
   static const String rentiqLogo = '$_providerBase/rentiq_logo.png';
   static const String rentiqLogoFull = '$_providerBase/rentiq_logo_full.png';
+  static const String productPlaceholderSvg =
+      '$_providerBase/product_placeholder.svg';
+  static const String policySafeSvg = '$_providerBase/policy/policy_safe.svg';
+  static const String policyParcelSvg =
+      '$_providerBase/policy/policy_parcel.svg';
+  static const String policyMagnifierSvg =
+      '$_providerBase/policy/policy_magnifier.svg';
   static const String googleGSvg = 'assets/icons/google_g.svg';
   static const String upiLogoSvg = 'assets/icons/upi_logo.svg';
 
