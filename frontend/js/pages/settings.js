@@ -8,7 +8,6 @@ import { escapeHtml, formatDateIST } from '../utils/format.js';
 if (!requireAuth()) throw new Error('Unauthorized');
 
 let audience = 'all_users';
-let allAuditLogs = [];
 let sessionsUnsub = null;
 let sessionsPollTimer = null;
 
@@ -36,15 +35,6 @@ async function loadSettings() {
     if (c.minSecurityDeposit) document.getElementById('ctrlMinDeposit').value = String(c.minSecurityDeposit);
     document.getElementById('lastModifiedText').textContent =
       `Last modified: ${data.settings?.lastModifiedText || '—'} by ${data.settings?.lastModifiedBy || 'Admin'}`;
-
-    allAuditLogs = data.auditLogs || [];
-    const auditList = document.getElementById('auditLogList');
-    auditList.innerHTML = allAuditLogs.length
-      ? allAuditLogs
-          .slice(0, 6)
-          .map((l) => `<div class="audit-item">• ${escapeHtml(l.message)} · <span style="color:var(--text-muted);">${escapeHtml(l.ago || formatDateIST(l.createdAt, true))}</span></div>`)
-          .join('')
-      : `<div class="audit-item" style="color:var(--text-muted);">No audit entries yet.</div>`;
 
     initRealtimeSessions();
   } catch (err) {
@@ -152,18 +142,6 @@ window.addEventListener('pagehide', () => {
   if (sessionsUnsub) sessionsUnsub();
   if (sessionsPollTimer) clearInterval(sessionsPollTimer);
 });
-
-document.getElementById('viewAllLogsBtn').onclick = () => {
-  openModal({
-    title: 'Full Security Audit Log',
-    bodyHtml: `
-      <div style="max-height:300px;overflow-y:auto;">
-        ${allAuditLogs.map((l) => `<div class="audit-item" style="border-bottom:1px solid var(--border-subtle);padding:8px 0;">• ${escapeHtml(l.message)} <span style="color:var(--text-muted);">(${escapeHtml(l.ago || formatDateIST(l.createdAt, true))})</span></div>`).join('') || '<div style="color:var(--text-muted);">No audit logs.</div>'}
-      </div>
-    `,
-    confirmLabel: 'Close',
-  });
-};
 
 function getControlsPayload() {
   return {
