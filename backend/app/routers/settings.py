@@ -119,7 +119,7 @@ def delete_promo(promo_id: str, admin: Dict = Depends(require_roles(["super_admi
 
 
 @router.post("/notifications/broadcast")
-def send_broadcast(payload: BroadcastRequest, _admin: Dict = Depends(verify_admin_token)):
+def send_broadcast(payload: BroadcastRequest, _admin: Dict = Depends(require_roles(["support_lead", "kyc_officer"]))):
     settings = get_settings()
     notif = store.create_doc("notifications", {
         **payload.model_dump(),

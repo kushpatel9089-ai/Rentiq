@@ -61,6 +61,13 @@ def list_users(
     }
 
 
+def _csv_safe(val):
+    s = "" if val is None else str(val)
+    if s and s[0] in ("=", "+", "-", "@", "\t", "\r"):
+        return f"'{s}"
+    return s
+
+
 @router.get("/export")
 def export_users_csv(_admin: Dict = Depends(verify_admin_token)):
     items = store.list_collection("users")
@@ -69,9 +76,9 @@ def export_users_csv(_admin: Dict = Depends(verify_admin_token)):
     writer.writerow(["ID", "Name", "Email", "Phone", "City", "KYC Status", "Active Rentals", "Deposit Held", "Trust Score", "Status"])
     for u in items:
         writer.writerow([
-            u.get("id"), u.get("name"), u.get("email"), u.get("phone"),
-            u.get("city"), u.get("kycStatus"), u.get("activeRentalsCount", 0),
-            u.get("depositHeld", 0), u.get("trustScore", 0), u.get("status"),
+            _csv_safe(u.get("id")), _csv_safe(u.get("name")), _csv_safe(u.get("email")), _csv_safe(u.get("phone")),
+            _csv_safe(u.get("city")), _csv_safe(u.get("kycStatus")), _csv_safe(u.get("activeRentalsCount", 0)),
+            _csv_safe(u.get("depositHeld", 0)), _csv_safe(u.get("trustScore", 0)), _csv_safe(u.get("status")),
         ])
     buf.seek(0)
     return StreamingResponse(
@@ -346,10 +353,11 @@ def delete_user_and_account(user_id: str, _admin: Dict = Depends(require_roles([
 
 
 @router.get("/{user_id}/kyc-docs")
-def get_user_kyc_docs(user_id: str, _admin: Dict = Depends(verify_admin_token)):
+def get_user_kyc_docs(user_id: str, admin: Dict = Depends(require_roles(["kyc_officer"]))):
     user = store.get_doc("users", user_id)
     if not user:
         raise HTTPException(status_code=404, detail="User not found")
+    store.add_audit(f"Admin {admin.get('email', admin.get('uid', 'admin'))} viewed legacy kyc-docs for user {user_id}")
     docs = user.get("kycDocs") or {
         "aadhaarFront": user.get("aadhaarFront", ""),
         "panCard": user.get("panCard", ""),

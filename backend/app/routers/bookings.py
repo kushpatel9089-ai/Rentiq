@@ -920,10 +920,7 @@ def list_bookings(
     limit: int = Query(default=10, ge=1, le=50),
     _admin: Dict = Depends(verify_admin_token),
 ):
-    all_bookings = [
-        apply_lazy_tracking_advance(b, send_notifications=False)
-        for b in filter_by_month(store.list_collection("bookings"), month)
-    ]
+    all_bookings = list(filter_by_month(store.list_collection("bookings"), month))
     items = list(all_bookings)
     if tab == "pending_handover":
         items = [b for b in items if b.get("stage") in ("pending_handover", "qr_verified", "requested", "confirmed")]

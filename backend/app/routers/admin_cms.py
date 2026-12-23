@@ -176,7 +176,7 @@ def delete_promo(promo_id: str, _admin: Dict = Depends(require_roles(["super_adm
 @router.post("/notifications/send")
 def send_targeted_notification(
     payload: TargetedNotificationRequest,
-    _admin: Dict = Depends(verify_admin_token),
+    _admin: Dict = Depends(require_roles(["support_lead", "kyc_officer"])),
 ):
     """Send targeted notification to a user UID or audience cohort with optional FCM push."""
     if payload.recipientUid:

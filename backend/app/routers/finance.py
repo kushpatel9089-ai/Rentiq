@@ -134,6 +134,13 @@ def update_financial_rules(payload: FinancialRulesUpdate, _admin: Dict = Depends
     return {"rules": rules}
 
 
+def _csv_safe(val):
+    s = "" if val is None else str(val)
+    if s and s[0] in ("=", "+", "-", "@", "\t", "\r"):
+        return f"'{s}"
+    return s
+
+
 @router.get("/gst-report")
 def download_gst_report(
     month: str = Query(default="all"),
@@ -145,8 +152,8 @@ def download_gst_report(
     writer.writerow(["Reference", "Recipient", "Role", "Order", "Net Amount (INR)", "Status", "Created At"])
     for t in items:
         writer.writerow([
-            t.get("refCode"), t.get("recipientName"), t.get("recipientRole"),
-            t.get("orderCode"), t.get("netAmount"), t.get("status"), t.get("createdAt", ""),
+            _csv_safe(t.get("refCode")), _csv_safe(t.get("recipientName")), _csv_safe(t.get("recipientRole")),
+            _csv_safe(t.get("orderCode")), _csv_safe(t.get("netAmount")), _csv_safe(t.get("status")), _csv_safe(t.get("createdAt", "")),
         ])
     buf.seek(0)
     return StreamingResponse(

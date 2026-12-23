@@ -119,7 +119,9 @@ async function initRealtimeSessions() {
       if (auth.currentUser) {
         const mod = await import('https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js');
         const db = mod.getFirestore(auth.app);
-        const qRef = mod.collection(db, 'admin_sessions');
+        const qRef = mod.query
+          ? mod.query(mod.collection(db, 'admin_sessions'), mod.where('revoked', '==', false), mod.limit(20))
+          : mod.collection(db, 'admin_sessions');
         sessionsUnsub = mod.onSnapshot(
           qRef,
           (snap) => {

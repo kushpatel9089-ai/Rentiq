@@ -2,7 +2,7 @@ import { APP_CONFIG } from './config.js';
 
 const SESSION_MAX_MS = 12 * 60 * 60 * 1000; // 12 hours default hard session TTL (overridden by server expiresAt)
 const DEFAULT_IDLE_MINS = 30;
-const HEARTBEAT_MS = 60 * 1000;
+const HEARTBEAT_MS = 5 * 60 * 1000; // 5 min heartbeat to protect Firestore free-tier quota
 
 let firebaseAuthInstance = null;
 let authChannel = null;
