@@ -445,13 +445,16 @@ def verify_login(request: Request, admin: Dict = Depends(verify_admin_token)):
     uid = admin.get("uid", "")
     email = admin.get("email", "")
     fallback_name = email.split("@")[0] if email else "Admin"
-    profile = store.get_doc("admins", uid) or {}
+    try:
+        profile = store.get_doc("admins", uid) or {}
+    except Exception:
+        profile = {}
     return {
         "authenticated": True,
         "uid": uid,
         "email": email,
         "name": profile.get("name") or admin.get("name") or fallback_name,
-        "avatarUrl": profile.get("avatarUrl") or admin.get("picture", "../assets/images/avatars/farhan.svg"),
+        "avatarUrl": profile.get("avatarUrl") or admin.get("picture", ""),
         "role": admin.get("role", "super_admin"),
     }
 
@@ -461,12 +464,15 @@ def get_me(admin: Dict = Depends(verify_admin_token)):
     uid = admin.get("uid", "")
     email = admin.get("email", "")
     fallback_name = email.split("@")[0] if email else "Admin"
-    profile = store.get_doc("admins", uid) or {}
+    try:
+        profile = store.get_doc("admins", uid) or {}
+    except Exception:
+        profile = {}
     return {
         "uid": uid,
         "email": email,
         "name": profile.get("name") or admin.get("name") or fallback_name,
-        "avatarUrl": profile.get("avatarUrl") or admin.get("picture", "../assets/images/avatars/farhan.svg"),
+        "avatarUrl": profile.get("avatarUrl") or admin.get("picture", ""),
         "role": admin.get("role", "super_admin"),
     }
 

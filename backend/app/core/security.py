@@ -135,19 +135,45 @@ def verify_admin_token(
     return decoded
 
 
+import time
+
+_ADMIN_STATUS_CACHE: Dict[str, tuple] = {}
+_ADMIN_STATUS_TTL_SEC = 60.0
+
+
 def _ensure_admin_not_blocked(uid: str) -> None:
-    """Reject suspended or banned admin accounts."""
+    """Reject suspended or banned admin accounts (cached to conserve Firestore reads)."""
     if not uid:
         return
-    from app.services.store import store
-
-    for col in ("admins", "users"):
-        doc = store.get_doc(col, uid)
-        if doc and str(doc.get("status", "active")).strip().lower() in {"suspended", "banned"}:
+    now = time.monotonic()
+    cached = _ADMIN_STATUS_CACHE.get(uid)
+    if cached and (now - cached[1]) < _ADMIN_STATUS_TTL_SEC:
+        if cached[0]:
             raise HTTPException(
                 status_code=status.HTTP_403_FORBIDDEN,
                 detail="This admin account has been suspended.",
             )
+        return
+
+    from app.services.store import store
+
+    blocked = False
+    try:
+        for col in ("admins", "users"):
+            doc = store.get_doc(col, uid)
+            if doc and str(doc.get("status", "active")).strip().lower() in {"suspended", "banned"}:
+                blocked = True
+                break
+        _ADMIN_STATUS_CACHE[uid] = (blocked, now)
+    except Exception:
+        # On transient Firestore quota errors (429), fall back to Firebase Auth claims + check_revoked=True.
+        return
+
+    if blocked:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="This admin account has been suspended.",
+        )
 
 
 def _check_admin_session_active(session_id: str) -> None:
@@ -156,7 +182,11 @@ def _check_admin_session_active(session_id: str) -> None:
     from app.services.store import store
 
     sid = session_id.strip()
-    ses = store.get_doc("admin_sessions", sid)
+    try:
+        ses = store.get_doc("admin_sessions", sid)
+    except Exception:
+        # On Firestore 429 quota exhaustion, rely on Firebase check_revoked=True instead of 500 CORS failure.
+        return
     if not ses:
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,

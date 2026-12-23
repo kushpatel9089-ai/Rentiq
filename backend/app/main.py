@@ -80,12 +80,30 @@ async def security_and_logging_middleware(request: Request, call_next):
 
 
 @app.exception_handler(Exception)
-async def global_exception_handler(_request: Request, exc: Exception):
+async def global_exception_handler(request: Request, exc: Exception):
     logger.exception("Unhandled exception: %s", exc)
-    content = {"detail": "Internal server error"}
-    if settings.app_env != "production":
-        content["error"] = str(exc)
-    return JSONResponse(status_code=500, content=content)
+    err_text = str(exc)
+    is_quota = "ResourceExhausted" in type(exc).__name__ or "Quota exceeded" in err_text or "429" in err_text
+    if is_quota:
+        content = {"detail": "Firestore daily free-tier quota exceeded (429). Wait for quota reset or upgrade to Blaze plan."}
+        status_code = 503
+    else:
+        content = {"detail": "Internal server error"}
+        if settings.app_env != "production":
+            content["error"] = err_text
+        status_code = 500
+    headers = {}
+    origin = request.headers.get("origin", "")
+    if origin and (
+        origin in settings.cors_origin_list
+        or origin.endswith(".web.app")
+        or origin.endswith(".firebaseapp.com")
+        or origin.startswith("http://localhost")
+        or origin.startswith("http://127.0.0.1")
+    ):
+        headers["Access-Control-Allow-Origin"] = origin
+        headers["Access-Control-Allow-Credentials"] = "true"
+    return JSONResponse(status_code=status_code, content=content, headers=headers)
 
 
 @app.get("/health")
