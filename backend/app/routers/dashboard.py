@@ -3,21 +3,24 @@ from typing import Any, Dict, List
 from fastapi import APIRouter, Depends, Query
 
 from app.core.security import verify_admin_token
-from app.services.store import filter_by_month, store
+from app.services.store import IST, filter_by_month, store
 
 router = APIRouter(prefix="/dashboard", tags=["Dashboard"])
 
 
 def _parse_dt(iso_str: str) -> datetime:
     try:
-        return datetime.fromisoformat(str(iso_str).replace("Z", "+00:00"))
+        dt = datetime.fromisoformat(str(iso_str).replace("Z", "+00:00"))
+        if dt.tzinfo is None:
+            dt = dt.replace(tzinfo=timezone.utc)
+        return dt.astimezone(IST)
     except Exception:
-        return datetime.now(timezone.utc)
+        return datetime.now(IST)
 
 
 def _build_dynamic_chart(bookings: List[Dict[str, Any]], rng: str, month: str, commission_pct: float) -> Dict[str, Any]:
-    """Compute chart bars/lines directly from Firestore bookings."""
-    now = datetime.now(timezone.utc)
+    """Compute chart bars/lines directly from Firestore bookings in IST."""
+    now = datetime.now(IST)
     if month != "all":
         labels = ["Week 1", "Week 2", "Week 3", "Week 4"]
         buckets = [[0, 0, 0] for _ in range(4)]

@@ -1,5 +1,5 @@
 from concurrent.futures import ThreadPoolExecutor
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 import time
 from typing import Any, Dict, List, Optional, Tuple
 import uuid
@@ -8,6 +8,26 @@ from app.core.config import get_settings
 from app.core.firebase import get_db
 
 _EXECUTOR = ThreadPoolExecutor(max_workers=8)
+IST = timezone(timedelta(hours=5, minutes=30))
+
+
+def to_ist(raw: Any) -> Optional[datetime]:
+    """Parse an ISO string or datetime and convert to Asia/Kolkata (IST, UTC+05:30)."""
+    if not raw:
+        return None
+    if isinstance(raw, datetime):
+        dt = raw if raw.tzinfo else raw.replace(tzinfo=timezone.utc)
+        return dt.astimezone(IST)
+    text = str(raw).strip()
+    if not text:
+        return None
+    try:
+        dt = datetime.fromisoformat(text.replace("Z", "+00:00"))
+        if dt.tzinfo is None:
+            dt = dt.replace(tzinfo=timezone.utc)
+        return dt.astimezone(IST)
+    except Exception:
+        return None
 
 
 def now_iso() -> str:
@@ -15,10 +35,19 @@ def now_iso() -> str:
 
 
 def filter_by_month(items: List[Dict[str, Any]], month: str) -> List[Dict[str, Any]]:
-    """Filter collection items whose createdAt ISO string starts with YYYY-MM."""
+    """Filter collection items whose createdAt timestamp falls in YYYY-MM (IST)."""
     if not month or month == "all":
         return items
-    return [x for x in items if str(x.get("createdAt", "")).startswith(month)]
+    out = []
+    for x in items:
+        raw = x.get("createdAt", "")
+        dt_ist = to_ist(raw)
+        if dt_ist is not None:
+            if dt_ist.strftime("%Y-%m") == month:
+                out.append(x)
+        elif str(raw).startswith(month):
+            out.append(x)
+    return out
 
 
 def paginate_items(items: List[Dict[str, Any]], page: int = 1, limit: int = 10) -> Dict[str, Any]:

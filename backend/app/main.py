@@ -54,7 +54,7 @@ app.add_middleware(GZipMiddleware, minimum_size=500)
 app.add_middleware(
     CORSMiddleware,
     allow_origins=settings.cors_origin_list,
-    allow_origin_regex=r"^https?://(localhost|127\.0\.0\.1)(:\d+)?$|^https://rentiq-[a-z0-9-]+\.(web\.app|firebaseapp\.com)$",
+    allow_origin_regex=r"^https?://(localhost|127\.0\.0\.1)(:\d+)?$",
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],
@@ -96,10 +96,9 @@ async def global_exception_handler(request: Request, exc: Exception):
     origin = request.headers.get("origin", "")
     if origin and (
         origin in settings.cors_origin_list
-        or origin.endswith(".web.app")
-        or origin.endswith(".firebaseapp.com")
-        or origin.startswith("http://localhost")
-        or origin.startswith("http://127.0.0.1")
+        or origin.startswith("http://localhost:")
+        or origin.startswith("http://127.0.0.1:")
+        or origin in ("http://localhost", "http://127.0.0.1")
     ):
         headers["Access-Control-Allow-Origin"] = origin
         headers["Access-Control-Allow-Credentials"] = "true"

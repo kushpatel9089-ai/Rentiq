@@ -51,7 +51,8 @@ def _parse_iso(raw: Any) -> Optional[datetime]:
 def _fmt_label(dt: Optional[datetime], fallback: str = "Pending") -> str:
     if not dt:
         return fallback
-    return dt.strftime("%d %b, %I:%M %p")
+    ist_dt = dt.astimezone(timezone(timedelta(hours=5, minutes=30)))
+    return ist_dt.strftime("%d %b, %I:%M %p IST")
 
 
 def compute_target_schedule(

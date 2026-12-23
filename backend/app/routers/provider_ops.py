@@ -418,19 +418,60 @@ def admin_process_withdrawal(
     if payload.status == "failed" and prev_status != "failed":
         prov_id = str(wd.get("providerId", ""))
         amt = int(wd.get("amount", 0))
-        wallet = store.get_doc("wallets", prov_id) or {"availableBalance": 0, "totalWithdrawn": 0}
-        store.set_doc(
-            "wallets",
-            prov_id,
-            {
-                "availableBalance": int(wallet.get("availableBalance", 0)) + amt,
-                "totalWithdrawn": max(0, int(wallet.get("totalWithdrawn", 0)) - amt),
-                "updatedAt": now,
-            },
-            merge=True,
-        )
+        ledger_entry = {
+            "id": f"LDG-REF-{withdrawal_id}",
+            "type": "credit",
+            "category": "withdrawal_refund",
+            "title": f"Refund: Failed Withdrawal ({wd.get('transactionId', withdrawal_id)})",
+            "amount": amt,
+            "status": "completed",
+            "createdAt": now,
+        }
+        if not get_settings().demo_mode:
+            db = get_db()
+            wd_ref = db.collection("withdrawals").document(withdrawal_id)
+            wallet_ref = db.collection("wallets").document(prov_id)
+            ledger_ref = wallet_ref.collection("ledger").document(ledger_entry["id"])
 
-    updated = store.update_doc("withdrawals", withdrawal_id, updates)
+            @fb_firestore.transactional
+            def _refund_txn(transaction):
+                snap = wd_ref.get(transaction=transaction)
+                if not snap.exists:
+                    raise HTTPException(status_code=404, detail="Withdrawal request not found")
+                cur_wd = snap.to_dict() or {}
+                if cur_wd.get("status") == "failed":
+                    return cur_wd
+                w_snap = wallet_ref.get(transaction=transaction)
+                w_data = w_snap.to_dict() or {} if w_snap.exists else {}
+                transaction.set(
+                    wallet_ref,
+                    {
+                        "availableBalance": int(w_data.get("availableBalance", 0)) + amt,
+                        "totalWithdrawn": max(0, int(w_data.get("totalWithdrawn", 0)) - amt),
+                        "updatedAt": now,
+                    },
+                    merge=True,
+                )
+                transaction.set(ledger_ref, ledger_entry, merge=True)
+                transaction.update(wd_ref, updates)
+                return {**cur_wd, **updates}
+
+            updated = _refund_txn(db.transaction())
+        else:
+            wallet = store.get_doc("wallets", prov_id) or {"availableBalance": 0, "totalWithdrawn": 0}
+            store.set_doc(
+                "wallets",
+                prov_id,
+                {
+                    "availableBalance": int(wallet.get("availableBalance", 0)) + amt,
+                    "totalWithdrawn": max(0, int(wallet.get("totalWithdrawn", 0)) - amt),
+                    "updatedAt": now,
+                },
+                merge=True,
+            )
+            updated = store.update_doc("withdrawals", withdrawal_id, updates)
+    else:
+        updated = store.update_doc("withdrawals", withdrawal_id, updates)
     create_and_push_notification(
         recipient_uid=str(wd.get("providerId", "")),
         target_role="provider",
