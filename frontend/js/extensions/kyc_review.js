@@ -46,23 +46,31 @@ export function mountKycReviewQueue({ mountId, target }) {
     try {
       const res = await apiFetch(endpoint, { noCache: true });
       const rows = (res.items || []).filter((item) => {
-        const st = String(item.kycStatus || '').toLowerCase();
+        const st = String(item.kycStatus || 'not_uploaded').toLowerCase();
+        if (isProvider) {
+          return true; // Show all providers including not_uploaded, kyc_pending, and under_review
+        }
         return st === 'pending' || st === 'pending_kyc' || st === 'rejected' || st === 'verified' || st === 'gstin_verified';
       });
       if (!rows.length) {
         tbody.innerHTML = '<tr><td colspan="6" style="color:var(--text-muted);">No KYC records found.</td></tr>';
         return;
       }
-      rows.sort((a, b) => {
-        const pA = String(a.kycStatus || '').includes('pending') ? 0 : 1;
-        const pB = String(b.kycStatus || '').includes('pending') ? 0 : 1;
-        return pA - pB;
-      });
+      const rank = (status) => {
+        const s = String(status || '').toLowerCase();
+        if (s.includes('pending') || s === 'under_review') return 0;
+        if (s === 'not_uploaded' || s === 'not_submitted') return 1;
+        if (s === 'rejected') return 2;
+        return 3;
+      };
+      rows.sort((a, b) => rank(a.kycStatus) - rank(b.kycStatus));
       tbody.innerHTML = rows.slice(0, 20).map((r) => {
-        const st = String(r.kycStatus || 'not_submitted');
+        const st = String(r.kycStatus || (isProvider ? 'not_uploaded' : 'not_submitted'));
         const badgeClass = (st === 'verified' || st === 'gstin_verified')
           ? 'badge-success'
-          : (st === 'rejected' ? 'badge-danger' : 'badge-warning');
+          : (st === 'rejected'
+            ? 'badge-danger'
+            : ((st === 'not_uploaded' || st === 'not_submitted') ? 'badge-not-uploaded' : 'badge-warning'));
         const name = isProvider ? (r.businessName || r.ownerName || 'Provider') : (r.name || 'User');
         const idCol = isProvider
           ? escapeHtml(r.gstin || '—')
