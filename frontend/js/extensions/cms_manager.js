@@ -1,57 +1,35 @@
 import { apiFetch } from '../services/api.js';
 import { openModal } from '../components/modal.js';
 import { showToast } from '../components/toast.js';
-import { escapeHtml, formatDateIST, formatINR } from '../utils/format.js';
+import { escapeHtml } from '../utils/format.js';
 
 export function mountCmsManagers({ mountId }) {
   const host = document.getElementById(mountId);
   if (!host) return;
 
   host.innerHTML = `
-    <section class="split-layout" style="margin-top:16px;">
-      <div class="card">
-        <div class="card-header">
-          <div>
-            <h2 class="card-title">Pending Product Approvals</h2>
-            <div class="card-subtitle">Provider listings awaiting approval before going live</div>
-          </div>
-          <button type="button" class="btn btn-outline btn-sm" id="cmsRefreshBtn">Refresh All</button>
+    <section class="card" style="margin-top:16px;">
+      <div class="card-header">
+        <div>
+          <h2 class="card-title">Homepage Carousel Banners</h2>
+          <div class="card-subtitle">Dynamic banners synced to Flutter dashboard (auto-sorted)</div>
         </div>
-        <div class="table-wrap">
-          <table class="data-table">
-            <thead>
-              <tr>
-                <th>Product</th>
-                <th>Provider</th>
-                <th>Daily / Deposit</th>
-                <th style="text-align:right;">Decision</th>
-              </tr>
-            </thead>
-            <tbody id="pendingApprovalsBody"></tbody>
-          </table>
-        </div>
-      </div>
-
-      <div class="card">
-        <div class="card-header">
-          <div>
-            <h2 class="card-title">Homepage Carousel Banners</h2>
-            <div class="card-subtitle">Dynamic banners synced to Flutter dashboard (auto-sorted)</div>
-          </div>
+        <div style="display:flex;gap:8px;align-items:center;">
+          <button type="button" class="btn btn-outline btn-sm" id="cmsRefreshBtn">Refresh</button>
           <button type="button" class="btn btn-dark btn-sm" id="addBannerBtn">+ Banner</button>
         </div>
-        <div class="table-wrap">
-          <table class="data-table">
-            <thead>
-              <tr>
-                <th>Banner</th>
-                <th>Category</th>
-                <th style="text-align:right;">Action</th>
-              </tr>
-            </thead>
-            <tbody id="bannersTableBody"></tbody>
-          </table>
-        </div>
+      </div>
+      <div class="table-wrap">
+        <table class="data-table">
+          <thead>
+            <tr>
+              <th>Banner</th>
+              <th>Category</th>
+              <th style="text-align:right;">Action</th>
+            </tr>
+          </thead>
+          <tbody id="bannersTableBody"></tbody>
+        </table>
       </div>
     </section>
 
@@ -78,69 +56,8 @@ export function mountCmsManagers({ mountId }) {
     </section>
   `;
 
-  let allProducts = [];
-
   async function loadAll() {
-    await Promise.all([loadPendingProducts(), loadBanners(), loadReviews()]);
-  }
-
-  async function loadPendingProducts() {
-    const tbody = document.getElementById('pendingApprovalsBody');
-    try {
-      const res = await apiFetch('/products?page=1&limit=100', { noCache: true });
-      allProducts = res.items || [];
-      const pending = allProducts.filter((p) => p.status === 'pending_review');
-      if (!pending.length) {
-        tbody.innerHTML = '<tr><td colspan="4" style="color:var(--text-muted);">No listings waiting for approval.</td></tr>';
-        return;
-      }
-      tbody.innerHTML = pending.map((p) => {
-        const catLabel = p.customCategory ? `${p.categoryName || 'Other'} (${p.customCategory})` : (p.categoryName || '');
-        return `
-        <tr>
-          <td><strong>${escapeHtml(p.title)}</strong><div class="sub-line">${escapeHtml(catLabel)}</div></td>
-          <td>${escapeHtml(p.providerName || p.providerId)}</td>
-          <td class="tabular-nums">${formatINR(p.pricePerDay)}/day • ${formatINR(p.depositAmount)}</td>
-          <td style="text-align:right;white-space:nowrap;">
-            <button type="button" class="btn btn-dark btn-sm prod-app-btn" data-id="${escapeHtml(p.id)}">Approve</button>
-            <button type="button" class="btn btn-outline btn-sm prod-rej-btn" data-id="${escapeHtml(p.id)}" style="margin-left:6px;">Reject</button>
-          </td>
-        </tr>
-      `;
-      }).join('');
-
-      tbody.querySelectorAll('.prod-app-btn').forEach((btn) => {
-        btn.onclick = async () => {
-          await apiFetch(`/admin/products/${encodeURIComponent(btn.dataset.id)}/approve`, {
-            method: 'PATCH',
-            body: JSON.stringify({ approved: true }),
-          });
-          showToast('Listing approved & provider notified.', 'success');
-          await loadPendingProducts();
-        };
-      });
-
-      tbody.querySelectorAll('.prod-rej-btn').forEach((btn) => {
-        btn.onclick = () => openModal({
-          title: 'Reject Product Listing',
-          confirmLabel: 'Reject Listing',
-          confirmVariant: 'btn-danger',
-          bodyHtml: '<div class="form-group"><label class="form-label">Rejection Reason</label><input class="form-control" id="rejReasonInp" placeholder="e.g. Unclear product images"></div>',
-          onConfirm: async (modal) => {
-            const reason = modal.querySelector('#rejReasonInp').value.trim();
-            await apiFetch(`/admin/products/${encodeURIComponent(btn.dataset.id)}/approve`, {
-              method: 'PATCH',
-              body: JSON.stringify({ approved: false, reason }),
-            });
-            showToast('Listing rejected.', 'success');
-            await loadPendingProducts();
-            return true;
-          },
-        });
-      });
-    } catch (err) {
-      tbody.innerHTML = `<tr><td colspan="4" style="color:#DC2626;">${escapeHtml(err.message)}</td></tr>`;
-    }
+    await Promise.all([loadBanners(), loadReviews()]);
   }
 
   async function loadBanners() {
@@ -253,7 +170,6 @@ export function mountCmsManagers({ mountId }) {
             targetUrl: targetType === 'external' ? (targetVal || null) : null,
             targetCategoryName: targetType === 'category' ? (targetVal || null) : null,
             productId: targetType === 'product' ? (targetVal || null) : null,
-            sortOrder: 0,
             active: true,
           }),
         });
