@@ -114,9 +114,12 @@ service cloud.firestore {
       allow write: if isAdmin();
     }
 
-    // Products: public reads live items; providers read their own items in any status
+    // Products: public reads live items (and non-existent checks return null cleanly
+    // instead of permission-denied so missing/deleted links show "No Product Is There");
+    // providers read their own items in any status.
     match /products/{productId} {
       allow read: if isAdmin()
+        || resource == null
         || resource.data.status == 'live'
         || (isSignedIn() && resource.data.providerId == request.auth.uid);
       allow create, update, delete: if isAdmin();

@@ -1,3 +1,4 @@
+import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
@@ -679,15 +680,26 @@ class _ProductDetailsScreenState extends ConsumerState<ProductDetailsScreen> {
         backgroundColor: AppColors.background,
         body: SafeArea(child: ListSkeletonView(itemCount: 3, itemHeight: 140)),
       ),
-      error: (e, st) => Scaffold(
-        backgroundColor: AppColors.background,
-        body: SafeArea(
-          child: ErrorStateView(
-            message: 'Unable to load product details.',
-            onRetry: () => ref.invalidate(productByIdProvider(widget.productId)),
+      error: (e, st) {
+        if (e is FirebaseException &&
+            (e.code == 'permission-denied' || e.code == 'not-found')) {
+          return ProductNotAvailableScreen(
+            productId: widget.productId,
+            message:
+                'This product no longer exists, is paused, or has been removed.',
+          );
+        }
+        return Scaffold(
+          backgroundColor: AppColors.background,
+          body: SafeArea(
+            child: ErrorStateView(
+              message: 'Unable to load product details.',
+              onRetry: () =>
+                  ref.invalidate(productByIdProvider(widget.productId)),
+            ),
           ),
-        ),
-      ),
+        );
+      },
     );
   }
 }
