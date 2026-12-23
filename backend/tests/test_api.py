@@ -372,3 +372,13 @@ def test_session_security_headers_and_revocation():
         headers={"Authorization": "Bearer demo-user-token"},
     )
     assert non_admin.status_code == 403
+
+
+def test_storage_signed_url_and_delete_endpoints():
+    s = client.get("/api/v1/storage/signed-url?path=kyc/test/front.jpg", headers=AUTH_HEADERS)
+    assert s.status_code == 200
+    assert s.json()["url"]
+
+    d = client.delete("/api/v1/storage/file?path=products/test/old.jpg", headers=AUTH_HEADERS)
+    assert d.status_code == 200
+    assert d.json()["deleted"] is True
