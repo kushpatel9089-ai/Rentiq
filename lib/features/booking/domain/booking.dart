@@ -409,6 +409,42 @@ class RentalBooking {
         : (resolvedSubtotal + resolvedDeposit + resolvedDelivery - resolvedDiscount)
             .clamp(0, 1 << 30);
 
+    final durationUnits =
+        (map['durationUnits'] as num?)?.toInt() ?? days;
+    final safeUnits = durationUnits > 0 ? durationUnits : 1;
+    final safeDays = days > 0 ? days : 1;
+    final safeQty = qty > 0 ? qty : 1;
+
+    final rawDaily = parseIntField(
+      map['pricePerDay'] ?? map['dailyPrice'] ?? rawBreakdown['pricePerDay'],
+    );
+    final rawWeekly = parseIntField(
+      map['pricePerWeek'] ?? map['weeklyPrice'] ?? rawBreakdown['pricePerWeek'],
+    );
+    final rawMonthly = parseIntField(
+      map['pricePerMonth'] ??
+          map['monthlyPrice'] ??
+          rawBreakdown['pricePerMonth'],
+    );
+
+    // Derive real per-unit rate from booking subtotal when unit rates weren't
+    // snapshotted on older booking documents so My Rentals never displays ₹0.
+    final derivedUnitRate = resolvedSubtotal > 0
+        ? (resolvedSubtotal / (safeUnits * safeQty)).round()
+        : 0;
+    final derivedDailyRate = resolvedSubtotal > 0
+        ? (resolvedSubtotal / (safeDays * safeQty)).round()
+        : 0;
+    final effectiveDaily = rawDaily > 0 ? rawDaily : derivedDailyRate;
+    final effectiveWeekly = rawWeekly > 0
+        ? rawWeekly
+        : (plan == RentalPlanType.week ? derivedUnitRate : effectiveDaily * 6);
+    final effectiveMonthly = rawMonthly > 0
+        ? rawMonthly
+        : (plan == RentalPlanType.month
+            ? derivedUnitRate
+            : effectiveDaily * 22);
+
     final prod = Product(
       id: map['productId']?.toString() ?? '',
       name: map['productTitle']?.toString() ?? 'Product',
@@ -416,9 +452,9 @@ class RentalBooking {
       category: '',
       tags: const [],
       imageAsset: map['productImage']?.toString() ?? '',
-      dailyPrice: parseIntField(map['pricePerDay'] ?? map['dailyPrice']),
-      weeklyPrice: 0,
-      monthlyPrice: 0,
+      dailyPrice: effectiveDaily,
+      weeklyPrice: effectiveWeekly,
+      monthlyPrice: effectiveMonthly,
       securityDeposit: resolvedDeposit,
       rating: 5.0,
       reviewCountLabel: '',
@@ -439,7 +475,7 @@ class RentalBooking {
       handoverOtpCode: map['handoverOtpCode']?.toString() ?? '',
       product: prod,
       planType: plan,
-      durationUnits: (map['durationUnits'] as num?)?.toInt() ?? days,
+      durationUnits: durationUnits,
       quantity: qty,
       startDate: startDate,
       endDate: endDate,

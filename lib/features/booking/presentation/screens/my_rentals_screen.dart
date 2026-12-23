@@ -233,7 +233,14 @@ class _RentalItemCard extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final startStr = DateFormat('dd MMM').format(booking.startDate);
     final endStr = DateFormat('dd MMM, yyyy').format(booking.endDate);
-    final unitPrice = booking.product.priceForPlan(booking.planType);
+    final rawUnitPrice = booking.product.priceForPlan(booking.planType);
+    final safeUnits = booking.durationUnits > 0 ? booking.durationUnits : 1;
+    final safeQty = booking.quantity > 0 ? booking.quantity : 1;
+    final unitPrice = rawUnitPrice > 0
+        ? rawUnitPrice
+        : (booking.subtotal > 0
+            ? (booking.subtotal / (safeUnits * safeQty)).round()
+            : 0);
     final unitName = booking.product.unitForPlan(booking.planType);
     final unitLabel = '${unitName[0].toUpperCase()}${unitName.substring(1)}';
     final durationText =

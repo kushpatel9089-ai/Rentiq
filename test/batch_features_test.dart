@@ -4,6 +4,7 @@ import 'package:rentiq/core/utils/date_input_formatter.dart';
 import 'package:rentiq/core/utils/payment_status.dart';
 import 'package:rentiq/core/utils/rental_pricing.dart';
 import 'package:rentiq/features/booking/domain/booking.dart';
+import 'package:rentiq/features/catalog/domain/product.dart';
 
 void main() {
   group('Rental duration-to-unit & optimal pricing', () {
@@ -179,6 +180,41 @@ void main() {
       expect(booking.subtotal, 3000);
       expect(booking.securityDeposit, 2000);
       expect(booking.totalPaid, 5000);
+    });
+
+    test('derives real unit rate for My Rentals when booking doc lacks pricePerDay',
+        () {
+      final dailyBooking = RentalBooking.fromMap('ORD-2', {
+        'productId': 'prod-2',
+        'productTitle': 'MacBook Pro M3',
+        'planType': 'days',
+        'durationUnits': 3,
+        'days': 3,
+        'quantity': 1,
+        'subtotal': 4500,
+        'escrowAmount': 5000,
+        'totalAmount': 9500,
+        'startDateIso': '2026-12-01',
+        'endDateIso': '2026-12-04',
+        'stage': 'confirmed',
+      });
+      expect(dailyBooking.product.priceForPlan(RentalPlanType.days), 1500);
+
+      final weeklyBooking = RentalBooking.fromMap('ORD-3', {
+        'productId': 'prod-3',
+        'productTitle': 'PS5 Console',
+        'planType': 'week',
+        'durationUnits': 2,
+        'days': 14,
+        'quantity': 1,
+        'subtotal': 6000,
+        'escrowAmount': 3000,
+        'totalAmount': 9000,
+        'startDateIso': '2026-12-01',
+        'endDateIso': '2026-12-15',
+        'stage': 'confirmed',
+      });
+      expect(weeklyBooking.product.priceForPlan(RentalPlanType.week), 3000);
     });
   });
 }
