@@ -35,8 +35,11 @@ async function updateProviderFirestore(providerId, updates) {
   if (!auth) throw new Error('Firebase Auth not initialized');
   const { getFirestore, doc, updateDoc } = await import('https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js');
   const db = getFirestore(auth.app);
+  const cleanUpdates = Object.fromEntries(
+    Object.entries(updates || {}).filter(([, v]) => v !== undefined)
+  );
   await updateDoc(doc(db, 'providers', providerId), {
-    ...updates,
+    ...cleanUpdates,
     updatedAt: new Date().toISOString(),
   });
   clearApiCache();
@@ -155,13 +158,13 @@ async function openEditProviderModal(p) {
       const payload = {
         businessName: modal.querySelector('#epBiz').value.trim(),
         ownerName: modal.querySelector('#epOwner').value.trim(),
-        email: email || undefined,
-        phone: phone || undefined,
+        ...(email ? { email } : {}),
+        ...(phone ? { phone } : {}),
         category: modal.querySelector('#epCat').value,
         city: modal.querySelector('#epCity').value.trim(),
         address: modal.querySelector('#epAddr').value.trim(),
         gstin,
-        pan: pan || undefined,
+        ...(pan ? { pan } : {}),
         bankDetails: {
           accountNumber: modal.querySelector('#epBankAcc').value.trim(),
           ifsc,
@@ -624,12 +627,13 @@ document.getElementById('onboardBtn').addEventListener('click', async () => {
     `,
     confirmLabel: 'Onboard Provider',
     onConfirm: async (modal) => {
+      const onboardEmail = modal.querySelector('#pEmail').value.trim();
       await apiFetch('/providers', {
         method: 'POST',
         body: JSON.stringify({
           businessName: modal.querySelector('#pBiz').value.trim(),
           ownerName: modal.querySelector('#pOwner').value.trim(),
-          email: modal.querySelector('#pEmail').value.trim() || undefined,
+          ...(onboardEmail ? { email: onboardEmail } : {}),
           category: modal.querySelector('#pCat').value,
           gstin: modal.querySelector('#pGstin').value.trim(),
         }),
