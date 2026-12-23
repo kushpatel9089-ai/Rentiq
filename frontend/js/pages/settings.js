@@ -1,7 +1,7 @@
 import { apiFetch, getFirebaseAuth, requireAuth } from '../services/api.js';
 import { renderSidebar } from '../components/sidebar.js';
 import { renderHeader } from '../components/header.js';
-import { openModal } from '../components/modal.js';
+import { isModalOpen, openModal } from '../components/modal.js';
 import { showToast } from '../components/toast.js';
 import { escapeHtml, formatDateIST } from '../utils/format.js';
 
@@ -10,6 +10,7 @@ if (!requireAuth()) throw new Error('Unauthorized');
 let audience = 'all_users';
 let sessionsUnsub = null;
 let sessionsPollTimer = null;
+let pendingSessionsItems = null;
 
 renderSidebar('settings');
 renderHeader({
@@ -45,6 +46,10 @@ async function loadSettings() {
 function renderSessionRows(items) {
   const tbody = document.getElementById('sessionsTableBody');
   if (!tbody) return;
+  if (isModalOpen()) {
+    pendingSessionsItems = items;
+    return;
+  }
   const now = Date.now();
   const activeItems = items
     .filter((s) => !s.revoked && (!s.expiresAt || Date.parse(s.expiresAt) > now))
@@ -137,6 +142,14 @@ async function initRealtimeSessions() {
   loadSessionsApi();
   sessionsPollTimer = setInterval(loadSessionsApi, 15000);
 }
+
+window.addEventListener('rentiq:modal-closed', () => {
+  if (pendingSessionsItems) {
+    const queued = pendingSessionsItems;
+    pendingSessionsItems = null;
+    renderSessionRows(queued);
+  }
+});
 
 window.addEventListener('pagehide', () => {
   if (sessionsUnsub) sessionsUnsub();

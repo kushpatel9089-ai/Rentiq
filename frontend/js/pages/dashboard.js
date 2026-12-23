@@ -3,7 +3,7 @@ import { renderSidebar } from '../components/sidebar.js';
 import { renderHeader } from '../components/header.js';
 import { renderPagination } from '../components/pagination.js';
 import { openDocViewer } from '../components/doc-viewer.js';
-import { openModal } from '../components/modal.js';
+import { isModalOpen, openModal } from '../components/modal.js';
 import { showToast } from '../components/toast.js';
 import { escapeHtml, formatDateIST, formatINR, getLastNMonths } from '../utils/format.js';
 
@@ -176,6 +176,24 @@ async function loadSummary() {
 let ordersUnsub = null;
 let ordersPollTimer = null;
 let liveBookingsCache = null;
+let pendingOrdersRender = false;
+let ordersError = '';
+let ordersLoading = true;
+
+function formatRelativeTime(iso) {
+  if (!iso) return '—';
+  const ts = Date.parse(iso);
+  if (Number.isNaN(ts)) return '—';
+  const diffSec = Math.max(0, Math.floor((Date.now() - ts) / 1000));
+  if (diffSec < 60) return `${diffSec}s ago`;
+  const diffMin = Math.floor(diffSec / 60);
+  if (diffMin < 60) return `${diffMin}m ago`;
+  const diffHr = Math.floor(diffMin / 60);
+  if (diffHr < 24) return `${diffHr}h ago`;
+  const diffDays = Math.floor(diffHr / 24);
+  if (diffDays < 30) return `${diffDays}d ago`;
+  return formatDateIST(iso, true);
+}
 
 const STAGE_LABELS = {
   requested: 'Requested',
@@ -200,28 +218,37 @@ function badgeClassForOrder(stage) {
 
 function renderRecentOrdersRows(items, total, page, limit) {
   const tbody = document.getElementById('activityTableBody');
-  if (!items.length) {
-    tbody.innerHTML = `<tr><td colspan="7" style="text-align:center;color:var(--text-muted);padding:24px;">No recent orders found for this filter.</td></tr>`;
+  if (ordersLoading && !items.length) {
+    tbody.innerHTML = `<tr><td colspan="7" style="text-align:center;color:var(--text-muted);padding:24px;">Loading recent orders...</td></tr>`;
+  } else if (ordersError && !items.length) {
+    tbody.innerHTML = `<tr><td colspan="7" style="text-align:center;color:var(--status-rejected-text);padding:24px;">${escapeHtml(ordersError)}</td></tr>`;
+  } else if (!items.length) {
+    tbody.innerHTML = `<tr><td colspan="7" style="text-align:center;color:var(--text-muted);padding:24px;">No orders yet.</td></tr>`;
   } else {
     tbody.innerHTML = items
       .map((row) => {
         const stage = String(row.stage || '').toLowerCase();
         const badgeCls = badgeClassForOrder(stage);
         return `
-          <tr>
+          <tr class="clickable-order-row" data-order-id="${escapeHtml(row.id)}" style="cursor:pointer;">
             <td><strong>${escapeHtml(row.orderLabel)}</strong></td>
             <td>${escapeHtml(row.userName)}</td>
             <td>${escapeHtml(row.providerName)}</td>
             <td class="tabular-nums">${escapeHtml(row.amountLabel)}</td>
-            <td style="white-space:nowrap;font-size:11.5px;color:var(--text-muted);">${escapeHtml(formatDateIST(row.createdAt, true))}</td>
+            <td style="white-space:nowrap;font-size:11.5px;color:var(--text-muted);" title="${escapeHtml(formatDateIST(row.createdAt, true))}">${escapeHtml(formatRelativeTime(row.createdAt))}</td>
             <td><span class="badge ${badgeCls}">${escapeHtml(row.status)}</span></td>
             <td style="text-align:right;">
-              <a href="orders.html?id=${encodeURIComponent(row.id)}" class="btn btn-sm btn-dark">Manage</a>
+              <a href="orders.html?id=${encodeURIComponent(row.id)}" class="btn btn-sm btn-dark" onclick="event.stopPropagation();">Manage</a>
             </td>
           </tr>
         `;
       })
       .join('');
+    tbody.querySelectorAll('tr.clickable-order-row').forEach((tr) => {
+      tr.onclick = () => {
+        window.location.href = `orders.html?id=${encodeURIComponent(tr.dataset.orderId)}`;
+      };
+    });
   }
   const footer = document.querySelector('.table-footer');
   renderPagination(footer, {
@@ -253,7 +280,7 @@ function renderFilteredLiveOrders() {
     return true;
   });
 
-  const limit = 5;
+  const limit = 10;
   const start = (currentPage - 1) * limit;
   const pageItems = filtered.slice(start, start + limit).map((b) => {
     const stage = String(b.stage || 'requested').toLowerCase();
@@ -280,16 +307,23 @@ async function initRealtimeRecentOrders() {
       if (auth.currentUser) {
         const mod = await import('https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js');
         const db = mod.getFirestore(auth.app);
-        const qRef = mod.query(mod.collection(db, 'bookings'), mod.orderBy('createdAt', 'desc'), mod.limit(100));
+        const qRef = mod.query(mod.collection(db, 'bookings'), mod.orderBy('createdAt', 'desc'), mod.limit(10));
         ordersUnsub = mod.onSnapshot(
           qRef,
           (snap) => {
+            ordersLoading = false;
+            ordersError = '';
             liveBookingsCache = snap.docs.map((d) => ({ id: d.id, ...d.data() }));
             if (statusEl) statusEl.textContent = 'Live • Real-time Firestore updates';
+            if (isModalOpen()) {
+              pendingOrdersRender = true;
+              return;
+            }
             renderFilteredLiveOrders();
           },
           () => {
             liveBookingsCache = null;
+            ordersError = 'Live stream unavailable; refreshing via API.';
             if (statusEl) statusEl.textContent = 'Live • Auto-refreshing every 15s';
             loadActivity(true);
             if (!ordersPollTimer) ordersPollTimer = setInterval(() => loadActivity(true), 15000);
@@ -307,20 +341,37 @@ async function initRealtimeRecentOrders() {
 }
 
 async function loadActivity(skipCache = false) {
+  if (isModalOpen()) {
+    pendingOrdersRender = true;
+    return;
+  }
   if (liveBookingsCache) {
     renderFilteredLiveOrders();
     return;
   }
   try {
+    ordersLoading = true;
+    ordersError = '';
     const data = await apiFetch(
-      `/dashboard/activity?filter=${currentFilter}&month=${currentMonth}&search=${encodeURIComponent(currentSearch)}&page=${currentPage}&limit=5`,
+      `/dashboard/activity?filter=${currentFilter}&month=${currentMonth}&search=${encodeURIComponent(currentSearch)}&page=${currentPage}&limit=10`,
       { signal: nextActivitySignal(), skipCache }
     );
-    renderRecentOrdersRows(data.items || [], data.total || 0, data.page || 1, data.limit || 5);
+    ordersLoading = false;
+    renderRecentOrdersRows(data.items || [], data.total || 0, data.page || 1, data.limit || 10);
   } catch (err) {
-    showToast(err.message, 'error');
+    ordersLoading = false;
+    ordersError = err.message || 'Unable to load orders.';
+    renderRecentOrdersRows([], 0, 1, 10);
   }
 }
+
+window.addEventListener('rentiq:modal-closed', () => {
+  if (pendingOrdersRender) {
+    pendingOrdersRender = false;
+    if (liveBookingsCache) renderFilteredLiveOrders();
+    else loadActivity(true);
+  }
+});
 
 window.addEventListener('pagehide', () => {
   if (ordersUnsub) ordersUnsub();

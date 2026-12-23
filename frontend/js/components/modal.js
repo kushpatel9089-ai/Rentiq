@@ -1,3 +1,8 @@
+export function isModalOpen() {
+  const backdrop = document.getElementById('globalModal');
+  return Boolean(backdrop && backdrop.classList.contains('open'));
+}
+
 export function openModal({ title, bodyHtml, confirmLabel = 'Confirm', confirmVariant = 'btn-dark', onConfirm }) {
   let backdrop = document.getElementById('globalModal');
   if (!backdrop) {
@@ -23,19 +28,46 @@ export function openModal({ title, bodyHtml, confirmLabel = 'Confirm', confirmVa
 
   backdrop.classList.add('open');
 
-  const close = () => {
+  // Track whether the user has edited any field so accidental close prompts cleanly.
+  let isDirty = false;
+  const markDirty = (e) => {
+    if (e.target && e.target.closest('.modal-body')) {
+      isDirty = true;
+    }
+  };
+  backdrop.oninput = markDirty;
+  backdrop.onchange = markDirty;
+
+  // Prevent pointer clicks inside the modal body from triggering document outside-click handlers.
+  const modalBox = backdrop.querySelector('.modal-box');
+  if (modalBox) {
+    modalBox.onmousedown = (e) => e.stopPropagation();
+    modalBox.onclick = (e) => e.stopPropagation();
+  }
+
+  const forceClose = () => {
+    isDirty = false;
     backdrop.classList.remove('open');
     document.removeEventListener('keydown', onEsc);
+    window.dispatchEvent(new CustomEvent('rentiq:modal-closed'));
   };
+
+  const requestClose = () => {
+    if (isDirty && !window.confirm('You have unsaved changes. Discard them and close?')) {
+      return;
+    }
+    forceClose();
+  };
+
   const onEsc = (e) => {
     if (e.key === 'Escape' && backdrop.classList.contains('open')) {
-      close();
+      requestClose();
     }
   };
   document.addEventListener('keydown', onEsc);
 
-  backdrop.querySelector('#modalCloseBtn').onclick = close;
-  backdrop.querySelector('#modalCancelBtn').onclick = close;
+  backdrop.querySelector('#modalCloseBtn').onclick = requestClose;
+  backdrop.querySelector('#modalCancelBtn').onclick = requestClose;
 
   // Only close when BOTH mousedown AND click started directly on the backdrop.
   // Prevents closing the modal when selecting text inside an input and dragging out.
@@ -50,7 +82,7 @@ export function openModal({ title, bodyHtml, confirmLabel = 'Confirm', confirmVa
   };
   backdrop.onclick = (e) => {
     if (pointerDownOnBackdrop && e.target === backdrop) {
-      close();
+      requestClose();
     }
     pointerDownOnBackdrop = false;
   };
@@ -62,12 +94,12 @@ export function openModal({ title, bodyHtml, confirmLabel = 'Confirm', confirmVa
       btn.disabled = true;
       try {
         const ok = await onConfirm(backdrop);
-        if (ok !== false) close();
+        if (ok !== false) forceClose();
       } finally {
         btn.disabled = false;
       }
     } else {
-      close();
+      forceClose();
     }
   };
 }
