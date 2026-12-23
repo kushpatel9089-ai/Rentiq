@@ -515,8 +515,8 @@
     const reasonParam = new URLSearchParams(window.location.search).get('reason');
     if (reasonParam === 'inactivity') {
       showBanner('You were logged out due to inactivity. Please sign in again.', 'error');
-    } else if (reasonParam === 'session_expired') {
-      showBanner('Your session expired or was revoked. Please sign in again.', 'error');
+    } else if (reasonParam === 'session_expired' || reasonParam === 'session_revoked') {
+      showBanner('Session expired, please log in again.', 'error');
     } else if (reasonParam === 'unauthorized') {
       showBanner('Access denied: Admin privileges are required.', 'error');
     }
@@ -583,7 +583,8 @@
           return;
         }
         const ses = await vRes.json();
-        localStorage.setItem('rentiq_token', fresh);
+        sessionStorage.setItem('rentiq_token', fresh);
+        localStorage.removeItem('rentiq_token');
         if (ses.id) localStorage.setItem('rentiq_session_id', ses.id);
         if (ses.expiresAt) {
           const expMs = Date.parse(ses.expiresAt);

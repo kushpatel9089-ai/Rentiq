@@ -323,3 +323,39 @@ def test_admin_session_ttl_revocation_and_autosort():
         first = act.json()["items"][0]
         assert "createdAt" in first
         assert "orderCode" in first
+
+
+def test_session_security_headers_and_revocation():
+    # API responses carry Cache-Control: no-store
+    r = client.get("/api/v1/auth/sessions", headers=AUTH_HEADERS)
+    assert r.status_code == 200
+    assert "no-store" in r.headers.get("cache-control", "")
+    assert r.json()["ttlMinutes"] == 720
+    assert r.json()["idleTimeoutMinutes"] == 30
+
+    # Unknown X-Session-Id is rejected with 401
+    bad_sid = client.get(
+        "/api/v1/dashboard/summary",
+        headers={**AUTH_HEADERS, "X-Session-Id": "SES-DOES-NOT-EXIST"},
+    )
+    assert bad_sid.status_code == 401
+
+    # Register stores OS metadata; revoking rejects next request with 401
+    reg = client.post(
+        "/api/v1/auth/sessions/register",
+        headers={**AUTH_HEADERS, "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) Chrome/130.0"},
+    )
+    assert reg.status_code == 200
+    sid = reg.json()["id"]
+    assert reg.json()["os"] == "Windows"
+    rev = client.post(f"/api/v1/auth/sessions/{sid}/revoke", headers=AUTH_HEADERS)
+    assert rev.status_code == 200
+    after = client.get("/api/v1/dashboard/summary", headers={**AUTH_HEADERS, "X-Session-Id": sid})
+    assert after.status_code == 401
+
+    # Non-admin demo token is rejected with 403
+    non_admin = client.get(
+        "/api/v1/dashboard/summary",
+        headers={"Authorization": "Bearer demo-user-token"},
+    )
+    assert non_admin.status_code == 403

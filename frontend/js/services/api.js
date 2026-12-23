@@ -1,10 +1,20 @@
 import { APP_CONFIG } from './config.js';
 
-const SESSION_MAX_MS = 60 * 60 * 1000; // 1 hour hard session TTL
+const SESSION_MAX_MS = 12 * 60 * 60 * 1000; // 12 hours default hard session TTL (overridden by server expiresAt)
 const DEFAULT_IDLE_MINS = 30;
 const HEARTBEAT_MS = 60 * 1000;
 
 let firebaseAuthInstance = null;
+let authChannel = null;
+let inMemoryToken = '';
+
+function getAuthChannel() {
+  if (typeof BroadcastChannel === 'undefined') return null;
+  if (!authChannel) {
+    authChannel = new BroadcastChannel('rentiq_admin_auth');
+  }
+  return authChannel;
+}
 
 export async function getFirebaseAuth() {
   if (!APP_CONFIG.firebaseConfig) return null;
@@ -17,7 +27,7 @@ export async function getFirebaseAuth() {
 }
 
 export function getAuthToken() {
-  return localStorage.getItem('rentiq_token') || '';
+  return inMemoryToken || sessionStorage.getItem('rentiq_token') || localStorage.getItem('rentiq_token') || '';
 }
 
 export function getAdminProfile() {
@@ -43,10 +53,13 @@ export function setSession(token, admin, { expiresAtIso = '', sessionId = '' } =
   if (expiresAtIso) {
     const parsed = Date.parse(expiresAtIso);
     if (!Number.isNaN(parsed)) {
-      expiresAtMs = Math.min(parsed, now + SESSION_MAX_MS);
+      expiresAtMs = parsed;
     }
   }
-  localStorage.setItem('rentiq_token', token);
+  inMemoryToken = token || '';
+  sessionStorage.setItem('rentiq_token', inMemoryToken);
+  // Remove legacy localStorage bearer token so stale tokens never persist across sessions.
+  localStorage.removeItem('rentiq_token');
   localStorage.setItem('rentiq_admin', JSON.stringify(admin));
   localStorage.setItem('rentiq_login_at', String(now));
   localStorage.setItem('rentiq_session_expires_at', String(expiresAtMs));
@@ -57,6 +70,8 @@ export function setSession(token, admin, { expiresAtIso = '', sessionId = '' } =
 }
 
 export function clearSession(reason = '') {
+  inMemoryToken = '';
+  sessionStorage.removeItem('rentiq_token');
   localStorage.removeItem('rentiq_token');
   localStorage.removeItem('rentiq_admin');
   localStorage.removeItem('rentiq_session_id');
@@ -64,6 +79,11 @@ export function clearSession(reason = '') {
   localStorage.removeItem('rentiq_session_expires_at');
   localStorage.removeItem('rentiq_last_activity');
   localStorage.setItem('rentiq_logout_sync', String(Date.now()));
+  try {
+    getAuthChannel()?.postMessage({ type: 'logout', reason: reason || 'session_expired' });
+  } catch {
+    // ignore BroadcastChannel failures
+  }
   responseCache.clear();
   if (reason) {
     sessionStorage.setItem('rentiq_logout_reason', reason);
@@ -159,10 +179,59 @@ function showSessionWarningModal(onStay) {
 }
 
 let idleWatcherInitialized = false;
+let currentSessionUnsub = null;
+
+function showAuthGateLoader() {
+  let el = document.getElementById('rentiqAuthGate');
+  if (!el) {
+    el = document.createElement('div');
+    el.id = 'rentiqAuthGate';
+    el.style.cssText = 'position:fixed;inset:0;z-index:9999;background:var(--bg-canvas,#F6F7F9);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;font-family:inherit;color:var(--text-primary,#111827);';
+    el.innerHTML = '<div style="width:28px;height:28px;border:3px solid var(--border-subtle,#E5E7EB);border-top-color:var(--bg-dark-card,#151618);border-radius:50%;animation:rentiqSpin .7s linear infinite;"></div><div style="font-size:13px;font-weight:500;color:var(--text-muted,#6B7280);">Verifying admin session...</div><style>@keyframes rentiqSpin{to{transform:rotate(360deg)}}</style>';
+    document.body.appendChild(el);
+  }
+  const shell = document.querySelector('.app-shell');
+  if (shell) shell.style.visibility = 'hidden';
+}
+
+function hideAuthGateLoader() {
+  const el = document.getElementById('rentiqAuthGate');
+  if (el) el.remove();
+  const shell = document.querySelector('.app-shell');
+  if (shell) shell.style.visibility = 'visible';
+  document.documentElement.style.visibility = 'visible';
+}
+
+async function watchCurrentSessionDoc() {
+  const sid = localStorage.getItem('rentiq_session_id') || '';
+  if (!sid || currentSessionUnsub) return;
+  try {
+    const auth = await getFirebaseAuth();
+    if (!auth || !auth.currentUser) return;
+    const mod = await import('https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js');
+    if (typeof mod.doc !== 'function') return;
+    const db = mod.getFirestore(auth.app);
+    currentSessionUnsub = mod.onSnapshot(
+      mod.doc(db, 'admin_sessions', sid),
+      (snap) => {
+        if (!snap.exists()) return;
+        const data = snap.data() || {};
+        if (data.revoked) {
+          logoutAndRedirect('session_revoked');
+        }
+      },
+      () => {
+        // fallback heartbeat still enforces revocation server-side
+      }
+    );
+  } catch {
+    // fallback heartbeat enforces revocation
+  }
+}
 
 async function sendSessionHeartbeat() {
   const token = await getFreshToken();
-  if (!token) return;
+  if (!token) return false;
   const sid = localStorage.getItem('rentiq_session_id') || '';
   try {
     const res = await fetch(`${APP_CONFIG.apiBaseUrl}/auth/sessions/register`, {
@@ -174,7 +243,7 @@ async function sendSessionHeartbeat() {
     });
     if (res.status === 401 || res.status === 403) {
       await logoutAndRedirect(res.status === 403 ? 'unauthorized' : 'session_expired');
-      return;
+      return false;
     }
     if (res.ok) {
       const data = await res.json();
@@ -185,31 +254,36 @@ async function sendSessionHeartbeat() {
           localStorage.setItem('rentiq_session_expires_at', String(expMs));
         }
       }
+      return true;
     }
   } catch {
     // Allow brief network blips without kicking active admin mid-edit
   }
+  return true;
 }
 
 async function verifyFirebaseSessionMatches() {
   const stored = getAuthToken();
-  if (!stored || stored === 'demo-admin-token') return;
+  if (stored === 'demo-admin-token') return true;
   try {
     const auth = await getFirebaseAuth();
-    if (!auth) return;
+    if (!auth) return Boolean(stored);
     await auth.authStateReady();
     if (!auth.currentUser) {
       await logoutAndRedirect('session_expired');
-      return;
+      return false;
     }
     const fresh = await auth.currentUser.getIdToken();
     if (!fresh) {
       await logoutAndRedirect('session_expired');
-      return;
+      return false;
     }
-    localStorage.setItem('rentiq_token', fresh);
+    inMemoryToken = fresh;
+    sessionStorage.setItem('rentiq_token', fresh);
+    localStorage.removeItem('rentiq_token');
+    return true;
   } catch {
-    // keep current check for heartbeat
+    return Boolean(stored);
   }
 }
 
@@ -217,13 +291,20 @@ function initSessionGuards() {
   if (idleWatcherInitialized || !window.location.pathname.includes('/pages/')) return;
   idleWatcherInitialized = true;
 
-  // Cross-tab logout sync
+  // Cross-tab logout sync via BroadcastChannel + storage fallback
   const onStorage = (e) => {
     if ((e.key === 'rentiq_token' && !e.newValue) || e.key === 'rentiq_logout_sync') {
       redirectToLogin('session_expired');
     }
   };
   window.addEventListener('storage', onStorage);
+  const bc = getAuthChannel();
+  const onBcMsg = (e) => {
+    if (e.data?.type === 'logout') {
+      redirectToLogin(e.data.reason || 'session_expired');
+    }
+  };
+  bc?.addEventListener('message', onBcMsg);
 
   // Throttled cross-tab persisted activity tracking
   let lastWrite = 0;
@@ -240,8 +321,16 @@ function initSessionGuards() {
     window.addEventListener(evt, bumpActivity, { passive: true })
   );
 
-  // Immediate async verification of Firebase user + backend session revocation/TTL
-  verifyFirebaseSessionMatches().then(() => sendSessionHeartbeat());
+  // Gate page visibility behind loader until Firebase Auth + backend confirm session & admin role.
+  showAuthGateLoader();
+  verifyFirebaseSessionMatches()
+    .then((ok) => (ok ? sendSessionHeartbeat() : false))
+    .then((ok) => {
+      if (ok) {
+        hideAuthGateLoader();
+        watchCurrentSessionDoc();
+      }
+    });
 
   const checkTimer = setInterval(async () => {
     const validity = getSessionValidity();
@@ -274,6 +363,11 @@ function initSessionGuards() {
     clearInterval(checkTimer);
     clearInterval(heartbeatTimer);
     window.removeEventListener('storage', onStorage);
+    bc?.removeEventListener('message', onBcMsg);
+    if (currentSessionUnsub) {
+      currentSessionUnsub();
+      currentSessionUnsub = null;
+    }
   });
 }
 
@@ -281,7 +375,7 @@ export function requireAuth() {
   const validity = getSessionValidity();
   if (!validity.valid) {
     document.documentElement.style.visibility = 'hidden';
-    logoutAndRedirect(validity.reason);
+    logoutAndRedirect(validity.reason || 'session_expired');
     return false;
   }
   initSessionGuards();
@@ -290,7 +384,7 @@ export function requireAuth() {
 
 async function getFreshToken() {
   const stored = getAuthToken();
-  if (!stored || stored === 'demo-admin-token') return stored;
+  if (stored === 'demo-admin-token') return stored;
   try {
     const auth = await getFirebaseAuth();
     if (auth) {
@@ -298,7 +392,9 @@ async function getFreshToken() {
       if (auth.currentUser) {
         const fresh = await auth.currentUser.getIdToken();
         if (fresh) {
-          localStorage.setItem('rentiq_token', fresh);
+          inMemoryToken = fresh;
+          sessionStorage.setItem('rentiq_token', fresh);
+          localStorage.removeItem('rentiq_token');
           return fresh;
         }
       }

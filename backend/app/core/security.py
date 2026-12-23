@@ -113,11 +113,11 @@ def verify_admin_token(
 
     id_token = authorization.split(" ", 1)[1].strip()
     try:
-        decoded = get_auth().verify_id_token(id_token)
+        decoded = get_auth().verify_id_token(id_token, check_revoked=True)
     except Exception as exc:
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
-            detail=f"Invalid or expired Firebase ID token: {exc}",
+            detail=f"Invalid, revoked, or expired Firebase ID token: {exc}",
         ) from exc
 
     role = decoded.get("role")
@@ -127,20 +127,41 @@ def verify_admin_token(
             detail="Admin privileges required",
         )
 
+    _ensure_admin_not_blocked(decoded.get("uid", ""))
+
     if x_session_id:
         _check_admin_session_active(x_session_id)
 
     return decoded
 
 
+def _ensure_admin_not_blocked(uid: str) -> None:
+    """Reject suspended or banned admin accounts."""
+    if not uid:
+        return
+    from app.services.store import store
+
+    for col in ("admins", "users"):
+        doc = store.get_doc(col, uid)
+        if doc and str(doc.get("status", "active")).strip().lower() in {"suspended", "banned"}:
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail="This admin account has been suspended.",
+            )
+
+
 def _check_admin_session_active(session_id: str) -> None:
-    """Reject revoked or expired admin panel sessions when X-Session-Id is sent."""
+    """Reject missing, revoked, or expired admin panel sessions when X-Session-Id is sent."""
     from datetime import datetime, timezone
     from app.services.store import store
 
-    ses = store.get_doc("admin_sessions", session_id.strip())
+    sid = session_id.strip()
+    ses = store.get_doc("admin_sessions", sid)
     if not ses:
-        return
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Session expired or not found. Please sign in again.",
+        )
     if ses.get("revoked"):
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,

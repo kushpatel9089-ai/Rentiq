@@ -510,18 +510,34 @@ def update_profile(payload: AdminProfileUpdate, admin: Dict = Depends(verify_adm
     return get_me(admin)
 
 
-ADMIN_SESSION_TTL_MINUTES = 60
+def _admin_session_ttl_minutes() -> int:
+    return max(15, int(get_settings().admin_session_ttl_minutes or 720))
+
+
+def _parse_os(ua: str) -> str:
+    low = ua.lower()
+    if "windows" in low:
+        return "Windows"
+    if "android" in low:
+        return "Android"
+    if "iphone" in low or "ipad" in low or "ios" in low:
+        return "iOS"
+    if "mac os" in low or "macintosh" in low:
+        return "macOS"
+    if "linux" in low:
+        return "Linux"
+    return "Unknown"
 
 
 def _is_session_expired(session_doc: Dict[str, Any]) -> bool:
     exp_raw = session_doc.get("expiresAt")
+    ttl_mins = _admin_session_ttl_minutes()
     if not exp_raw:
-        # Treat legacy sessions without expiresAt older than 1 hour as expired.
         last_raw = session_doc.get("lastActiveAt") or session_doc.get("createdAt")
         if not last_raw:
             return True
         try:
-            return (datetime.now(timezone.utc) - _parse_iso(str(last_raw))) >= timedelta(minutes=ADMIN_SESSION_TTL_MINUTES)
+            return (datetime.now(timezone.utc) - _parse_iso(str(last_raw))) >= timedelta(minutes=ttl_mins)
         except ValueError:
             return True
     try:
@@ -534,13 +550,15 @@ def _is_session_expired(session_doc: Dict[str, Any]) -> bool:
 def register_session(request: Request, admin: Dict = Depends(verify_admin_token)):
     """Record a new admin browser session or heartbeat an existing active session."""
     ua = request.headers.get("user-agent", "Unknown")
-    browser = "Chrome" if "Chrome" in ua else "Edge" if "Edg" in ua else "Firefox" if "Firefox" in ua else "Safari" if "Safari" in ua else "Browser"
-    device = "Mobile" if "Mobile" in ua else "Windows" if "Windows" in ua else "macOS" if "Mac" in ua else "Desktop"
+    browser = "Edge" if "Edg" in ua else "Chrome" if "Chrome" in ua else "Firefox" if "Firefox" in ua else "Safari" if "Safari" in ua else "Browser"
+    os_name = _parse_os(ua)
+    device = "Mobile" if ("Mobile" in ua or os_name in {"Android", "iOS"}) else os_name if os_name != "Unknown" else "Desktop"
     ip = request.headers.get("x-forwarded-for", request.client.host if request.client else "127.0.0.1").split(",")[0].strip()
     incoming_sid = (request.headers.get("x-session-id") or "").strip()
+    ttl_mins = _admin_session_ttl_minutes()
     now_dt = datetime.now(timezone.utc)
     now_str = now_dt.isoformat()
-    expires_str = (now_dt + timedelta(minutes=ADMIN_SESSION_TTL_MINUTES)).isoformat()
+    expires_str = (now_dt + timedelta(minutes=ttl_mins)).isoformat()
 
     if incoming_sid:
         existing = store.get_doc("admin_sessions", incoming_sid)
@@ -553,7 +571,7 @@ def register_session(request: Request, admin: Dict = Depends(verify_admin_token)
             updated = store.update_doc(
                 "admin_sessions",
                 incoming_sid,
-                {"lastActiveAt": now_str, "ip": ip, "device": device, "browser": browser},
+                {"lastActiveAt": now_str, "ip": ip, "device": device, "browser": browser, "os": os_name},
             )
             return updated or existing
 
@@ -565,6 +583,7 @@ def register_session(request: Request, admin: Dict = Depends(verify_admin_token)
         "name": admin.get("name", ""),
         "device": device,
         "browser": browser,
+        "os": os_name,
         "ip": ip,
         "createdAt": now_str,
         "lastActiveAt": now_str,
@@ -582,12 +601,20 @@ def list_sessions(_admin: Dict = Depends(verify_admin_token)):
         if not s.get("revoked") and not _is_session_expired(s)
     ]
     items.sort(key=lambda x: str(x.get("lastActiveAt", "")), reverse=True)
-    return {"items": items, "ttlMinutes": ADMIN_SESSION_TTL_MINUTES}
+    return {
+        "items": items,
+        "ttlMinutes": _admin_session_ttl_minutes(),
+        "idleTimeoutMinutes": max(5, int(get_settings().admin_idle_timeout_minutes or 30)),
+    }
 
 
 @router.post("/sessions/{session_id}/revoke")
 def revoke_session(session_id: str, admin: Dict = Depends(verify_admin_token)):
-    updated = store.update_doc("admin_sessions", session_id, {"revoked": True, "revokedAt": now_iso()})
+    updated = store.update_doc(
+        "admin_sessions",
+        session_id,
+        {"revoked": True, "revokedAt": now_iso(), "revokedBy": admin.get("email", "admin")},
+    )
     if not updated:
         raise HTTPException(status_code=404, detail="Session not found")
     store.add_audit(f"{admin.get('email', 'admin')} revoked session {session_id}")

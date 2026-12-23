@@ -49,6 +49,8 @@ class Settings(BaseSettings):
     tracking_fast_test_mode: bool = False
     cron_secret: str = ""
     max_rental_days: int = 90
+    admin_session_ttl_minutes: int = 720  # 12 hours absolute session lifetime
+    admin_idle_timeout_minutes: int = 30  # 30 minutes inactivity timeout
 
     model_config = SettingsConfigDict(
         env_file=".env",

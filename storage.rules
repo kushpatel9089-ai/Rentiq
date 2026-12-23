@@ -44,6 +44,13 @@ service firebase.storage {
                    && isImageUnder(3 * 1024 * 1024);
     }
 
+    // Admin profile avatars (optional path if migrated off Cloudinary; max 2 MB)
+    match /admin-avatars/{uid}/{allPaths=**} {
+      allow read: if isSignedIn();
+      allow write: if isAdmin() && request.auth.uid == uid
+                   && isImageUnder(2 * 1024 * 1024);
+    }
+
     // Private KYC documents (Aadhaar front + selfie) - ONLY owner & admins may read
     // NOTE: Production KYC verification should be routed through a licensed KYC provider.
     match /kyc/{uid}/{allPaths=**} {
