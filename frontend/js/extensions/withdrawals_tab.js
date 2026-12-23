@@ -63,25 +63,26 @@ export function mountWithdrawalsPanel({ mountId }) {
             <td class="tabular-nums"><strong>${formatINR(w.amount)}</strong></td>
             <td><span class="badge ${badge}">${escapeHtml(w.status)}</span></td>
             <td style="text-align:right;">
-              <button type="button" class="btn btn-dark btn-sm wd-proc-btn" data-id="${escapeHtml(w.id)}" data-tx="${escapeHtml(w.transactionId)}">Process</button>
+              <button type="button" class="btn btn-dark btn-sm wd-proc-btn" data-id="${escapeHtml(w.id)}" data-tx="${escapeHtml(w.transactionId)}" data-utr="${escapeHtml(w.utr || '')}">Process</button>
             </td>
           </tr>
         `;
       }).join('');
 
       tbody.querySelectorAll('.wd-proc-btn').forEach((btn) => {
-        btn.onclick = () => openProcessModal(btn.dataset.id, btn.dataset.tx);
+        btn.onclick = () => openProcessModal(btn.dataset.id, btn.dataset.tx, btn.dataset.utr || '');
       });
     } catch (err) {
       tbody.innerHTML = `<tr><td colspan="6" style="color:#DC2626;">${escapeHtml(err.message)}</td></tr>`;
     }
   }
 
-  function openProcessModal(id, txCode) {
+  function openProcessModal(id, txCode, existingUtr = '') {
     openModal({
       title: `Process Withdrawal ${escapeHtml(txCode)}`,
       confirmLabel: 'Save Status',
       bodyHtml: `
+        ${existingUtr ? `<div class="sub-line" style="margin-bottom:8px;"><strong>Stored UTR:</strong> <span class="tabular-nums">${escapeHtml(existingUtr)}</span></div>` : ''}
         <div class="form-group">
           <label class="form-label">New Status</label>
           <select class="form-control" id="wdStatusSel">

@@ -258,6 +258,7 @@ function renderControlPanel(p) {
 
     <div style="display:flex;flex-direction:column;gap:8px;margin-top:14px;">
       <button type="button" class="btn btn-dark btn-block" id="approveSaveBtn">Approve / Save Controls</button>
+      <button type="button" class="btn btn-outline btn-block btn-sm" id="resetControlsBtn">Reset Controls to Default</button>
       <a href="products.html?provider=${encodeURIComponent(p.id)}" class="btn btn-outline btn-block">Inspect All ${p.listingsCount ?? 0} Listings</a>
       ${isSuspendedOrBanned
         ? `<button type="button" class="btn btn-dark btn-block" id="unsuspendProviderBtn">✓ Unsuspend / Unban Provider</button>`
@@ -358,6 +359,17 @@ function renderControlPanel(p) {
       controls[inp.dataset.ctrl] = inp.checked;
     };
   });
+
+  const resetCtrlBtn = panel.querySelector('#resetControlsBtn');
+  if (resetCtrlBtn) {
+    resetCtrlBtn.onclick = () => {
+      panel.querySelectorAll('input[data-ctrl]').forEach((inp) => {
+        inp.checked = true;
+        controls[inp.dataset.ctrl] = true;
+      });
+      showToast('Controls reset to default (all enabled). Click Save to apply.');
+    };
+  }
 
   panel.querySelector('#approveSaveBtn').onclick = async () => {
     try {

@@ -288,33 +288,46 @@ def test_admin_session_ttl_revocation_and_autosort():
     )
     assert expired_req.status_code == 401
 
-    # Auto sortOrder on category, banner, and FAQ creation
+    # Automatic sorting ignores client sortOrder; duplicate category name rejected (409)
     c_res = client.post(
         "/api/v1/categories",
         headers=AUTH_HEADERS,
         json={"name": "AutoSort Test Cat", "maxDailyRate": 500, "minDepositMultiplier": 2},
     )
     assert c_res.status_code == 200
-    assert c_res.json()["sortOrder"] >= 1
+    assert "sortOrder" not in c_res.json()
+    dup_res = client.post(
+        "/api/v1/categories",
+        headers=AUTH_HEADERS,
+        json={"name": "  autosort test cat  ", "maxDailyRate": 500, "minDepositMultiplier": 2},
+    )
+    assert dup_res.status_code == 409
     client.delete(f"/api/v1/categories/{c_res.json()['id']}", headers=AUTH_HEADERS)
 
     b_res = client.post(
         "/api/v1/admin/banners",
         headers=AUTH_HEADERS,
-        json={"title": "AutoSort Banner", "imageUrl": "https://example.com/a.jpg", "sortOrder": 0},
+        json={"title": "AutoSort Banner", "imageUrl": "https://example.com/a.jpg", "sortOrder": 99},
     )
     assert b_res.status_code == 200
-    assert b_res.json()["sortOrder"] >= 1
+    assert "sortOrder" not in b_res.json()
     client.delete(f"/api/v1/admin/banners/{b_res.json()['id']}", headers=AUTH_HEADERS)
 
     f_res = client.post(
         "/api/v1/admin/faqs",
         headers=AUTH_HEADERS,
-        json={"question": "How does auto sort work?", "answer": "Automatically assigned.", "sortOrder": 0},
+        json={"question": "How does auto sort work?", "answer": "Automatically assigned.", "sortOrder": 99},
     )
     assert f_res.status_code == 200
-    assert f_res.json()["sortOrder"] >= 1
+    assert "sortOrder" not in f_res.json()
     client.delete(f"/api/v1/admin/faqs/{f_res.json()['id']}", headers=AUTH_HEADERS)
+
+    # Shared admin metadata endpoint omits 'flagged' from active dropdown list
+    meta = client.get("/api/v1/config/admin-meta", headers=AUTH_HEADERS)
+    assert meta.status_code == 200
+    status_vals = [s["value"] for s in meta.json()["productStatuses"]]
+    assert "flagged" not in status_vals
+    assert meta.json()["legacyStatusLabels"]["flagged"] == "Under Review"
 
     # Recent Orders activity feed includes createdAt + orderCode
     act = client.get("/api/v1/dashboard/activity?filter=all&page=1&limit=5", headers=AUTH_HEADERS)

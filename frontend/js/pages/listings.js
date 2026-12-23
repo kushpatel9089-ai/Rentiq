@@ -92,7 +92,7 @@ function renderProducts() {
           </div>
         `;
       } else if (p.status === 'flagged') {
-        statusHtml = renderStatusBadge('flagged', `Flagged: ${p.flagReason || 'Policy'}`);
+        statusHtml = `<span class="badge badge-neutral">Under Review</span>`;
         rightControls = `
           <div style="display:flex;gap:6px;">
             <button type="button" class="btn btn-dark btn-sm review-btn" data-id="${p.id}">Inspect</button>

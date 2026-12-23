@@ -601,7 +601,6 @@ function openBannerModal(banner = null) {
       const targetId = modal.querySelector('#bnrTargetId').value.trim();
       const catName = modal.querySelector('#bnrCatName').value.trim();
       const prodId = modal.querySelector('#bnrProdId').value.trim();
-      const autoOrder = banner?.sortOrder ?? (carouselBanners.reduce((m, x) => Math.max(m, Number(x.sortOrder || 0)), -1) + 1);
       const payload = {
         title,
         subtitle: modal.querySelector('#bnrSub').value.trim(),
@@ -613,7 +612,6 @@ function openBannerModal(banner = null) {
         targetCategoryName: catName || (targetType === 'category' ? targetId : ''),
         productId: prodId || (targetType === 'product' ? targetId : ''),
         ctaUrl: targetType === 'url' ? targetId : '',
-        sortOrder: autoOrder,
         active: banner ? banner.active !== false : true,
       };
       try {

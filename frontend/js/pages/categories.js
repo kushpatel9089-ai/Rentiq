@@ -90,13 +90,11 @@ function openCategoryForm(cat = null) {
         showToast('Category name must be at least 2 characters', 'error');
         return false;
       }
-      const autoOrder = cat?.sortOrder ?? (allCategoriesList.reduce((m, c) => Math.max(m, Number(c.sortOrder || 0)), -1) + 1);
       const payload = {
         name,
         description: modal.querySelector('#catDescInput').value.trim(),
         maxDailyRate: Number(modal.querySelector('#catMaxRateInput').value || 0),
         minDepositMultiplier: Number(modal.querySelector('#catMultInput').value || 1),
-        sortOrder: autoOrder,
         status: modal.querySelector('#catStatusSelect').value,
         imageUrl: modal.querySelector('#catImgUrlInput').value.trim() || imageUrl || '../assets/images/products/macbook.svg',
       };
@@ -177,7 +175,10 @@ function populateCategoryFilterDropdown() {
   const sel = document.getElementById('catFilterSelect');
   if (!sel) return;
   const opts = allCategoriesList
-    .map((c) => `<option value="${escapeHtml(c.id)}">${escapeHtml(c.name)}</option>`)
+    .map((c) => {
+      const inactive = (c.status || 'active') !== 'active' ? ' (Inactive)' : '';
+      return `<option value="${escapeHtml(c.id)}">${escapeHtml(c.name)}${inactive}</option>`;
+    })
     .join('');
   sel.innerHTML = `<option value="all">All Categories</option>${opts}<option value="other">Other</option>`;
   sel.value = currentCategoryFilter;

@@ -21,16 +21,16 @@ router = APIRouter(tags=["Admin CMS & Notifications"])
 @router.get("/admin/banners")
 def list_banners(_admin: Dict = Depends(verify_admin_token)):
     items = store.list_collection("banners")
-    items.sort(key=lambda b: int(b.get("sortOrder", 0)))
+    # Automatic sorting: active first, then newest createdAt desc (ignores legacy sortOrder)
+    items.sort(key=lambda b: str(b.get("createdAt", "")), reverse=True)
+    items.sort(key=lambda b: 0 if b.get("active", True) else 1)
     return {"items": items}
 
 
 @router.post("/admin/banners")
 def create_banner(payload: BannerPayload, _admin: Dict = Depends(require_roles(["kyc_officer"]))):
-    existing = store.list_collection("banners")
     data = payload.model_dump()
-    if not data.get("sortOrder"):
-        data["sortOrder"] = max((int(b.get("sortOrder", 0)) for b in existing), default=0) + 1
+    data.pop("sortOrder", None)
     item = store.create_doc("banners", {**data, "createdAt": now_iso()})
     store.add_audit(f"Created home banner '{item['title']}'")
     return item
@@ -123,16 +123,15 @@ def _sync_product_sale_flags(sale: Dict) -> None:
 @router.get("/admin/faqs")
 def list_faqs(_admin: Dict = Depends(verify_admin_token)):
     items = store.list_collection("faqs")
-    items.sort(key=lambda f: int(f.get("sortOrder", 0)))
+    # Automatic sorting: question A–Z (ignores legacy sortOrder)
+    items.sort(key=lambda f: str(f.get("question", "")).lower())
     return {"items": items}
 
 
 @router.post("/admin/faqs")
 def create_faq(payload: FaqPayload, _admin: Dict = Depends(require_roles(["support_lead"]))):
-    existing = store.list_collection("faqs")
     data = payload.model_dump()
-    if not data.get("sortOrder"):
-        data["sortOrder"] = max((int(f.get("sortOrder", 0)) for f in existing), default=0) + 1
+    data.pop("sortOrder", None)
     faq = store.create_doc("faqs", {**data, "updatedAt": now_iso()})
     return faq
 

@@ -53,8 +53,8 @@ def submit_user_kyc(payload: KycSubmitRequest, user: Dict = Depends(verify_user_
 
 
 @router.get("/admin/kyc/{uid}/docs")
-def get_kyc_signed_urls(uid: str, _admin: Dict = Depends(require_roles(["kyc_officer"]))):
-    """Return short-lived signed URLs for private KYC inspection (admin-only)."""
+def get_kyc_signed_urls(uid: str, admin: Dict = Depends(require_roles(["kyc_officer"]))):
+    """Return short-lived signed URLs for private KYC inspection (admin-only, audited)."""
     user_doc = store.get_doc("users", uid) or {}
     paths = user_doc.get("kycPaths") or {}
     urls: Dict[str, str] = {}
@@ -68,6 +68,7 @@ def get_kyc_signed_urls(uid: str, _admin: Dict = Depends(require_roles(["kyc_off
         else:
             urls[key] = ""
 
+    store.add_audit(f"Admin {admin.get('email', admin.get('uid', 'admin'))} viewed KYC docs for user {uid}")
     return {
         "uid": uid,
         "aadhaarLast4": user_doc.get("aadhaarLast4", ""),

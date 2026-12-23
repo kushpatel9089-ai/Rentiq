@@ -23,6 +23,35 @@ const fromOrders = params.get('from') === 'orders';
 let productsList = [];
 let categoriesList = [];
 let providersList = [];
+let productStatuses = [
+  { value: 'live', label: 'Live' },
+  { value: 'pending_review', label: 'Pending Review' },
+  { value: 'draft', label: 'Draft' },
+  { value: 'paused', label: 'Paused' },
+  { value: 'taken_down', label: 'Taken Down' },
+];
+let legacyStatusLabels = { flagged: 'Under Review' };
+
+async function loadAdminMeta() {
+  try {
+    const meta = await apiFetch('/config/admin-meta');
+    if (Array.isArray(meta?.productStatuses) && meta.productStatuses.length) {
+      productStatuses = meta.productStatuses;
+    }
+    if (meta?.legacyStatusLabels && typeof meta.legacyStatusLabels === 'object') {
+      legacyStatusLabels = meta.legacyStatusLabels;
+    }
+    const filterSel = document.getElementById('prodStatusFilter');
+    if (filterSel) {
+      const prev = filterSel.value || 'all';
+      filterSel.innerHTML = `<option value="all">All Statuses</option>` +
+        productStatuses.map((s) => `<option value="${escapeHtml(s.value)}">${escapeHtml(s.label)}</option>`).join('');
+      filterSel.value = productStatuses.some((s) => s.value === prev) ? prev : 'all';
+    }
+  } catch {
+    // Keep clean default options if config endpoint temporarily unavailable
+  }
+}
 
 renderSidebar('products');
 renderHeader({
@@ -53,7 +82,10 @@ function openProductModal(prod = null) {
   const images = [...(prod?.images?.length ? prod.images : prod?.imageUrl ? [prod.imageUrl] : ['../assets/images/products/macbook.svg'])];
 
   const catOptions = [
-    ...categoriesList.map((c) => `<option value="${escapeHtml(c.id)}" data-name="${escapeHtml(c.name)}" ${(prod?.categoryId === c.id || prod?.categoryName === c.name) ? 'selected' : ''}>${escapeHtml(c.name)}</option>`),
+    ...categoriesList.map((c) => {
+      const inactive = (c.status || 'active') !== 'active' ? ' (Inactive)' : '';
+      return `<option value="${escapeHtml(c.id)}" data-name="${escapeHtml(c.name)}" ${(prod?.categoryId === c.id || prod?.categoryName === c.name) ? 'selected' : ''}>${escapeHtml(c.name)}${inactive}</option>`;
+    }),
     `<option value="other" data-name="Other" ${(prod?.categoryId === 'other' || prod?.customCategory) ? 'selected' : ''}>Other</option>`,
   ].join('');
 
@@ -112,11 +144,7 @@ function openProductModal(prod = null) {
         <div class="form-group">
           <label class="form-label">Status</label>
           <select class="form-control" id="pStatus">
-            <option value="live" ${(prod?.status || 'live') === 'live' ? 'selected' : ''}>Live</option>
-            <option value="pending_review" ${prod?.status === 'pending_review' ? 'selected' : ''}>Pending Review</option>
-            <option value="draft" ${prod?.status === 'draft' ? 'selected' : ''}>Draft</option>
-            <option value="paused" ${prod?.status === 'paused' ? 'selected' : ''}>Paused</option>
-            <option value="taken_down" ${prod?.status === 'taken_down' ? 'selected' : ''}>Taken Down</option>
+            ${productStatuses.map((s) => `<option value="${escapeHtml(s.value)}" ${(prod?.status || 'live') === s.value ? 'selected' : ''}>${escapeHtml(s.label)}</option>`).join('')}
           </select>
         </div>
       </div>
@@ -148,12 +176,33 @@ function openProductModal(prod = null) {
       const specs = modal.querySelector('#pSpecs').value.trim();
       const sku = modal.querySelector('#pSku').value.trim();
       const catSel = modal.querySelector('#pCategory');
-      const categoryId = catSel.value;
-      const categoryName = catSel.options[catSel.selectedIndex]?.dataset?.name || '';
+      let categoryId = catSel.value;
+      let categoryName = catSel.options[catSel.selectedIndex]?.dataset?.name || '';
       const customCategory = categoryId === 'other' ? (modal.querySelector('#pCustomCat')?.value.trim() || '') : '';
-      if (categoryId === 'other' && !customCategory) {
-        showToast('Please enter a custom category name', 'error');
-        return false;
+      if (categoryId === 'other') {
+        if (!customCategory || customCategory.length < 2) {
+          showToast('Please enter a new category name (min 2 characters)', 'error');
+          return false;
+        }
+        const duplicate = categoriesList.find((c) => String(c.name || '').trim().toLowerCase() === customCategory.toLowerCase());
+        if (duplicate) {
+          showToast(`Category '${duplicate.name}' already exists — select it from the list.`, 'error');
+          return false;
+        }
+        try {
+          const createdCat = await apiFetch('/categories', {
+            method: 'POST',
+            body: JSON.stringify({ name: customCategory, maxDailyRate: 2500, minDepositMultiplier: 10, status: 'active' }),
+          });
+          if (createdCat?.id) {
+            categoryId = createdCat.id;
+            categoryName = createdCat.name || customCategory;
+            categoriesList.push(createdCat);
+          }
+        } catch (err) {
+          showToast(err.message || 'Could not create new category', 'error');
+          return false;
+        }
       }
       const provSel = modal.querySelector('#pProvider');
       const providerId = provSel.value;
@@ -324,8 +373,8 @@ function renderTable() {
               <span class="toggle-slider"></span>
             </label>
           </td>
-          <td class="tabular-nums">${p.rating ?? 4.8} <span style="color:var(--status-star);">★</span></td>
-          <td>${renderStatusBadge(p.status)}</td>
+          <td class="tabular-nums">${p.rating ? `${p.rating} <span style="color:var(--status-star);">★</span>` : 'New'}</td>
+          <td>${legacyStatusLabels[p.status] ? `<span class="badge badge-neutral">${escapeHtml(legacyStatusLabels[p.status])}</span>` : renderStatusBadge(p.status)}</td>
           <td style="text-align:right;">
             <button type="button" class="btn btn-outline btn-sm edit-prod-btn" data-id="${p.id}">Edit</button>
             <button type="button" class="btn btn-danger-outline btn-sm del-prod-btn" data-id="${p.id}">Delete</button>
@@ -403,7 +452,10 @@ async function loadProducts(skipCache = false) {
     const catSel = document.getElementById('prodCatFilter');
     const prevCat = catSel.value;
     catSel.innerHTML = `<option value="all">All Categories</option>` + categoriesList
-      .map((c) => `<option value="${escapeHtml(c.id)}">${escapeHtml(c.name)}</option>`)
+      .map((c) => {
+        const inactive = (c.status || 'active') !== 'active' ? ' (Inactive)' : '';
+        return `<option value="${escapeHtml(c.id)}">${escapeHtml(c.name)}${inactive}</option>`;
+      })
       .join('') + `<option value="other">Other</option>`;
     catSel.value = prevCat || 'all';
 
@@ -467,4 +519,4 @@ document.getElementById('prodSortSelect').onchange = (e) => {
 };
 document.getElementById('addProductBtn').onclick = () => openProductModal(null);
 
-loadProducts();
+loadAdminMeta().finally(() => loadProducts());

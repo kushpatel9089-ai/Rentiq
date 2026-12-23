@@ -122,7 +122,7 @@ def get_dashboard_summary(
     active_rentals = sum(1 for b in bookings if b.get("stage") in ("in_use", "out_for_delivery", "qr_verified", "overdue"))
     verified_providers = sum(1 for p in providers if p.get("status") == "live")
     pending_kyc_providers = sum(1 for p in providers if p.get("kycStatus") in ("kyc_pending", "under_review", "pending"))
-    flagged_listings = sum(1 for p in products if p.get("status") == "flagged")
+    review_listings = sum(1 for p in products if p.get("status") in ("pending_review", "flagged"))
     open_disputes = sum(1 for d in disputes if d.get("status") != "resolved")
     payout_source = payouts if payouts else [t for t in txs if t.get("type") == "provider_payout"]
     payout_batch_total = sum(int(t.get("netAmount", t.get("amount", 0)) or 0) for t in payout_source if t.get("status") in ("ready", "pending"))
@@ -141,7 +141,7 @@ def get_dashboard_summary(
         "chart": _build_dynamic_chart(bookings, range, month, commission_pct),
         "pendingActions": [
             {"id": "act_kyc", "label": f"{pending_kyc_providers} Provider KYC Applications", "cta": "Review", "route": "providers.html", "variant": "dark"},
-            {"id": "act_flag", "label": f"{flagged_listings} Flagged Listings", "cta": "Inspect", "route": "listings.html", "variant": "outline"},
+            {"id": "act_flag", "label": f"{review_listings} Listings Under Review", "cta": "Inspect", "route": "listings.html", "variant": "outline"},
             {"id": "act_disp", "label": f"{open_disputes} Open Disputes", "cta": "Resolve", "route": "disputes.html", "variant": "outline"},
             {"id": "act_pay", "label": f"₹{payout_batch_total:,} Payout Batch", "cta": "Approve", "route": "finance.html", "variant": "dark"},
         ],

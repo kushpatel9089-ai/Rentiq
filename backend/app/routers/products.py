@@ -213,6 +213,8 @@ def list_categories(
         q = search.lower()
         enriched = [c for c in enriched if q in str(c.get("name", "")).lower()]
 
+    # Automatic sorting: active first, then name A–Z (ignores legacy sortOrder)
+    enriched.sort(key=lambda c: (0 if c.get("status", "active") == "active" else 1, str(c.get("name", "")).lower()))
     return paginate_items(enriched, page=page, limit=limit)
 
 
@@ -220,8 +222,11 @@ def list_categories(
 def create_category(payload: CategoryCreate, _admin: Dict = Depends(require_roles(["kyc_officer"]))):
     existing = store.list_collection("categories")
     data = payload.model_dump()
-    if not data.get("sortOrder"):
-        data["sortOrder"] = max((int(c.get("sortOrder", 0)) for c in existing), default=0) + 1
+    data.pop("sortOrder", None)
+    clean_name = str(data.get("name", "")).strip()
+    if any(str(c.get("name", "")).strip().lower() == clean_name.lower() for c in existing):
+        raise HTTPException(status_code=409, detail=f"Category '{clean_name}' already exists")
+    data["name"] = clean_name
     cat = store.create_doc("categories", {**data, "count": 0})
     store.add_audit(f"Created category {cat['name']}")
     return cat

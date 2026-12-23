@@ -177,19 +177,42 @@ def send_broadcast(payload: BroadcastRequest, _admin: Dict = Depends(verify_admi
     return notif
 
 
+@router.get("/config/admin-meta")
+def get_admin_meta(_admin: Dict = Depends(verify_admin_token)):
+    """Shared dynamic option lists for the Admin Panel (single source of truth)."""
+    return {
+        "productStatuses": [
+            {"value": "live", "label": "Live"},
+            {"value": "pending_review", "label": "Pending Review"},
+            {"value": "draft", "label": "Draft"},
+            {"value": "paused", "label": "Paused"},
+            {"value": "taken_down", "label": "Taken Down"},
+        ],
+        "legacyStatusLabels": {
+            "flagged": "Under Review",
+        },
+        "sortRules": {
+            "categories": "active first, then name A–Z",
+            "banners": "active first, then createdAt desc",
+            "faqs": "question A–Z",
+            "products": "createdAt desc",
+            "bookings": "createdAt desc",
+        },
+    }
+
+
 @router.get("/banners")
 def list_banners(_admin: Dict = Depends(verify_admin_token)):
     items = store.list_collection("banners")
-    items.sort(key=lambda x: int(x.get("sortOrder", 0)))
+    items.sort(key=lambda x: str(x.get("createdAt", "")), reverse=True)
+    items.sort(key=lambda x: 0 if x.get("active", True) else 1)
     return {"items": items}
 
 
 @router.post("/banners")
 def create_banner(payload: Dict, admin: Dict = Depends(require_roles(["super_admin"]))):
-    existing = store.list_collection("banners")
     data = dict(payload)
-    if not data.get("sortOrder"):
-        data["sortOrder"] = max((int(b.get("sortOrder", 0)) for b in existing), default=0) + 1
+    data.pop("sortOrder", None)
     bid = data.get("id") or None
     banner = store.create_doc("banners", data, doc_id=bid)
     store.add_audit(f"{admin.get('email', 'admin')} created carousel banner {banner.get('title', banner['id'])}")
