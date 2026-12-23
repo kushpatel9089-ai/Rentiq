@@ -60,7 +60,7 @@ def onboard_provider(payload: ProviderCreate, _admin: Dict = Depends(require_rol
         "rating": None,
         "status": "pending",
         "docs": {"gstinCert": True, "panCard": False, "bankProof": False},
-        "controls": {"storefrontLive": False, "autoApproveListings": False, "featuredPartner": False, "payoutsEnabled": False},
+        "controls": {"storefrontLive": True, "autoApproveListings": True, "featuredPartner": True, "payoutsEnabled": True},
     })
     store.add_audit(f"Onboarded provider {provider['businessName']}")
     return provider

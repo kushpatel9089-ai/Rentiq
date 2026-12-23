@@ -222,8 +222,8 @@ def _ensure_user_and_provider_docs(
                     "docs": {"gstinCert": bool(gstin), "panCard": False, "bankProof": False},
                     "controls": {
                         "storefrontLive": True,
-                        "autoApproveListings": False,
-                        "featuredPartner": False,
+                        "autoApproveListings": True,
+                        "featuredPartner": True,
                         "payoutsEnabled": True,
                     },
                     "createdAt": now,
