@@ -1,4 +1,5 @@
 import { logoutAndRedirect, getAdminProfile } from '../services/api.js';
+import { renderAvatarHtml } from '../utils/avatar.js';
 
 const NAV_ITEMS = [
   { id: 'dashboard', label: 'Dashboard', href: 'dashboard.html', icon: '<rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/>' },
@@ -16,7 +17,7 @@ const NAV_ITEMS = [
 export function renderSidebar(activeId) {
   const host = document.getElementById('sidebarMount');
   if (!host) return;
-  const admin = getAdminProfile() || { name: 'Admin', role: 'admin', avatarUrl: '../assets/images/avatars/farhan.svg' };
+  const admin = getAdminProfile() || { name: 'Admin', email: '', role: 'admin', avatarUrl: '' };
 
   host.innerHTML = `
     <div class="sidebar-backdrop" id="sidebarBackdrop"></div>
@@ -46,7 +47,7 @@ export function renderSidebar(activeId) {
       <div class="sidebar-footer">
         <div class="sidebar-profile">
           <div class="sidebar-profile-left">
-            <img class="sidebar-avatar" src="${admin.avatarUrl || '../assets/images/avatars/farhan.svg'}" alt="${admin.name}" onerror="this.src='../assets/images/avatars/farhan.svg'">
+            <span id="sidebarAvatarWrap">${renderAvatarHtml({ url: admin.avatarUrl, name: admin.name, email: admin.email, className: 'sidebar-avatar', size: 34 })}</span>
             <div style="min-width:0">
               <div class="sidebar-user-name">${admin.name}</div>
               <div class="sidebar-user-role">${admin.role === 'super_admin' ? 'Super Admin' : admin.role}</div>

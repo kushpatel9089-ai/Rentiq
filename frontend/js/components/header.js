@@ -1,6 +1,7 @@
 import { apiFetch, logoutAndRedirect, getAdminProfile, updateAdminProfile } from '../services/api.js';
 import { openModal } from './modal.js';
 import { showToast } from './toast.js';
+import { hasRealAvatarUrl, renderAvatarHtml, resizeAvatarImage } from '../utils/avatar.js';
 import { escapeHtml, formatDateIST } from '../utils/format.js';
 
 export function renderHeader({
@@ -14,7 +15,7 @@ export function renderHeader({
   const host = document.getElementById('headerMount');
   if (!host) return;
 
-  const admin = getAdminProfile() || { name: 'Admin', email: '', role: 'admin', avatarUrl: '../assets/images/avatars/farhan.svg' };
+  const admin = getAdminProfile() || { name: 'Admin', email: '', role: 'admin', avatarUrl: '' };
 
   host.innerHTML = `
     <header class="topbar">
@@ -65,7 +66,7 @@ export function renderHeader({
         <!-- Profile Avatar + Dropdown -->
         <div class="header-popover-wrap">
           <button type="button" class="topbar-avatar-btn" id="profileMenuBtn" title="Admin Profile" aria-expanded="false">
-            <img class="topbar-avatar" id="topbarAvatarImg" src="${escapeHtml(admin.avatarUrl || '../assets/images/avatars/farhan.svg')}" alt="${escapeHtml(admin.name)}" onerror="this.src='../assets/images/avatars/farhan.svg'">
+            <span id="topbarAvatarWrap">${renderAvatarHtml({ url: admin.avatarUrl, name: admin.name, email: admin.email, className: 'topbar-avatar', size: 34 })}</span>
           </button>
           <div class="header-dropdown profile-menu" id="profileDropdown">
             <div class="dropdown-head" style="flex-direction:column;align-items:flex-start;gap:2px;">
@@ -174,14 +175,15 @@ export function renderHeader({
   host.querySelector('#editProfileMenuBtn').onclick = () => {
     profileDropdown.classList.remove('open');
     const current = getAdminProfile() || admin;
-    let uploadedAvatarUrl = current.avatarUrl || '../assets/images/avatars/farhan.svg';
+    const initialAvatarUrl = hasRealAvatarUrl(current.avatarUrl) ? current.avatarUrl : '';
+    let uploadedAvatarUrl = initialAvatarUrl;
     let uploadingAvatar = false;
 
     openModal({
       title: 'Admin Profile',
       bodyHtml: `
         <div style="display:flex;align-items:center;gap:14px;margin-bottom:14px;">
-          <img id="modalAvatarPreview" src="${escapeHtml(uploadedAvatarUrl)}" width="64" height="64" style="border-radius:50%;object-fit:cover;border:1px solid var(--border-subtle);" onerror="this.src='../assets/images/avatars/farhan.svg'">
+          <span id="modalAvatarWrap">${renderAvatarHtml({ url: uploadedAvatarUrl, name: current.name, email: current.email, className: 'modal-avatar', size: 64 })}</span>
           <div>
             <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;">
               <label class="btn btn-outline btn-sm" id="uploadAvatarLabel" style="cursor:pointer;">
@@ -190,7 +192,7 @@ export function renderHeader({
               </label>
               <button type="button" class="btn btn-danger-outline btn-sm" id="resetAvatarBtn">Remove</button>
             </div>
-            <div style="font-size:11px;color:var(--text-muted);margin-top:4px;" id="avatarUploadHint">PNG, JPG or WebP (max 8 MB)</div>
+            <div style="font-size:11px;color:var(--text-muted);margin-top:4px;" id="avatarUploadHint">PNG, JPG or WebP (max 2 MB, resized to 512px)</div>
           </div>
         </div>
         <div class="form-group">
@@ -217,13 +219,24 @@ export function renderHeader({
           method: 'PATCH',
           body: JSON.stringify({ name, avatarUrl: uploadedAvatarUrl }),
         });
+        // Delete superseded remote avatar file to prevent orphaned storage assets.
+        if (initialAvatarUrl && initialAvatarUrl !== uploadedAvatarUrl) {
+          apiFetch('/storage/delete', {
+            method: 'POST',
+            body: JSON.stringify({ url: initialAvatarUrl }),
+          }).catch(() => {});
+        }
         updateAdminProfile(updated);
-        const topImg = host.querySelector('#topbarAvatarImg');
-        if (topImg) topImg.src = updated.avatarUrl || '../assets/images/avatars/farhan.svg';
+        const topWrap = host.querySelector('#topbarAvatarWrap');
+        if (topWrap) {
+          topWrap.innerHTML = renderAvatarHtml({ url: updated.avatarUrl, name: updated.name, email: updated.email, className: 'topbar-avatar', size: 34 });
+        }
         const sideName = document.querySelector('.sidebar-user-name');
         if (sideName) sideName.textContent = updated.name;
-        const sideAvatar = document.querySelector('.sidebar-avatar');
-        if (sideAvatar) sideAvatar.src = updated.avatarUrl || '../assets/images/avatars/farhan.svg';
+        const sideWrap = document.getElementById('sidebarAvatarWrap');
+        if (sideWrap) {
+          sideWrap.innerHTML = renderAvatarHtml({ url: updated.avatarUrl, name: updated.name, email: updated.email, className: 'sidebar-avatar', size: 34 });
+        }
         showToast('Profile updated');
       },
     });
@@ -231,14 +244,16 @@ export function renderHeader({
     setTimeout(() => {
       const fileInput = document.getElementById('avatarFileInput');
       const hint = document.getElementById('avatarUploadHint');
-      const preview = document.getElementById('modalAvatarPreview');
+      const previewWrap = document.getElementById('modalAvatarWrap');
       const resetBtn = document.getElementById('resetAvatarBtn');
 
       if (resetBtn) {
         resetBtn.onclick = () => {
-          uploadedAvatarUrl = '../assets/images/avatars/farhan.svg';
-          if (preview) preview.src = uploadedAvatarUrl;
-          if (hint) hint.textContent = 'Default avatar selected. Click Save Profile to apply.';
+          uploadedAvatarUrl = '';
+          if (previewWrap) {
+            previewWrap.innerHTML = renderAvatarHtml({ url: '', name: current.name, email: current.email, className: 'modal-avatar', size: 64 });
+          }
+          if (hint) hint.textContent = 'Initials fallback selected. Click Save Profile to apply.';
         };
       }
 
@@ -250,30 +265,38 @@ export function renderHeader({
             showToast('Please select a valid image file', 'error');
             return;
           }
-          if (file.size > 8 * 1024 * 1024) {
-            showToast('Image must be 8 MB or smaller', 'error');
+          if (file.size > 2 * 1024 * 1024) {
+            showToast('Image must be 2 MB or smaller', 'error');
             return;
           }
-          const localUrl = URL.createObjectURL(file);
-          if (preview) preview.src = localUrl;
           uploadingAvatar = true;
-          if (hint) hint.textContent = 'Uploading avatar...';
-          const fd = new FormData();
-          fd.append('file', file);
+          if (hint) hint.textContent = 'Resizing & uploading avatar...';
+          let localUrl = '';
           try {
+            const resized = await resizeAvatarImage(file, 512);
+            localUrl = URL.createObjectURL(resized);
+            if (previewWrap) {
+              previewWrap.innerHTML = `<img src="${escapeHtml(localUrl)}" width="64" height="64" style="border-radius:50%;object-fit:cover;">`;
+            }
+            const fd = new FormData();
+            fd.append('file', resized);
             const res = await apiFetch('/storage/upload?folder=avatars', { method: 'POST', body: fd });
             uploadedAvatarUrl = res.url;
-            if (preview) preview.src = uploadedAvatarUrl;
-            if (hint) hint.textContent = 'Avatar ready. Click Save Profile to apply.';
+            if (previewWrap) {
+              previewWrap.innerHTML = renderAvatarHtml({ url: uploadedAvatarUrl, name: current.name, email: current.email, className: 'modal-avatar', size: 64 });
+            }
+            if (hint) hint.textContent = 'Avatar ready (512px). Click Save Profile to apply.';
             showToast('Avatar uploaded');
           } catch (err) {
-            uploadedAvatarUrl = current.avatarUrl || '../assets/images/avatars/farhan.svg';
-            if (preview) preview.src = uploadedAvatarUrl;
+            uploadedAvatarUrl = initialAvatarUrl;
+            if (previewWrap) {
+              previewWrap.innerHTML = renderAvatarHtml({ url: uploadedAvatarUrl, name: current.name, email: current.email, className: 'modal-avatar', size: 64 });
+            }
             if (hint) hint.textContent = 'Upload failed. Try another image.';
             showToast(err.message, 'error');
           } finally {
             uploadingAvatar = false;
-            URL.revokeObjectURL(localUrl);
+            if (localUrl) URL.revokeObjectURL(localUrl);
           }
         };
       }
