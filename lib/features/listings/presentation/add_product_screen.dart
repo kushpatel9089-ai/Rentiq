@@ -343,7 +343,8 @@ class _AddProductScreenState extends ConsumerState<AddProductScreen> {
     final categoryItems = (categoriesAsync.value ?? const [])
         .map((c) => (id: c.id, name: c.name))
         .toList();
-    final selectedId = categoryItems.any((c) => c.id == _selectedCategoryId)
+    final selectedId = (_selectedCategoryId == 'other' ||
+            categoryItems.any((c) => c.id == _selectedCategoryId))
         ? _selectedCategoryId
         : categoryItems.firstOrNull?.id;
 

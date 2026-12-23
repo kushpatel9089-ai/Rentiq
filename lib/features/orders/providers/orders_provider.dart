@@ -147,7 +147,7 @@ class OrdersNotifier extends Notifier<OrdersState> {
     List<String> existingPhotoUrls = const [],
   }) async {
     final condStr = switch (condition) {
-      InspectionCondition.minorWear => 'minor_wear',
+      InspectionCondition.minorWear => 'minorWear',
       InspectionCondition.damaged => 'damaged',
       InspectionCondition.good => 'good',
     };

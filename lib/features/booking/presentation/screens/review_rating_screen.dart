@@ -180,10 +180,29 @@ class _ReviewRatingScreenState extends ConsumerState<ReviewRatingScreen> {
             ),
           );
         }
-        final booking = bookings.firstWhere(
-          (b) => b.id == decodedId,
-          orElse: () => bookings.first,
-        );
+        final booking = bookings.where((b) => b.id == decodedId).firstOrNull;
+        if (booking == null) {
+          return Scaffold(
+            backgroundColor: AppColors.background,
+            body: SafeArea(
+              child: Column(
+                children: [
+                  AppHeaderBar(
+                    title: 'Rate & Review',
+                    onBack: () => popOrGo(context, AppRoutes.bookings),
+                  ),
+                  const Expanded(
+                    child: EmptyStateView(
+                      icon: Icons.rate_review_outlined,
+                      title: 'Booking not found',
+                      subtitle: 'Select a completed rental to review.',
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          );
+        }
         final startStr = DateFormat('dd MMM').format(booking.startDate);
         final endStr = DateFormat('dd MMM, yyyy').format(booking.endDate);
 

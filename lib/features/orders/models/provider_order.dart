@@ -57,7 +57,7 @@ class RentalRequestItem {
       id: id,
       renterName: map['userName']?.toString() ?? 'Customer',
       renterAvatar: map['userAvatar']?.toString() ?? '',
-      kycVerified: (map['renterKycVerified'] as bool?) ?? true,
+      kycVerified: (map['renterKycVerified'] as bool?) ?? false,
       productId: map['productId']?.toString() ?? '',
       productTitle: map['productTitle']?.toString() ?? '',
       productImage: map['productImage']?.toString() ?? '',
@@ -199,7 +199,7 @@ class ProviderOrder {
 
     final rawCond = map['returnCondition']?.toString() ?? 'good';
     final cond = switch (rawCond) {
-      'minor_wear' => InspectionCondition.minorWear,
+      'minorWear' || 'minor_wear' => InspectionCondition.minorWear,
       'damaged' => InspectionCondition.damaged,
       _ => InspectionCondition.good,
     };

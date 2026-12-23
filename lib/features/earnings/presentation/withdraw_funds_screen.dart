@@ -43,13 +43,7 @@ class _WithdrawFundsScreenState extends ConsumerState<WithdrawFundsScreen> {
     super.initState();
     // Warm up Render server early to avoid cold-start delay on Withdraw tap.
     if (Firebase.apps.isNotEmpty) {
-      unawaited(
-        ref
-            .read(apiClientProvider)
-            .get('/health')
-            .timeout(const Duration(seconds: 8))
-            .catchError((_) => <String, dynamic>{}),
-      );
+      unawaited(ref.read(apiClientProvider).warmUp());
     }
   }
 

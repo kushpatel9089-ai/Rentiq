@@ -123,17 +123,17 @@ RentalPriceBreakdown calculateOptimalRentalPricing({
   dp[0] = 0;
 
   for (var d = 1; d <= horizon; d++) {
-    if (dp[d - 1] + daily < dp[d]) {
+    if (daily > 0 && dp[d - 1] + daily < dp[d]) {
       dp[d] = dp[d - 1] + daily;
       prev[d] = d - 1;
       stepKind[d] = 1;
     }
-    if (d >= 7 && dp[d - 7] + weekly < dp[d]) {
+    if (weekly > 0 && d >= 7 && dp[d - 7] + weekly < dp[d]) {
       dp[d] = dp[d - 7] + weekly;
       prev[d] = d - 7;
       stepKind[d] = 7;
     }
-    if (d >= 30 && dp[d - 30] + monthly < dp[d]) {
+    if (monthly > 0 && d >= 30 && dp[d - 30] + monthly < dp[d]) {
       dp[d] = dp[d - 30] + monthly;
       prev[d] = d - 30;
       stepKind[d] = 30;

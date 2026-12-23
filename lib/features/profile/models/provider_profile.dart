@@ -77,7 +77,7 @@ class ProviderProfile {
         : (last4.isNotEmpty ? maskAccountNumber(last4) : '');
     final kyc = map['kycStatus']?.toString() ?? 'not_uploaded';
     final badge = switch (kyc) {
-      'verified' => 'KYC & GSTIN Verified',
+      'verified' || 'gstin_verified' => 'KYC & GSTIN Verified',
       'rejected' => 'KYC Rejected',
       'not_uploaded' || 'not_submitted' => 'KYC Not Uploaded',
       _ => 'KYC Under Review',

@@ -491,10 +491,27 @@ class _InvoiceScreenState extends ConsumerState<InvoiceScreen> {
             ),
           );
         }
-        final booking = bookings.firstWhere(
-          (b) => b.id == decodedId || b.id == widget.orderId,
-          orElse: () => bookings.first,
-        );
+        final booking = bookings
+            .where((b) => b.id == decodedId || b.id == widget.orderId)
+            .firstOrNull;
+        if (booking == null) {
+          return Scaffold(
+            backgroundColor: AppColors.background,
+            body: SafeArea(
+              child: Column(
+                children: [
+                  AppHeaderBar(
+                    title: 'Invoice',
+                    onBack: () => popOrGo(context, AppRoutes.bookings),
+                  ),
+                  const Expanded(
+                    child: Center(child: Text('Matching booking record not found.')),
+                  ),
+                ],
+              ),
+            ),
+          );
+        }
         final serverInvoice = ref.watch(bookingInvoiceProvider(booking.id)).value;
         final dateFmt = DateFormat('dd MMM yyyy');
         final issuedDate =

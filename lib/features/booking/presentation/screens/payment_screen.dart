@@ -16,7 +16,6 @@ import '../../../../core/widgets/primary_pill_button.dart';
 import '../../../../routes.dart';
 import '../../../account/domain/account_models.dart';
 import '../../../account/presentation/providers/account_provider.dart';
-import '../../../catalog/presentation/providers/catalog_provider.dart';
 import '../../domain/booking.dart';
 import '../providers/booking_provider.dart';
 
@@ -129,12 +128,30 @@ class _PaymentScreenState extends ConsumerState<PaymentScreen> {
     final isWakingServer = ref.watch(serverWakeupProvider);
     final runtimeCfg =
         ref.watch(runtimeAppConfigProvider).value ?? const RuntimeAppConfig();
-    final products = ref.watch(productsProvider).value;
-    final effectiveDraft = (draft.product == null &&
-            products != null &&
-            products.isNotEmpty)
-        ? draft.copyWith(product: products.first)
-        : draft;
+    if (draft.product == null) {
+      return Scaffold(
+        backgroundColor: AppColors.background,
+        body: SafeArea(
+          child: Center(
+            child: Padding(
+              padding: AppSpacing.screenPadding,
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  const Text('No active booking draft found.'),
+                  const SizedBox(height: 12),
+                  ElevatedButton(
+                    onPressed: () => context.go(AppRoutes.home),
+                    child: const Text('Back to Home'),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      );
+    }
+    final effectiveDraft = draft;
 
     final totalText = CurrencyFormatter.format(effectiveDraft.totalPayable);
 

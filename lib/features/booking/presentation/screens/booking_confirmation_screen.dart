@@ -117,10 +117,21 @@ class _BookingConfirmationScreenState
             ),
           );
         }
-        final booking = bookings.firstWhere(
-          (b) => b.id == decodedId,
-          orElse: () => bookings.first,
-        );
+        final booking = bookings.where((b) => b.id == decodedId).firstOrNull;
+        if (booking == null) {
+          return Scaffold(
+            backgroundColor: AppColors.background,
+            body: Center(
+              child: EmptyStateView(
+                icon: Icons.receipt_long_outlined,
+                title: 'Booking not found',
+                subtitle: 'This booking could not be located in your recent orders.',
+                actionLabel: 'Back to Home',
+                onAction: () => context.go(AppRoutes.home),
+              ),
+            ),
+          );
+        }
         final startStr = DateFormat('dd MMM').format(booking.startDate);
         final endStr = DateFormat('dd MMM, yyyy').format(booking.endDate);
 

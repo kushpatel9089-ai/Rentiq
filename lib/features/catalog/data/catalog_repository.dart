@@ -51,11 +51,15 @@ class FirestoreCatalogRepository implements CatalogRepository {
     return _db
         .collection('banners')
         .where('active', isEqualTo: true)
-        .orderBy('sortOrder')
+        .limit(20)
         .snapshots()
-        .map((snap) => snap.docs
-            .map((d) => BannerItem.fromFirestore(d.id, d.data()))
-            .toList());
+        .map((snap) {
+          final items = snap.docs
+              .map((d) => BannerItem.fromFirestore(d.id, d.data()))
+              .toList();
+          items.sort((a, b) => a.sortOrder.compareTo(b.sortOrder));
+          return items;
+        });
   }
 
   @override

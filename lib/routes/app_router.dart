@@ -305,7 +305,22 @@ String resolvePostAuthRoute(AuthState auth) {
   }
   final pending = AuthNotifier.consumePendingRedirect();
   if (pending != null && pending.isNotEmpty) {
-    final isProviderRoute = pending.startsWith('/provider-');
+    const providerExact = {
+      AppRoutes.providerDashboard,
+      AppRoutes.providerListings,
+      AppRoutes.providerOrders,
+      AppRoutes.providerRequests,
+      AppRoutes.providerCalendar,
+      AppRoutes.providerEarnings,
+      AppRoutes.providerWithdraw,
+      AppRoutes.providerAnalytics,
+      AppRoutes.providerMessages,
+      AppRoutes.providerAddProduct,
+    };
+    final isProviderRoute = pending.startsWith('/provider-') ||
+        pending.startsWith('/handover/') ||
+        pending.startsWith('/inspection/') ||
+        providerExact.contains(pending);
     if ((auth.currentUser.role == UserRole.provider && isProviderRoute) ||
         (auth.currentUser.role != UserRole.provider && !isProviderRoute)) {
       return pending;
@@ -331,6 +346,7 @@ bool isGuestAllowedLocation(String matchedLocation) {
   };
   if (exactAllowed.contains(matchedLocation)) return true;
   if (matchedLocation.startsWith('/product/') ||
+      matchedLocation.startsWith('/deals/') ||
       matchedLocation.startsWith('/rental-duration/') ||
       matchedLocation.startsWith('/legal/') ||
       matchedLocation.startsWith('/about/')) {

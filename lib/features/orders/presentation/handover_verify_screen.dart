@@ -63,9 +63,8 @@ class _HandoverVerifyScreenState extends ConsumerState<HandoverVerifyScreen> {
   Widget build(BuildContext context) {
     final ordersState = ref.watch(ordersProvider);
     final order = ordersState.orders
-            .where((o) => o.id == widget.orderId)
-            .firstOrNull ??
-        ordersState.orders.firstOrNull;
+        .where((o) => o.id == widget.orderId)
+        .firstOrNull;
     if (order == null) {
       return Scaffold(
         backgroundColor: AppColors.background,
@@ -76,7 +75,7 @@ class _HandoverVerifyScreenState extends ConsumerState<HandoverVerifyScreen> {
                 title: 'Verify Handover',
                 onBack: () => context.canPop()
                     ? context.pop()
-                    : context.go('/order-management'),
+                    : context.go(AppRoutes.providerOrders),
               ),
               const Expanded(
                 child: Center(
@@ -90,10 +89,7 @@ class _HandoverVerifyScreenState extends ConsumerState<HandoverVerifyScreen> {
     }
 
     if (!_initialized) {
-      final otp = order.handoverOtp.padRight(4, '0');
-      for (int i = 0; i < 4; i++) {
-        _otpControllers[i].text = otp[i];
-      }
+      // Do not pre-fill OTP in the provider UI; renter reads OTP aloud at handover.
       _initialized = true;
     }
 

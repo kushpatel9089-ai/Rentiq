@@ -92,6 +92,7 @@ class FirestoreApiListingsRepository implements ListingsRepository {
     onUploadProgress?.call(0.98);
     final res = await _apiClient.post(
       '/provider/products',
+      retry: false,
       body: {
         'title': title,
         'categoryId': categoryId,
