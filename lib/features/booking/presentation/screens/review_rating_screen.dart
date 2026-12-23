@@ -138,6 +138,8 @@ class _ReviewRatingScreenState extends ConsumerState<ReviewRatingScreen> {
 
   String get _ratingLabel {
     switch (_rating) {
+      case 0:
+        return 'Tap a star to rate';
       case 5:
         return 'Excellent Experience!';
       case 4:

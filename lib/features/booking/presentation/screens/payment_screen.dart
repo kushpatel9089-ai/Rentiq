@@ -278,10 +278,17 @@ class _PaymentScreenState extends ConsumerState<PaymentScreen> {
                                             ),
                                           ),
                                         ),
-                                        const Icon(
-                                          Icons.check_circle_rounded,
+                                        Icon(
+                                          AppValidators.upi(_upiController.text) ==
+                                                  null
+                                              ? Icons.check_circle_rounded
+                                              : Icons.error_outline_rounded,
                                           size: 20,
-                                          color: AppColors.tealAccent,
+                                          color: AppValidators.upi(
+                                                      _upiController.text) ==
+                                                  null
+                                              ? AppColors.tealAccent
+                                              : AppColors.textMuted,
                                         ),
                                       ],
                                     ),

@@ -60,7 +60,16 @@ class _ReturnInspectionScreenState
         final bytes = await picked.readAsBytes();
         if (!mounted || bytes.isEmpty) return;
         setState(() => _capturedPhotos.add(bytes));
-      } catch (_) {}
+      } catch (_) {
+        if (!mounted) return;
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(
+              'Unable to pick photo. Check camera/gallery permissions and try again.',
+            ),
+          ),
+        );
+      }
     }
   }
 

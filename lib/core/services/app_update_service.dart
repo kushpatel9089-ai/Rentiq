@@ -445,8 +445,12 @@ Future<void> runManualUpdateCheck(
   final current = await getInstalledVersionString();
   final abi = await getDevicePrimaryAbi();
   final gh = await fetchLatestGithubRelease(deviceAbi: abi);
-  final cfg =
-      ref.read(runtimeAppConfigProvider).value ?? const RuntimeAppConfig();
+  RuntimeAppConfig cfg;
+  try {
+    cfg = await ref.read(runtimeAppConfigProvider.future);
+  } catch (_) {
+    cfg = const RuntimeAppConfig();
+  }
   final info = evaluateAppUpdate(
     currentVersion: current,
     runtimeConfig: cfg,

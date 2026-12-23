@@ -73,12 +73,17 @@ class FirestoreApiAccountRepository implements AccountRepository {
         .collection('notifications')
         .where('recipientUid', isEqualTo: uid)
         .where('read', isEqualTo: false)
+        .limit(500)
         .get();
-    final batch = _db.batch();
-    for (final doc in snap.docs) {
-      batch.update(doc.reference, {'read': true});
+    final docs = snap.docs;
+    for (var i = 0; i < docs.length; i += 450) {
+      final batch = _db.batch();
+      final end = (i + 450 < docs.length) ? i + 450 : docs.length;
+      for (var j = i; j < end; j++) {
+        batch.update(docs[j].reference, {'read': true});
+      }
+      await batch.commit();
     }
-    await batch.commit();
   }
 
   @override
@@ -93,7 +98,7 @@ class FirestoreApiAccountRepository implements AccountRepository {
   @override
   Stream<List<FaqItem>> watchFaqs() {
     if (Firebase.apps.isEmpty) return Stream.value(const []);
-    return _db.collection('faqs').snapshots().map((snap) {
+    return _db.collection('faqs').limit(100).snapshots().map((snap) {
       final list = snap.docs
           .where((d) => d.data()['active'] != false)
           .map((d) => FaqItem.fromFirestore(d.id, d.data()))

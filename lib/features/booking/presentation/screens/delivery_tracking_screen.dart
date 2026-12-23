@@ -311,39 +311,41 @@ class _DeliveryTrackingScreenState
                                       fit: BoxFit.cover,
                                     ),
                                   ),
-                                  Positioned(
-                                    top: 10,
-                                    right: 10,
-                                    child: Container(
-                                      padding: const EdgeInsets.symmetric(
-                                        horizontal: 12,
-                                        vertical: 6,
-                                      ),
-                                      decoration: BoxDecoration(
-                                        color: AppColors.surface,
-                                        borderRadius: BorderRadius.circular(
-                                          AppSpacing.radiusPill,
+                                  if (booking.status ==
+                                      BookingStatus.outForDelivery)
+                                    Positioned(
+                                      top: 10,
+                                      right: 10,
+                                      child: Container(
+                                        padding: const EdgeInsets.symmetric(
+                                          horizontal: 12,
+                                          vertical: 6,
                                         ),
-                                        boxShadow: [
-                                          BoxShadow(
-                                            color: AppColors.primaryDark
-                                                .withValues(alpha: 0.08),
-                                            blurRadius: 8,
-                                            offset: const Offset(0, 2),
+                                        decoration: BoxDecoration(
+                                          color: AppColors.surface,
+                                          borderRadius: BorderRadius.circular(
+                                            AppSpacing.radiusPill,
                                           ),
-                                        ],
-                                      ),
-                                      child: Text(
-                                        'Arriving in 15 mins',
-                                        style: AppTypography.caption(
-                                          color: AppColors.textPrimary,
-                                        ).copyWith(
-                                          fontSize: 11.5,
-                                          fontWeight: FontWeight.w600,
+                                          boxShadow: [
+                                            BoxShadow(
+                                              color: AppColors.primaryDark
+                                                  .withValues(alpha: 0.08),
+                                              blurRadius: 8,
+                                              offset: const Offset(0, 2),
+                                            ),
+                                          ],
+                                        ),
+                                        child: Text(
+                                          'Out for delivery',
+                                          style: AppTypography.caption(
+                                            color: AppColors.textPrimary,
+                                          ).copyWith(
+                                            fontSize: 11.5,
+                                            fontWeight: FontWeight.w600,
+                                          ),
                                         ),
                                       ),
                                     ),
-                                  ),
                                 ],
                               ),
                             ),
@@ -481,14 +483,15 @@ class _DeliveryTrackingScreenState
                                 ),
                               ),
                             ],
-                            Padding(
-                              padding: const EdgeInsets.symmetric(
-                                horizontal: 4,
+                            if (!booking.isCancelled)
+                              Padding(
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 4,
+                                ),
+                                child: StatusTimeline(
+                                  steps: booking.trackingSteps,
+                                ),
                               ),
-                              child: StatusTimeline(
-                                steps: booking.trackingSteps,
-                              ),
-                            ),
                           ],
                         ),
                       ),

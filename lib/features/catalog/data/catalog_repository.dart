@@ -69,6 +69,7 @@ class FirestoreCatalogRepository implements CatalogRepository {
         .collection('sales')
         .where('active', isEqualTo: true)
         .orderBy('endsAt', descending: true)
+        .limit(25)
         .snapshots()
         .map((snap) => snap.docs
             .map((d) => SaleCampaign.fromFirestore(d.id, d.data()))

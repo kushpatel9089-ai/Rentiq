@@ -15,6 +15,8 @@ class FcmService {
   StreamSubscription<String>? _tokenSub;
   StreamSubscription<RemoteMessage>? _openedSub;
   bool _started = false;
+  String _activeRole = 'user';
+  void Function(String route)? _onNavigateRoute;
 
   Future<String?> getCurrentTokenSafe() async {
     if (Firebase.apps.isEmpty) return null;
@@ -52,26 +54,30 @@ class FcmService {
             ? AppBackendConfig.webVapidKey
             : null,
       );
+      _activeRole = role;
+      _onNavigateRoute = onNavigateRoute;
       if (token != null && token.isNotEmpty) {
-        await _uploadToken(token, role);
+        await _uploadToken(token, _activeRole);
       }
 
       if (!_started) {
         _started = true;
         // ignore: deprecated_member_use
         _tokenSub = messaging.onTokenRefresh.listen((newToken) {
-          unawaited(_uploadToken(newToken, role));
+          unawaited(_uploadToken(newToken, _activeRole));
         });
         _openedSub = FirebaseMessaging.onMessageOpenedApp.listen((msg) {
           final route = msg.data['route']?.toString();
-          if (route != null && route.isNotEmpty) {
-            onNavigateRoute(route);
+          if (route != null && route.isNotEmpty && route.startsWith('/')) {
+            _onNavigateRoute?.call(route);
           }
         });
         final initial = await messaging.getInitialMessage();
         final initRoute = initial?.data['route']?.toString();
-        if (initRoute != null && initRoute.isNotEmpty) {
-          onNavigateRoute(initRoute);
+        if (initRoute != null &&
+            initRoute.isNotEmpty &&
+            initRoute.startsWith('/')) {
+          _onNavigateRoute?.call(initRoute);
         }
       }
     } catch (err) {

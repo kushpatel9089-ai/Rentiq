@@ -8,6 +8,7 @@ import '../../../../core/widgets/high_quality_image.dart';
 import '../../../../core/widgets/state_views.dart';
 import '../../../../core/widgets/status_badge.dart';
 import '../../../../routes.dart';
+import '../../../auth/domain/auth_state.dart';
 import '../../../auth/presentation/providers/auth_provider.dart';
 import '../../domain/chat_models.dart';
 import '../providers/chat_provider.dart';
@@ -200,7 +201,17 @@ class _ChatDetailScreenState extends ConsumerState<ChatDetailScreen> {
                         width: 48,
                         height: 48,
                         child: IconButton(
-                          onPressed: () => popOrGo(context, AppRoutes.chats),
+                          onPressed: () {
+                            final isProvider =
+                                ref.read(authProvider).currentUser.role ==
+                                    UserRole.provider;
+                            popOrGo(
+                              context,
+                              isProvider
+                                  ? AppRoutes.providerMessages
+                                  : AppRoutes.chats,
+                            );
+                          },
                           icon: const Icon(
                             Icons.arrow_back_ios_new_rounded,
                             size: 18,

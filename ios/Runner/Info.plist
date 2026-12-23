@@ -78,6 +78,15 @@
 	<string>8627158144-670jc8ecfa67bkcgjotummnq33l1ujhe.apps.googleusercontent.com</string>
 	<key>GIDServerClientID</key>
 	<string>8627158144-v8l2dp0l3166rnoiesfeks2mvmfi0jkd.apps.googleusercontent.com</string>
+	<key>LSApplicationQueriesSchemes</key>
+	<array>
+		<string>tel</string>
+		<string>https</string>
+	</array>
+	<key>UIBackgroundModes</key>
+	<array>
+		<string>remote-notification</string>
+	</array>
 	<key>CFBundleURLTypes</key>
 	<array>
 		<dict>

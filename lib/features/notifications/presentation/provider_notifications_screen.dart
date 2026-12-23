@@ -184,7 +184,19 @@ class ProviderNotificationsScreen extends ConsumerWidget {
             onTap: () {
               ref.read(providerNotificationsProvider.notifier).markRead(n.id);
               if (n.targetRoute.isNotEmpty) {
-                context.push(n.targetRoute);
+                const shellPaths = {
+                  AppRoutes.providerDashboard,
+                  AppRoutes.providerListings,
+                  AppRoutes.providerOrders,
+                  AppRoutes.providerEarnings,
+                  AppRoutes.providerMessages,
+                  AppRoutes.providerProfile,
+                };
+                if (shellPaths.contains(n.targetRoute)) {
+                  context.go(n.targetRoute);
+                } else {
+                  context.push(n.targetRoute);
+                }
               }
             },
             child: Padding(

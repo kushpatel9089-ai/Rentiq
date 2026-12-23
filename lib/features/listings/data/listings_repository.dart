@@ -49,6 +49,8 @@ class FirestoreApiListingsRepository implements ListingsRepository {
     return _db
         .collection('products')
         .where('providerId', isEqualTo: providerId)
+        .orderBy('createdAt', descending: true)
+        .limit(100)
         .snapshots()
         .map((snap) {
       final list = snap.docs

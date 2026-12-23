@@ -227,7 +227,7 @@ class RentalInvoice {
       securityDeposit: (map['securityDeposit'] as num?)?.toInt() ?? 0,
       totalPaid: (map['totalPaid'] as num?)?.toInt() ?? 0,
       paymentMethod: map['paymentMethod']?.toString() ?? 'upi',
-      paymentStatus: map['paymentStatus']?.toString() ?? 'paid',
+      paymentStatus: map['paymentStatus']?.toString() ?? '',
     );
   }
 }

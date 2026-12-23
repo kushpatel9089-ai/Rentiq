@@ -174,12 +174,16 @@ abstract final class RentalInvoicePdfBuilder {
                       ),
                       pw.SizedBox(height: 4),
                       pw.Text(
-                        customerName,
+                        (serverInvoice?.renterName.isNotEmpty == true)
+                            ? serverInvoice!.renterName
+                            : customerName,
                         style: pw.TextStyle(fontWeight: pw.FontWeight.bold),
                       ),
                       pw.Text(booking.address.phone),
                       pw.Text(
-                        '${booking.address.label} - ${booking.address.addressLine}',
+                        (serverInvoice?.renterAddress.isNotEmpty == true)
+                            ? serverInvoice!.renterAddress
+                            : '${booking.address.label} - ${booking.address.addressLine}',
                       ),
                     ],
                   ),
@@ -199,10 +203,16 @@ abstract final class RentalInvoicePdfBuilder {
                       ),
                       pw.SizedBox(height: 4),
                       pw.Text(
-                        booking.product.ownerName,
+                        (serverInvoice?.providerName.isNotEmpty == true)
+                            ? serverInvoice!.providerName
+                            : booking.product.ownerName,
                         style: pw.TextStyle(fontWeight: pw.FontWeight.bold),
                       ),
-                      pw.Text(booking.product.ownerLocation),
+                      pw.Text(
+                        (serverInvoice?.providerGstin.isNotEmpty == true)
+                            ? 'GSTIN: ${serverInvoice!.providerGstin}'
+                            : booking.product.ownerLocation,
+                      ),
                       pw.SizedBox(height: 6),
                       pw.Text('Order ID: ${booking.id}'),
                       pw.Text(
@@ -241,15 +251,20 @@ abstract final class RentalInvoicePdfBuilder {
                   pw.SizedBox(height: 12),
                   pw.Divider(color: PdfColors.grey300),
                   _pdfRow('Base Rental Charges', 'INR $baseRent'),
-                  _pdfRow('Taxes & GST (18%)', 'INR $gstAmount'),
+                  _pdfRow(
+                    'Taxes & GST (${gstRatePct.toStringAsFixed(gstRatePct % 1 == 0 ? 0 : 1)}%)',
+                    'INR $gstAmount',
+                  ),
+                  if (serverInvoice != null && serverInvoice.discountAmount > 0)
+                    _pdfRow('Discount', '- INR ${serverInvoice.discountAmount}'),
                   _pdfRow(
                     'Security Deposit (Refundable)',
-                    'INR ${booking.securityDeposit}',
+                    'INR ${serverInvoice?.securityDeposit ?? booking.securityDeposit}',
                   ),
                   pw.Divider(color: PdfColors.grey300),
                   _pdfRow(
                     'Total Paid',
-                    'INR ${booking.totalPaid}',
+                    'INR ${serverInvoice != null && serverInvoice.totalPaid > 0 ? serverInvoice.totalPaid : booking.totalPaid}',
                     isBold: true,
                   ),
                   pw.SizedBox(height: 4),
@@ -343,6 +358,7 @@ class _InvoiceScreenState extends ConsumerState<InvoiceScreen> {
             action: SnackBarAction(
               label: 'Open',
               onPressed: () {
+                if (!mounted) return;
                 _openPdfPreview(booking, customerName, serverInvoice);
               },
             ),
@@ -627,7 +643,10 @@ class _InvoiceScreenState extends ConsumerState<InvoiceScreen> {
                                   _InvoiceMetaRow(
                                     label: 'Payment Status',
                                     value: RentalInvoicePdfBuilder
-                                        .paymentStatusLabel(booking),
+                                        .paymentStatusLabel(
+                                      booking,
+                                      serverInvoice: serverInvoice,
+                                    ),
                                   ),
                                   const SizedBox(height: 14),
                                   const Divider(color: AppColors.border),

@@ -155,9 +155,13 @@ class MainActivity : FlutterActivity() {
 
         val targetProvider = if (netEnabled) LocationManager.NETWORK_PROVIDER else LocationManager.GPS_PROVIDER
         var finished = false
+        var activeSignal: CancellationSignal? = null
+        var activeListener: LocationListener? = null
         val timeoutRunnable = Runnable {
             if (!finished) {
                 finished = true
+                activeSignal?.cancel()
+                activeListener?.let { runCatching { lm.removeUpdates(it) } }
                 // Fall back to any older last-known fix if GPS timed out indoors.
                 val fallback = providers.mapNotNull { runCatching { lm.getLastKnownLocation(it) }.getOrNull() }
                     .maxByOrNull { it.time }
@@ -172,6 +176,7 @@ class MainActivity : FlutterActivity() {
 
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
             val signal = CancellationSignal()
+            activeSignal = signal
             runCatching {
                 lm.getCurrentLocation(
                     targetProvider,
@@ -214,6 +219,7 @@ class MainActivity : FlutterActivity() {
                 @Deprecated("Deprecated in Java")
                 override fun onStatusChanged(provider: String?, status: Int, extras: Bundle?) {}
             }
+            activeListener = listener
             runCatching {
                 @Suppress("DEPRECATION")
                 lm.requestSingleUpdate(targetProvider, listener, Looper.getMainLooper())
@@ -266,6 +272,8 @@ class MainActivity : FlutterActivity() {
     }
 
     override fun onDestroy() {
+        mainHandler.removeCallbacksAndMessages(null)
+        pendingLocationResult = null
         ioExecutor.shutdownNow()
         super.onDestroy()
     }

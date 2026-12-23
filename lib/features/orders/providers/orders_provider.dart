@@ -19,6 +19,7 @@ final _providerBookingsStreamProvider =
       .collection('bookings')
       .where('providerId', isEqualTo: uid)
       .orderBy('createdAt', descending: true)
+      .limit(100)
       .snapshots()
       .map((snap) => snap.docs
           .map((d) => <String, dynamic>{...d.data(), 'id': d.id})

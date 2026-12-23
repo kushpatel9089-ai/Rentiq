@@ -42,7 +42,9 @@ class BookingCheckoutScreen extends ConsumerWidget {
             children: [
               AppHeaderBar(
                 title: 'Booking & Checkout',
-                onBack: () => context.pop(),
+                onBack: () => context.canPop()
+                    ? context.pop()
+                    : context.go(AppRoutes.home),
               ),
               Expanded(
                 child: EmptyStateView(

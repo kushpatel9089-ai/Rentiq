@@ -137,7 +137,7 @@ class _EditProfileScreenState extends ConsumerState<EditProfileScreen> {
                             prefixIcon: Icons.person_outline_rounded,
                             textInputAction: TextInputAction.next,
                             onFieldSubmitted: (_) =>
-                                _emailFocus.requestFocus(),
+                                _phoneFocus.requestFocus(),
                             validator: (v) => AppValidators.requiredField(
                               v,
                               'Please enter your name',

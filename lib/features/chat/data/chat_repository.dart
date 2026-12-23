@@ -57,6 +57,7 @@ class FirestoreApiChatRepository implements ChatRepository {
         .collection('chats')
         .where('participants', arrayContains: currentUid)
         .orderBy('lastMessageAt', descending: true)
+        .limit(50)
         .snapshots()
         .map(
           (snap) => snap.docs

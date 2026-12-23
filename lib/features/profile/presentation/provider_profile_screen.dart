@@ -309,6 +309,12 @@ class ProviderProfileScreen extends ConsumerWidget {
                         ),
                         const Divider(height: 1, color: AppColors.border),
                         _MenuRow(
+                          icon: Icons.chat_bubble_outline_rounded,
+                          label: 'Renter Messages',
+                          onTap: () => context.go(AppRoutes.providerMessages),
+                        ),
+                        const Divider(height: 1, color: AppColors.border),
+                        _MenuRow(
                           icon: Icons.location_on_outlined,
                           label: 'Pickup & Delivery Zones',
                           onTap: () => context.push(AppRoutes.providerZones),
