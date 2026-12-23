@@ -578,6 +578,20 @@ def register_session(request: Request, admin: Dict = Depends(verify_admin_token)
             if _is_session_expired(existing):
                 store.update_doc("admin_sessions", incoming_sid, {"revoked": True, "revokedAt": now_str, "expiredReason": "ttl"})
                 raise HTTPException(status_code=401, detail="This admin session expired")
+            # Avoid redundant Firestore writes & onSnapshot fan-out on frequent page navigations.
+            last_raw = existing.get("lastActiveAt")
+            meta_same = (
+                existing.get("ip") == ip
+                and existing.get("device") == device
+                and existing.get("browser") == browser
+                and existing.get("os") == os_name
+            )
+            if last_raw and meta_same:
+                try:
+                    if (now_dt - _parse_iso(str(last_raw))) < timedelta(minutes=15):
+                        return existing
+                except ValueError:
+                    pass
             updated = store.update_doc(
                 "admin_sessions",
                 incoming_sid,
@@ -607,7 +621,7 @@ def register_session(request: Request, admin: Dict = Depends(verify_admin_token)
 @router.get("/sessions")
 def list_sessions(_admin: Dict = Depends(verify_admin_token)):
     items = [
-        s for s in store.list_collection("admin_sessions")
+        s for s in store.list_collection("admin_sessions", limit=50, order_by_desc="lastActiveAt")
         if not s.get("revoked") and not _is_session_expired(s)
     ]
     items.sort(key=lambda x: str(x.get("lastActiveAt", "")), reverse=True)

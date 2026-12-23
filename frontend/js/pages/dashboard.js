@@ -324,9 +324,13 @@ async function initRealtimeRecentOrders() {
           () => {
             liveBookingsCache = null;
             ordersError = 'Live stream unavailable; refreshing via API.';
-            if (statusEl) statusEl.textContent = 'Live • Auto-refreshing every 15s';
+            if (statusEl) statusEl.textContent = 'Live • Auto-refreshing every 60s';
             loadActivity(true);
-            if (!ordersPollTimer) ordersPollTimer = setInterval(() => loadActivity(true), 15000);
+            if (!ordersPollTimer) {
+              ordersPollTimer = setInterval(() => {
+                if (document.visibilityState === 'visible') loadActivity(false);
+              }, 60000);
+            }
           }
         );
         return;
@@ -335,9 +339,13 @@ async function initRealtimeRecentOrders() {
   } catch {
     // fallback to polling below
   }
-  if (statusEl) statusEl.textContent = 'Live • Auto-refreshing every 15s';
-  loadActivity(true);
-  if (!ordersPollTimer) ordersPollTimer = setInterval(() => loadActivity(true), 15000);
+  if (statusEl) statusEl.textContent = 'Live • Auto-refreshing every 60s';
+  loadActivity(false);
+  if (!ordersPollTimer) {
+    ordersPollTimer = setInterval(() => {
+      if (document.visibilityState === 'visible') loadActivity(false);
+    }, 60000);
+  }
 }
 
 async function loadActivity(skipCache = false) {

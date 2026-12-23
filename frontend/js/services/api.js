@@ -2,7 +2,8 @@ import { APP_CONFIG } from './config.js';
 
 const SESSION_MAX_MS = 12 * 60 * 60 * 1000; // 12 hours default hard session TTL (overridden by server expiresAt)
 const DEFAULT_IDLE_MINS = 30;
-const HEARTBEAT_MS = 5 * 60 * 1000; // 5 min heartbeat to protect Firestore free-tier quota
+const HEARTBEAT_MS = 15 * 60 * 1000; // 15 min heartbeat to protect Firestore free-tier quota
+const HEARTBEAT_SKIP_PAGE_MS = 10 * 60 * 1000; // skip page-load heartbeat if recently verified
 
 let firebaseAuthInstance = null;
 let authChannel = null;
@@ -75,6 +76,7 @@ export function clearSession(reason = '') {
   localStorage.removeItem('rentiq_token');
   localStorage.removeItem('rentiq_admin');
   localStorage.removeItem('rentiq_session_id');
+  localStorage.removeItem('rentiq_last_heartbeat_at');
   localStorage.removeItem('rentiq_login_at');
   localStorage.removeItem('rentiq_session_expires_at');
   localStorage.removeItem('rentiq_last_activity');
@@ -229,10 +231,14 @@ async function watchCurrentSessionDoc() {
   }
 }
 
-async function sendSessionHeartbeat() {
+async function sendSessionHeartbeat({ force = false } = {}) {
+  const sid = localStorage.getItem('rentiq_session_id') || '';
+  const lastHb = Number(localStorage.getItem('rentiq_last_heartbeat_at') || 0);
+  if (!force && sid && lastHb && Date.now() - lastHb < HEARTBEAT_SKIP_PAGE_MS) {
+    return true;
+  }
   const token = await getFreshToken();
   if (!token) return false;
-  const sid = localStorage.getItem('rentiq_session_id') || '';
   try {
     const res = await fetch(`${APP_CONFIG.apiBaseUrl}/auth/sessions/register`, {
       method: 'POST',
@@ -248,6 +254,7 @@ async function sendSessionHeartbeat() {
     if (res.ok) {
       const data = await res.json();
       if (data?.id) localStorage.setItem('rentiq_session_id', data.id);
+      localStorage.setItem('rentiq_last_heartbeat_at', String(Date.now()));
       if (data?.expiresAt) {
         const expMs = Date.parse(data.expiresAt);
         if (!Number.isNaN(expMs)) {
@@ -355,7 +362,7 @@ function initSessionGuards() {
 
   const heartbeatTimer = setInterval(() => {
     if (document.visibilityState === 'visible') {
-      sendSessionHeartbeat();
+      sendSessionHeartbeat({ force: true });
     }
   }, HEARTBEAT_MS);
 
@@ -407,7 +414,7 @@ async function getFreshToken() {
 }
 
 const responseCache = new Map();
-const CACHE_TTL_MS = 15000;
+const CACHE_TTL_MS = 60000; // 60s client cache to reduce Firestore reads on free tier
 
 export function clearApiCache() {
   responseCache.clear();
@@ -469,6 +476,15 @@ export async function apiFetch(path, options = {}) {
         headers,
       });
       if ([502, 503, 504].includes(res.status) && attempt < retryDelays.length) {
+        // Do not retry Firestore quota exhaustion (429 surfaced as 503).
+        if (res.status === 503) {
+          try {
+            const peek = (await res.clone().text()).toLowerCase();
+            if (peek.includes('quota') || peek.includes('429')) break;
+          } catch {
+            // fall through to normal retry
+          }
+        }
         await new Promise((r) => setTimeout(r, retryDelays[attempt]));
         continue;
       }

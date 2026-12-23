@@ -12,7 +12,7 @@ router = APIRouter(tags=["Settings, Roles, Promos & Broadcast"])
 
 @router.get("/notifications")
 def list_notifications(_admin: Dict = Depends(verify_admin_token)):
-    items = store.list_collection("notifications")
+    items = store.list_collection("notifications", limit=50, order_by_desc="createdAt")
     items.sort(key=lambda x: str(x.get("createdAt", "")), reverse=True)
     unread = sum(1 for n in items if not n.get("read"))
     return {"items": items, "unreadCount": unread}
@@ -28,7 +28,7 @@ def mark_notification_read(notif_id: str, _admin: Dict = Depends(verify_admin_to
 
 @router.post("/notifications/read-all")
 def mark_all_notifications_read(_admin: Dict = Depends(verify_admin_token)):
-    items = store.list_collection("notifications")
+    items = store.list_collection("notifications", limit=100, order_by_desc="createdAt")
     count = 0
     for n in items:
         if not n.get("read"):
@@ -40,8 +40,9 @@ def mark_all_notifications_read(_admin: Dict = Depends(verify_admin_token)):
 @router.get("/settings")
 def get_global_settings(_admin: Dict = Depends(verify_admin_token)):
     settings_doc = store.get_doc("settings", "global") or {}
-    cols = store.list_collections_parallel(["admins", "promos", "audit_logs"])
-    logs = sorted(cols["audit_logs"], key=lambda x: str(x.get("createdAt", "")), reverse=True)
+    cols = store.list_collections_parallel(["admins", "promos"])
+    logs = store.list_collection("audit_logs", limit=20, order_by_desc="createdAt")
+    logs.sort(key=lambda x: str(x.get("createdAt", "")), reverse=True)
     return {
         "settings": settings_doc,
         "admins": cols["admins"],

@@ -387,7 +387,7 @@ def list_withdrawals(
     status_filter: str = Query(default="all", alias="status"),
     _admin: Dict = Depends(require_roles(["finance_ops"])),
 ):
-    items = store.list_collection("withdrawals")
+    items = store.list_collection("withdrawals", limit=200, order_by_desc="createdAt")
     if status_filter != "all":
         items = [w for w in items if w.get("status") == status_filter]
     items.sort(key=lambda x: str(x.get("createdAt", "")), reverse=True)

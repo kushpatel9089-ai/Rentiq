@@ -133,9 +133,13 @@ async function initRealtimeSessions() {
             renderSessionRows(snap.docs.map((d) => ({ id: d.id, ...d.data() })));
           },
           () => {
-            if (statusEl) statusEl.textContent = 'Live • Auto-refreshing every 15s';
+            if (statusEl) statusEl.textContent = 'Live • Auto-refreshing every 60s';
             loadSessionsApi();
-            if (!sessionsPollTimer) sessionsPollTimer = setInterval(loadSessionsApi, 15000);
+            if (!sessionsPollTimer) {
+              sessionsPollTimer = setInterval(() => {
+                if (document.visibilityState === 'visible') loadSessionsApi();
+              }, 60000);
+            }
           }
         );
         return;
@@ -144,9 +148,11 @@ async function initRealtimeSessions() {
   } catch {
     // fallback below
   }
-  if (statusEl) statusEl.textContent = 'Live • Auto-refreshing every 15s';
+  if (statusEl) statusEl.textContent = 'Live • Auto-refreshing every 60s';
   loadSessionsApi();
-  sessionsPollTimer = setInterval(loadSessionsApi, 15000);
+  sessionsPollTimer = setInterval(() => {
+    if (document.visibilityState === 'visible') loadSessionsApi();
+  }, 60000);
 }
 
 window.addEventListener('rentiq:modal-closed', () => {

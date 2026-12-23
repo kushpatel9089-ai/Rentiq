@@ -138,7 +138,7 @@ def verify_admin_token(
 import time
 
 _ADMIN_STATUS_CACHE: Dict[str, tuple] = {}
-_ADMIN_STATUS_TTL_SEC = 60.0
+_ADMIN_STATUS_TTL_SEC = 300.0  # 5 min cache to conserve Firestore free-tier reads
 
 
 def _ensure_admin_not_blocked(uid: str) -> None:

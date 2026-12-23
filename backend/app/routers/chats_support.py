@@ -102,7 +102,7 @@ def submit_support_ticket(payload: SupportTicketCreate, user: Dict = Depends(ver
 
 @router.get("/admin/support-tickets")
 def list_support_tickets(_admin: Dict = Depends(require_roles(["support_lead"]))):
-    items = store.list_collection("support_tickets")
+    items = store.list_collection("support_tickets", limit=100, order_by_desc="createdAt")
     items.sort(key=lambda x: str(x.get("createdAt", "")), reverse=True)
     return {"items": items}
 
@@ -141,7 +141,8 @@ def reply_support_ticket(
 
 @router.get("/admin/chats")
 def list_chats_for_moderation(_admin: Dict = Depends(require_roles(["support_lead"]))):
-    items = store.list_collection("chats")
+    # Omit order_by so older chat docs without lastMessageAt are not silently excluded by Firestore.
+    items = store.list_collection("chats", limit=100)
     items.sort(key=lambda c: (not bool(c.get("isReported")), str(c.get("lastMessageAt", ""))), reverse=False)
     return {"items": items}
 

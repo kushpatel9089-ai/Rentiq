@@ -81,7 +81,7 @@ def submit_review(payload: ReviewCreateRequest, user: Dict = Depends(verify_user
 
 @router.get("/admin/reviews")
 def list_admin_reviews(_admin: Dict = Depends(require_roles(["support_lead"]))):
-    items = store.list_collection("reviews")
+    items = store.list_collection("reviews", limit=100, order_by_desc="createdAt")
     items.sort(key=lambda r: str(r.get("createdAt", "")), reverse=True)
     return {"items": items}
 

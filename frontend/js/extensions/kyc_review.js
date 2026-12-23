@@ -41,10 +41,10 @@ export function mountKycReviewQueue({ mountId, target }) {
     </div>
   `;
 
-  async function loadQueue() {
+  async function loadQueue(forceRefresh = false) {
     const tbody = document.getElementById('kycQueueBody');
     try {
-      const res = await apiFetch(endpoint, { noCache: true });
+      const res = await apiFetch(endpoint, forceRefresh ? { noCache: true } : undefined);
       const rows = (res.items || []).filter((item) => {
         const st = String(item.kycStatus || 'not_uploaded').toLowerCase();
         if (isProvider) {
@@ -163,7 +163,7 @@ export function mountKycReviewQueue({ mountId, target }) {
           body: JSON.stringify({ target, approved, reason }),
         });
         showToast(approved ? 'KYC approved & notification sent.' : 'KYC rejected.', 'success');
-        await loadQueue();
+        await loadQueue(true);
         return true;
       },
     });
@@ -175,6 +175,6 @@ export function mountKycReviewQueue({ mountId, target }) {
     }, 20);
   }
 
-  document.getElementById('kycRefreshBtn').onclick = loadQueue;
-  loadQueue();
+  document.getElementById('kycRefreshBtn').onclick = () => loadQueue(true);
+  loadQueue(false);
 }

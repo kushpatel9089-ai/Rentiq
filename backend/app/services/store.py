@@ -608,58 +608,159 @@ DEFAULT_SEED: Dict[str, Any] = {
 }
 
 
+_COLLECTION_TTLS: Dict[str, float] = {
+    "settings": 600.0,
+    "app_config": 600.0,
+    "categories": 600.0,
+    "faqs": 600.0,
+    "banners": 600.0,
+    "admins": 600.0,
+    "promos": 600.0,
+    "products": 300.0,
+    "providers": 300.0,
+    "users": 300.0,
+    "audit_logs": 300.0,
+    "reviews": 300.0,
+    "notifications": 180.0,
+    "admin_sessions": 180.0,
+    "bookings": 120.0,
+    "transactions": 120.0,
+    "payments": 120.0,
+    "payouts": 120.0,
+    "disputes": 120.0,
+    "withdrawals": 120.0,
+    "support_tickets": 120.0,
+    "chats": 120.0,
+}
+_STALE_FALLBACK_TTL = 3600.0
+_NO_STALE_COLLECTIONS = {"admins", "admin_sessions"}
+
+
+def _is_quota_error(exc: Exception) -> bool:
+    return "ResourceExhausted" in type(exc).__name__ or "Quota exceeded" in str(exc)
+
+
+def _is_plain_value(val: Any) -> bool:
+    if val is None or isinstance(val, (str, int, float, bool)):
+        return True
+    if isinstance(val, list):
+        return all(_is_plain_value(v) for v in val)
+    if isinstance(val, dict):
+        return all(isinstance(k, str) and _is_plain_value(v) for k, v in val.items())
+    return False
+
+
+def _apply_dotted_updates(base: Dict[str, Any], updates: Dict[str, Any]) -> Dict[str, Any]:
+    """Apply plain Firestore field updates (including dotted paths) without an extra read."""
+    out = dict(base)
+    for k, v in updates.items():
+        if "." not in k:
+            out[k] = v
+            continue
+        parts = k.split(".")
+        cursor = out
+        for part in parts[:-1]:
+            existing = cursor.get(part)
+            nxt = dict(existing) if isinstance(existing, dict) else {}
+            cursor[part] = nxt
+            cursor = nxt
+        cursor[parts[-1]] = v
+    return out
+
+
 class DataStore:
     """Unified repository supporting live Firestore, TTL caching, parallel reads, and local DEMO_MODE."""
 
     def __init__(self) -> None:
         self._memory: Dict[str, Any] = DEFAULT_SEED
         self._cache: Dict[str, Tuple[float, Any]] = {}
-        self._cache_ttl = 30.0  # seconds
+        self._stale_cache: Dict[str, Tuple[float, Any]] = {}
+        self._cache_ttl = 300.0  # default 5 min TTL to stay inside Spark free-tier quota
 
     @property
     def is_demo(self) -> bool:
         return get_settings().demo_mode
 
+    @staticmethod
+    def _collection_from_key(key: str) -> str:
+        parts = key.split(":")
+        return parts[1] if len(parts) >= 2 else ""
+
+    def _ttl_for_key(self, key: str) -> float:
+        return _COLLECTION_TTLS.get(self._collection_from_key(key), self._cache_ttl)
+
     def _get_cached(self, key: str) -> Optional[Any]:
         if self.is_demo:
             return None
         entry = self._cache.get(key)
-        if entry and (time.monotonic() - entry[0]) < self._cache_ttl:
+        if entry and (time.monotonic() - entry[0]) < self._ttl_for_key(key):
+            return entry[1]
+        return None
+
+    def _get_stale(self, key: str) -> Optional[Any]:
+        if self.is_demo or self._collection_from_key(key) in _NO_STALE_COLLECTIONS:
+            return None
+        entry = self._stale_cache.get(key)
+        if entry and (time.monotonic() - entry[0]) < _STALE_FALLBACK_TTL:
             return entry[1]
         return None
 
     def _set_cached(self, key: str, value: Any) -> Any:
         if not self.is_demo:
-            self._cache[key] = (time.monotonic(), value)
+            now = time.monotonic()
+            self._cache[key] = (now, value)
+            if self._collection_from_key(key) not in _NO_STALE_COLLECTIONS:
+                self._stale_cache[key] = (now, value)
         return value
 
     def invalidate_cache(self, prefix: Optional[str] = None) -> None:
         if prefix is None:
             self._cache.clear()
+            self._stale_cache.clear()
         else:
             for k in [k for k in self._cache if k.startswith(prefix)]:
                 self._cache.pop(k, None)
+            for k in [k for k in self._stale_cache if k.startswith(prefix)]:
+                self._stale_cache.pop(k, None)
 
-    def list_collection(self, name: str, limit: Optional[int] = None) -> List[Dict[str, Any]]:
+    def list_collection(
+        self,
+        name: str,
+        limit: Optional[int] = None,
+        order_by_desc: Optional[str] = None,
+    ) -> List[Dict[str, Any]]:
         if self.is_demo:
             items = list(self._memory.get(name, []))
+            if order_by_desc:
+                items.sort(key=lambda x: str(x.get(order_by_desc, "")), reverse=True)
             return items[:limit] if limit else items
 
-        cache_key = f"col:{name}:{limit or 'all'}"
+        cache_key = f"col:{name}:{limit or 'all'}:{order_by_desc or 'none'}"
         cached = self._get_cached(cache_key)
         if cached is not None:
             return list(cached)
 
-        query = get_db().collection(name)
-        if limit:
-            query = query.limit(limit)
-        docs = query.stream()
-        items = []
-        for d in docs:
-            row = d.to_dict() or {}
-            row.setdefault("id", d.id)
-            items.append(row)
-        return list(self._set_cached(cache_key, items))
+        try:
+            query = get_db().collection(name)
+            if order_by_desc:
+                from google.cloud import firestore as fs_mod
+
+                query = query.order_by(order_by_desc, direction=fs_mod.Query.DESCENDING)
+            if limit:
+                query = query.limit(limit)
+            docs = query.stream()
+            items = []
+            for d in docs:
+                row = d.to_dict() or {}
+                row.setdefault("id", d.id)
+                items.append(row)
+            return list(self._set_cached(cache_key, items))
+        except Exception as exc:
+            if _is_quota_error(exc):
+                stale = self._get_stale(cache_key)
+                if stale is not None:
+                    return list(stale)
+            raise
 
     def list_collections_parallel(self, names: List[str]) -> Dict[str, List[Dict[str, Any]]]:
         """Fetch multiple independent Firestore collections concurrently."""
@@ -682,7 +783,14 @@ class DataStore:
         cached = self._get_cached(cache_key)
         if cached is not None:
             return dict(cached)
-        snap = get_db().collection(collection).document(doc_id).get()
+        try:
+            snap = get_db().collection(collection).document(doc_id).get()
+        except Exception as exc:
+            if _is_quota_error(exc):
+                stale = self._get_stale(cache_key)
+                if stale is not None:
+                    return dict(stale)
+            raise
         if not snap.exists:
             return None
         data = snap.to_dict() or {}
@@ -739,14 +847,19 @@ class DataStore:
                     return item
             return None
         ref = get_db().collection(collection).document(doc_id)
-        if not ref.get().exists:
+        snap = ref.get()
+        if not snap.exists:
             return None
         ref.update(updates)
         self.invalidate_cache(f"col:{collection}")
         self.invalidate_cache(f"doc:{collection}:{doc_id}")
-        snap = ref.get()
-        res = snap.to_dict() or {}
-        res.setdefault("id", snap.id)
+        if _is_plain_value(updates):
+            res = _apply_dotted_updates(snap.to_dict() or {}, updates)
+            res.setdefault("id", snap.id)
+            return res
+        after = ref.get()
+        res = after.to_dict() or {}
+        res.setdefault("id", after.id)
         return res
 
     def delete_doc(self, collection: str, doc_id: str) -> bool:
