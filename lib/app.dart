@@ -96,10 +96,14 @@ class _RentiqProviderAppState extends ConsumerState<RentiqProviderApp> {
       if (!info.hasUpdate || info.latestVersion == _promptedVersion) return;
 
       _promptedVersion = info.latestVersion;
-      WidgetsBinding.instance.addPostFrameCallback((_) {
+      WidgetsBinding.instance.addPostFrameCallback((_) async {
+        final dismissed = await getDismissedUpdateVersion();
+        if (dismissed == AppUpdateInfo.normalizeTag(info.latestVersion)) {
+          return;
+        }
         final navCtx = appRouter.routerDelegate.navigatorKey.currentContext;
         if (navCtx == null || !navCtx.mounted) return;
-        showAppUpdateDialog(navCtx, info: info);
+        await showAppUpdateDialog(navCtx, info: info);
       });
     });
 

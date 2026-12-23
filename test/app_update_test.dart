@@ -47,6 +47,22 @@ void main() {
       expect(info.downloadUrl, isNotEmpty);
     });
 
+    test('does not loop when installed PackageInfo matches latest release tag',
+        () {
+      const cfg = RuntimeAppConfig(
+        appVersion: '1.0.16',
+        latestVersion: '1.0.16',
+        apkUrl: AppUpdateConstants.defaultApkUrl,
+      );
+      final info = evaluateAppUpdate(
+        currentVersion: '1.0.18+19',
+        runtimeConfig: cfg,
+        githubLatestVersion: 'v1.0.18',
+      );
+      expect(info.hasUpdate, isFalse);
+      expect(info.currentVersion, '1.0.18+19');
+    });
+
     test('selects half-size ABI-matched split APK URLs automatically', () {
       expect(selectBestApkAssetName('arm64-v8a'), 'app-arm64-v8a-release.apk');
       expect(

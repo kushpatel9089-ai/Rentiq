@@ -6,6 +6,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:http/http.dart' as http;
 import 'package:material_ui/material_ui.dart';
 import 'package:package_info_plus/package_info_plus.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../constants/app_constants.dart';
@@ -26,6 +27,32 @@ abstract final class AppUpdateConstants {
   static const String downloadPageUrl = 'https://rentiq-download-8220f.web.app';
   static const MethodChannel deviceChannel =
       MethodChannel('com.rentiq.rentiq/device');
+  static const String dismissedVersionPrefKey =
+      'rentiq_dismissed_update_version';
+}
+
+/// Reads the version string the user dismissed with "Later", if any.
+Future<String> getDismissedUpdateVersion() async {
+  try {
+    final prefs = await SharedPreferences.getInstance();
+    return AppUpdateInfo.normalizeTag(
+      prefs.getString(AppUpdateConstants.dismissedVersionPrefKey) ?? '',
+    );
+  } catch (_) {
+    return '';
+  }
+}
+
+/// Persists a dismissed update tag so tapping "Later" suppresses repeat popups
+/// for the same version until a newer release is published.
+Future<void> setDismissedUpdateVersion(String version) async {
+  try {
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setString(
+      AppUpdateConstants.dismissedVersionPrefKey,
+      AppUpdateInfo.normalizeTag(version),
+    );
+  } catch (_) {}
 }
 
 /// Maps an Android CPU ABI (`arm64-v8a`, `armeabi-v7a`, `x86_64`) to its
@@ -270,16 +297,35 @@ final githubLatestReleaseProvider =
   return fetchLatestGithubRelease(deviceAbi: abi);
 });
 
+/// Reads the real installed platform version (`version+build`) via `package_info_plus`
+/// so updates never loop when `AppConstants.appVersion` lags behind `pubspec.yaml`.
+final installedAppVersionProvider = FutureProvider<String>((ref) async {
+  return getInstalledVersionString();
+});
+
 /// Single reactive update check provider consumed across the root app,
 /// Renter Profile, Provider Profile, and About screen.
+///
+/// Waits until [installedAppVersionProvider] resolves before reporting
+/// `hasUpdate: true` so the popup can never misfire against a stale constant.
 final appUpdateInfoProvider = Provider<AppUpdateInfo>((ref) {
+  final installedAsync = ref.watch(installedAppVersionProvider);
+  final installed = installedAsync.value;
+  if (installed == null || installed.trim().isEmpty) {
+    return const AppUpdateInfo(
+      currentVersion: AppConstants.appVersion,
+      latestVersion: AppConstants.appVersion,
+      downloadUrl: AppUpdateConstants.defaultApkUrl,
+      hasUpdate: false,
+      source: 'loading',
+    );
+  }
   final cfg =
       ref.watch(runtimeAppConfigProvider).value ?? const RuntimeAppConfig();
   final abi = ref.watch(deviceAbiProvider).value;
   final gh = ref.watch(githubLatestReleaseProvider).value;
-  final current = AppConstants.appVersion;
   return evaluateAppUpdate(
-    currentVersion: current,
+    currentVersion: installed,
     runtimeConfig: cfg,
     deviceAbi: abi,
     githubLatestVersion: gh?.version,
@@ -357,7 +403,10 @@ Future<void> showAppUpdateDialog(
       ),
       actions: [
         TextButton(
-          onPressed: () => Navigator.of(dialogCtx).pop(),
+          onPressed: () async {
+            await setDismissedUpdateVersion(info.latestVersion);
+            if (dialogCtx.mounted) Navigator.of(dialogCtx).pop();
+          },
           child: const Text('Later'),
         ),
         FilledButton(
