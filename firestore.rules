@@ -140,7 +140,8 @@ service cloud.firestore {
         isOwner(uid)
         && isNotSuspended()
         && !request.resource.data.diff(resource.data).affectedKeys().hasAny([
-          'email', 'kycStatus', 'kycSubmittedAt', 'kycRejectedReason', 'kycPaths', 'aadhaarLast4',
+          'email', 'kycStatus', 'kycSubmittedAt', 'kycRejectedReason', 'kycPaths', 'kycDocs',
+          'aadhaarLast4', 'aadhaarFront', 'panCard', 'selfie', 'kycDocId',
           'trustScore', 'depositHeld', 'permissions', 'status',
           'statusReason', 'actedBy', 'actedAt', 'forceLogoutAt',
           'activeRentalsCount', 'activeRentalItems', 'role'
@@ -333,7 +334,9 @@ service cloud.firestore {
       );
       allow create: if isSignedIn()
         && isNotSuspended()
-        && request.resource.data.userId == request.auth.uid;
+        && request.resource.data.userId == request.auth.uid
+        && request.resource.data.get('status', 'open') == 'open'
+        && !request.resource.data.keys().hasAny(['resolution', 'resolvedAt', 'escrowHeld', 'refundAmount']);
       allow update, delete: if isAdmin();
     }
 

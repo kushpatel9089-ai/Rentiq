@@ -60,9 +60,10 @@ service firebase.storage {
     }
 
     // Return inspection condition photos uploaded by provider / renter
+    // Restricted to signed-in users via backend-checked upload paths; recommend migrating to signed URLs.
     match /returns/{bookingId}/{allPaths=**} {
       allow read: if isSignedIn();
-      allow write: if isSignedIn() && isImageUnder(5 * 1024 * 1024);
+      allow write: if false; // Upload via authenticated backend POST /storage/upload
     }
 
     match /banners/{allPaths=**} {
