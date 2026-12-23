@@ -142,7 +142,7 @@ function renderControlPanel(user) {
       </div>
     </div>
 
-    ${user.statusReason ? `<div class="sub-line" style="margin-bottom:8px;color:var(--status-rejected-text);">Reason: ${escapeHtml(user.statusReason)}</div>` : ''}
+    ${isSuspendedOrBanned && user.statusReason ? `<div class="sub-line" style="margin-bottom:8px;color:var(--status-rejected-text);">Reason: ${escapeHtml(user.statusReason)}</div>` : ''}
 
     <div class="panel-box">
       <div style="font-weight:600;margin-bottom:6px;display:flex;justify-content:space-between;align-items:center;">
