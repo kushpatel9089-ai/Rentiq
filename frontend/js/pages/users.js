@@ -635,9 +635,14 @@ document.getElementById('addUserBtn').addEventListener('click', () => {
         showToast('Name and email are required', 'error');
         return false;
       }
-      await apiFetch('/users', { method: 'POST', body: JSON.stringify(payload) });
-      showToast('User created');
-      loadUsers();
+      try {
+        await apiFetch('/users', { method: 'POST', body: JSON.stringify(payload) });
+        showToast('User created');
+        loadUsers();
+      } catch (err) {
+        showToast(err.message || 'Failed to create user', 'error');
+        return false;
+      }
     },
   });
 });
