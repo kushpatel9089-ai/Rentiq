@@ -1,6 +1,7 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_core/firebase_core.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'firestore_quota_guard.dart';
 
 class RuntimeAppConfig {
   const RuntimeAppConfig({
@@ -129,18 +130,21 @@ class RuntimeAppConfig {
   }
 }
 
-/// Realtime stream of `app_config/public` synced from the Admin Panel.
+/// Cached stream of `app_config/public` synced from the Admin Panel (1h TTL).
 final runtimeAppConfigProvider = StreamProvider<RuntimeAppConfig>((ref) {
   if (Firebase.apps.isEmpty) {
     return Stream.value(const RuntimeAppConfig());
   }
-  return FirebaseFirestore.instance
-      .collection('app_config')
-      .doc('public')
-      .snapshots()
-      .map((snap) {
+  return Stream.fromFuture(
+    FirestoreQuotaGuard.getDocCached<RuntimeAppConfig>(
+      cacheKey: 'app_config_public',
+      ttl: FirestoreCacheTtl.appConfig,
+      docRef: FirebaseFirestore.instance.collection('app_config').doc('public'),
+      mapSnapshot: (snap) {
         final data = snap.data();
         if (data == null) return const RuntimeAppConfig();
         return RuntimeAppConfig.fromMap(data);
-      });
+      },
+    ).then((v) => v ?? const RuntimeAppConfig()),
+  );
 });

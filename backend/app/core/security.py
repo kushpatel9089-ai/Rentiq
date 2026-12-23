@@ -166,7 +166,11 @@ def _ensure_admin_not_blocked(uid: str) -> None:
                 break
         _ADMIN_STATUS_CACHE[uid] = (blocked, now)
     except Exception as exc:
-        if "ResourceExhausted" in type(exc).__name__ or "Quota exceeded" in str(exc):
+        if (
+            "FirestoreQuotaExceededError" in type(exc).__name__
+            or "ResourceExhausted" in type(exc).__name__
+            or "Quota exceeded" in str(exc)
+        ):
             return
         raise
 
@@ -186,7 +190,11 @@ def _check_admin_session_active(session_id: str) -> None:
     try:
         ses = store.get_doc("admin_sessions", sid)
     except Exception as exc:
-        if "ResourceExhausted" in type(exc).__name__ or "Quota exceeded" in str(exc):
+        if (
+            "FirestoreQuotaExceededError" in type(exc).__name__
+            or "ResourceExhausted" in type(exc).__name__
+            or "Quota exceeded" in str(exc)
+        ):
             return
         raise
     if not ses:

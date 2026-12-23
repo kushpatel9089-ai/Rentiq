@@ -4,6 +4,7 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_core/firebase_core.dart';
 
 import '../../../core/services/api_client.dart';
+import '../../../core/services/firestore_quota_guard.dart';
 import '../../../core/services/storage_service.dart';
 import '../domain/account_models.dart';
 
@@ -98,15 +99,22 @@ class FirestoreApiAccountRepository implements AccountRepository {
   @override
   Stream<List<FaqItem>> watchFaqs() {
     if (Firebase.apps.isEmpty) return Stream.value(const []);
-    return _db.collection('faqs').limit(100).snapshots().map((snap) {
-      final list = snap.docs
-          .where((d) => d.data()['active'] != false)
-          .map((d) => FaqItem.fromFirestore(d.id, d.data()))
-          .where((f) => f.question.isNotEmpty)
-          .toList();
-      list.sort((a, b) => a.sortOrder.compareTo(b.sortOrder));
-      return list;
-    });
+    return Stream.fromFuture(
+      FirestoreQuotaGuard.getCollectionCached<FaqItem>(
+        cacheKey: 'faqs_active',
+        ttl: FirestoreCacheTtl.faqs,
+        query: _db.collection('faqs').limit(100),
+        mapSnapshot: (snap) {
+          final list = snap.docs
+              .where((d) => d.data()['active'] != false)
+              .map((d) => FaqItem.fromFirestore(d.id, d.data()))
+              .where((f) => f.question.isNotEmpty)
+              .toList();
+          list.sort((a, b) => a.sortOrder.compareTo(b.sortOrder));
+          return list;
+        },
+      ),
+    );
   }
 
   @override

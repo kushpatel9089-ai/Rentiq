@@ -42,10 +42,10 @@ export function mountWithdrawalsPanel({ mountId }) {
     </div>
   `;
 
-  async function loadWithdrawals() {
+  async function loadWithdrawals(force = false) {
     const tbody = document.getElementById('withdrawalsQueueBody');
     try {
-      const res = await apiFetch(`/admin/withdrawals?status=${encodeURIComponent(activeFilter)}`, { noCache: true });
+      const res = await apiFetch(`/admin/withdrawals?status=${encodeURIComponent(activeFilter)}`, force ? { noCache: true } : undefined);
       const items = res.items || [];
       if (!items.length) {
         tbody.innerHTML = '<tr><td colspan="6" style="color:var(--text-muted);">No withdrawal requests in this status.</td></tr>';

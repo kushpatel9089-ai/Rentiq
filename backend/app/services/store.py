@@ -634,10 +634,25 @@ _COLLECTION_TTLS: Dict[str, float] = {
 }
 _STALE_FALLBACK_TTL = 3600.0
 _NO_STALE_COLLECTIONS = {"admins", "admin_sessions"}
+_QUOTA_BACKOFF_SECONDS = (60.0, 120.0, 300.0, 600.0)
+
+
+class FirestoreQuotaExceededError(RuntimeError):
+    """Raised when Firestore daily quota (429) is exhausted or circuit breaker is open."""
+
+    def __init__(self, retry_after_seconds: int = 120) -> None:
+        self.retry_after_seconds = max(1, int(retry_after_seconds))
+        super().__init__(
+            "Firestore daily free-tier quota exceeded (429). Wait for quota reset or upgrade to Blaze plan."
+        )
 
 
 def _is_quota_error(exc: Exception) -> bool:
-    return "ResourceExhausted" in type(exc).__name__ or "Quota exceeded" in str(exc)
+    return (
+        isinstance(exc, FirestoreQuotaExceededError)
+        or "ResourceExhausted" in type(exc).__name__
+        or "Quota exceeded" in str(exc)
+    )
 
 
 def _is_plain_value(val: Any) -> bool:
@@ -676,6 +691,27 @@ class DataStore:
         self._cache: Dict[str, Tuple[float, Any]] = {}
         self._stale_cache: Dict[str, Tuple[float, Any]] = {}
         self._cache_ttl = 300.0  # default 5 min TTL to stay inside Spark free-tier quota
+        self._quota_open_until = 0.0
+        self._quota_failures = 0
+
+    def _is_quota_circuit_open(self) -> bool:
+        return time.monotonic() < self._quota_open_until
+
+    def quota_retry_after_seconds(self) -> int:
+        rem = int(self._quota_open_until - time.monotonic())
+        return rem if rem > 0 else 0
+
+    def _record_quota_failure(self) -> int:
+        idx = min(self._quota_failures, len(_QUOTA_BACKOFF_SECONDS) - 1)
+        wait_s = _QUOTA_BACKOFF_SECONDS[idx]
+        self._quota_failures = min(self._quota_failures + 1, len(_QUOTA_BACKOFF_SECONDS))
+        self._quota_open_until = time.monotonic() + wait_s
+        return int(wait_s)
+
+    def _record_quota_success(self) -> None:
+        if self._quota_failures or self._quota_open_until:
+            self._quota_failures = 0
+            self._quota_open_until = 0.0
 
     @property
     def is_demo(self) -> bool:
@@ -740,6 +776,12 @@ class DataStore:
         if cached is not None:
             return list(cached)
 
+        if self._is_quota_circuit_open():
+            stale = self._get_stale(cache_key)
+            if stale is not None:
+                return list(stale)
+            raise FirestoreQuotaExceededError(self.quota_retry_after_seconds())
+
         try:
             query = get_db().collection(name)
             if order_by_desc:
@@ -754,12 +796,15 @@ class DataStore:
                 row = d.to_dict() or {}
                 row.setdefault("id", d.id)
                 items.append(row)
+            self._record_quota_success()
             return list(self._set_cached(cache_key, items))
         except Exception as exc:
             if _is_quota_error(exc):
+                wait_s = self._record_quota_failure()
                 stale = self._get_stale(cache_key)
                 if stale is not None:
                     return list(stale)
+                raise FirestoreQuotaExceededError(wait_s) from exc
             raise
 
     def list_collections_parallel(self, names: List[str]) -> Dict[str, List[Dict[str, Any]]]:
@@ -783,13 +828,21 @@ class DataStore:
         cached = self._get_cached(cache_key)
         if cached is not None:
             return dict(cached)
+        if self._is_quota_circuit_open():
+            stale = self._get_stale(cache_key)
+            if stale is not None:
+                return dict(stale)
+            raise FirestoreQuotaExceededError(self.quota_retry_after_seconds())
         try:
             snap = get_db().collection(collection).document(doc_id).get()
+            self._record_quota_success()
         except Exception as exc:
             if _is_quota_error(exc):
+                wait_s = self._record_quota_failure()
                 stale = self._get_stale(cache_key)
                 if stale is not None:
                     return dict(stale)
+                raise FirestoreQuotaExceededError(wait_s) from exc
             raise
         if not snap.exists:
             return None

@@ -76,11 +76,12 @@ export function mountSettingsCms({ mountId }) {
     </section>
   `;
 
-  async function loadConfigAndFaqs() {
+  async function loadConfigAndFaqs(force = false) {
     try {
+      const opts = force ? { noCache: true } : undefined;
       const [settingsRes, faqsRes] = await Promise.all([
-        apiFetch('/settings', { noCache: true }),
-        apiFetch('/admin/faqs', { noCache: true }),
+        apiFetch('/settings', opts),
+        apiFetch('/admin/faqs', opts),
       ]);
       const cfg = settingsRes.settings?.appConfig || {};
       document.getElementById('cfgHelpline').value = cfg.helplinePhone || '';

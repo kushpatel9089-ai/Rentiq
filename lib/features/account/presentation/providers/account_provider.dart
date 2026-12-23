@@ -181,12 +181,25 @@ final paymentMethodsProvider =
   PaymentMethodsNotifier.new,
 );
 
+/// Single shared listener for `users/{uid}` reused by both NotificationPreferences
+/// and KycNotifier so the client never opens duplicate Firestore listeners on the same doc.
+final userDocStreamProvider = StreamProvider<Map<String, dynamic>?>((ref) {
+  final uid = ref.watch(authProvider.select((s) => s.currentUser.id));
+  if (uid.isEmpty || Firebase.apps.isEmpty) {
+    return Stream.value(null);
+  }
+  return FirebaseFirestore.instance
+      .collection('users')
+      .doc(uid)
+      .snapshots()
+      .map((snap) => snap.data());
+});
+
 class NotificationPreferencesNotifier extends Notifier<NotificationPreferences> {
   static const String _kReturnKey = 'settings_notif_return_reminders';
   static const String _kDeliveryKey = 'settings_notif_delivery_updates';
   static const String _kPromoKey = 'settings_notif_promotional_alerts';
 
-  StreamSubscription<DocumentSnapshot<Map<String, dynamic>>>? _sub;
   String _boundUid = '';
 
   String _scopedKey(String base, String uid) =>
@@ -196,29 +209,26 @@ class NotificationPreferencesNotifier extends Notifier<NotificationPreferences> 
   NotificationPreferences build() {
     final uid = ref.watch(authProvider.select((s) => s.currentUser.id));
     _boundUid = uid;
-    unawaited(_sub?.cancel());
     unawaited(loadLocalCache(uid));
     if (uid.isEmpty) {
       return const NotificationPreferences();
     }
-    if (Firebase.apps.isNotEmpty) {
-      _sub = FirebaseFirestore.instance
-          .collection('users')
-          .doc(uid)
-          .snapshots()
-          .listen((snap) {
-        final prefsMap =
-            (snap.data()?['notificationPrefs'] as Map?)?.cast<String, dynamic>();
-        if (prefsMap != null) {
-          final parsed = NotificationPreferences.fromMap(prefsMap);
-          state = parsed;
-          unawaited(_persistLocal(uid, parsed));
-        }
-      });
-    }
-    ref.onDispose(() {
-      unawaited(_sub?.cancel());
+    ref.listen<AsyncValue<Map<String, dynamic>?>>(userDocStreamProvider,
+        (_, next) {
+      final prefsMap =
+          (next.value?['notificationPrefs'] as Map?)?.cast<String, dynamic>();
+      if (prefsMap != null) {
+        final parsed = NotificationPreferences.fromMap(prefsMap);
+        state = parsed;
+        unawaited(_persistLocal(uid, parsed));
+      }
     });
+    final initialMap =
+        (ref.read(userDocStreamProvider).value?['notificationPrefs'] as Map?)
+            ?.cast<String, dynamic>();
+    if (initialMap != null) {
+      return NotificationPreferences.fromMap(initialMap);
+    }
     return const NotificationPreferences();
   }
 
@@ -272,30 +282,30 @@ final notificationPreferencesProvider = NotifierProvider<
 );
 
 class KycNotifier extends Notifier<KycState> {
-  StreamSubscription<DocumentSnapshot<Map<String, dynamic>>>? _sub;
-
   @override
   KycState build() {
     final uid = ref.watch(authProvider.select((s) => s.currentUser.id));
-    unawaited(_sub?.cancel());
-    if (uid.isNotEmpty && Firebase.apps.isNotEmpty) {
-      _sub = FirebaseFirestore.instance
-          .collection('users')
-          .doc(uid)
-          .snapshots()
-          .listen((snap) {
-        final data = snap.data();
-        if (data == null) return;
-        state = state.copyWith(
-          aadhaarLast4: data['aadhaarLast4']?.toString() ?? '',
-          status: KycState.parseStatus(data['kycStatus']?.toString()),
-          rejectionReason: data['kycRejectedReason']?.toString() ?? '',
-        );
-      });
+    if (uid.isEmpty) {
+      return const KycState();
     }
-    ref.onDispose(() {
-      unawaited(_sub?.cancel());
+    ref.listen<AsyncValue<Map<String, dynamic>?>>(userDocStreamProvider,
+        (_, next) {
+      final data = next.value;
+      if (data == null) return;
+      state = state.copyWith(
+        aadhaarLast4: data['aadhaarLast4']?.toString() ?? '',
+        status: KycState.parseStatus(data['kycStatus']?.toString()),
+        rejectionReason: data['kycRejectedReason']?.toString() ?? '',
+      );
     });
+    final initial = ref.read(userDocStreamProvider).value;
+    if (initial != null) {
+      return KycState(
+        aadhaarLast4: initial['aadhaarLast4']?.toString() ?? '',
+        status: KycState.parseStatus(initial['kycStatus']?.toString()),
+        rejectionReason: initial['kycRejectedReason']?.toString() ?? '',
+      );
+    }
     return const KycState();
   }
 

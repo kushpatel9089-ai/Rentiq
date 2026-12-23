@@ -429,6 +429,30 @@ export function createRequestController() {
   };
 }
 
+const QUOTA_BACKOFF_MS = [60000, 120000, 300000, 600000];
+const QUOTA_BLOCK_KEY = 'rentiq_quota_blocked_until';
+const QUOTA_FAILS_KEY = 'rentiq_quota_failures';
+
+function getQuotaBlockedRemainingSec() {
+  const until = Number(sessionStorage.getItem(QUOTA_BLOCK_KEY) || 0);
+  const rem = Math.ceil((until - Date.now()) / 1000);
+  return rem > 0 ? rem : 0;
+}
+
+function tripQuotaCircuit(retryAfterSec = 0) {
+  const fails = Number(sessionStorage.getItem(QUOTA_FAILS_KEY) || 0);
+  const idx = Math.min(fails, QUOTA_BACKOFF_MS.length - 1);
+  const waitMs = Math.max(QUOTA_BACKOFF_MS[idx], Number(retryAfterSec || 0) * 1000);
+  sessionStorage.setItem(QUOTA_FAILS_KEY, String(Math.min(fails + 1, QUOTA_BACKOFF_MS.length)));
+  sessionStorage.setItem(QUOTA_BLOCK_KEY, String(Date.now() + waitMs));
+  return Math.ceil(waitMs / 1000);
+}
+
+function clearQuotaCircuit() {
+  sessionStorage.removeItem(QUOTA_BLOCK_KEY);
+  sessionStorage.removeItem(QUOTA_FAILS_KEY);
+}
+
 export async function apiFetch(path, options = {}) {
   const method = (options.method || 'GET').toUpperCase();
   const skipCache = Boolean(options.skipCache || options.noCache);
@@ -441,6 +465,13 @@ export async function apiFetch(path, options = {}) {
     }
   } else if (method !== 'GET') {
     responseCache.clear();
+  }
+
+  const quotaRem = getQuotaBlockedRemainingSec();
+  if (quotaRem > 0) {
+    throw new Error(
+      `Firestore daily free-tier quota exceeded (429). Requests paused for ${quotaRem}s to protect quota (resets 1:30 PM IST).`
+    );
   }
 
   const validity = getSessionValidity();
@@ -480,13 +511,27 @@ export async function apiFetch(path, options = {}) {
         if (res.status === 503) {
           try {
             const peek = (await res.clone().text()).toLowerCase();
-            if (peek.includes('quota') || peek.includes('429')) break;
+            if (peek.includes('quota') || peek.includes('429')) {
+              const retryHdr = Number(res.headers.get('Retry-After') || 0);
+              tripQuotaCircuit(retryHdr);
+              break;
+            }
           } catch {
             // fall through to normal retry
           }
         }
         await new Promise((r) => setTimeout(r, retryDelays[attempt]));
         continue;
+      }
+      if (res.status === 503) {
+        try {
+          const peek = (await res.clone().text()).toLowerCase();
+          if (peek.includes('quota') || peek.includes('429')) {
+            tripQuotaCircuit(Number(res.headers.get('Retry-After') || 0));
+          }
+        } catch {
+          // ignore
+        }
       }
       break;
     } catch {
@@ -530,6 +575,7 @@ export async function apiFetch(path, options = {}) {
     throw new Error(msg);
   }
 
+  clearQuotaCircuit();
   const contentType = res.headers.get('content-type') || '';
   const data = contentType.includes('text/csv') ? await res.text() : await res.json();
   if (useCache) {

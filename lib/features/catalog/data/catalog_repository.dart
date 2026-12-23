@@ -1,5 +1,6 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_core/firebase_core.dart';
+import '../../../core/services/firestore_quota_guard.dart';
 import '../domain/category.dart';
 import '../domain/product.dart';
 import 'category_repository.dart';
@@ -48,72 +49,109 @@ class FirestoreCatalogRepository implements CatalogRepository {
   @override
   Stream<List<BannerItem>> watchBanners() {
     if (Firebase.apps.isEmpty) return Stream.value(const []);
-    return _db
-        .collection('banners')
-        .where('active', isEqualTo: true)
-        .limit(20)
-        .snapshots()
-        .map((snap) {
+    return Stream.fromFuture(
+      FirestoreQuotaGuard.getCollectionCached<BannerItem>(
+        cacheKey: 'banners_active',
+        ttl: FirestoreCacheTtl.banners,
+        query: _db
+            .collection('banners')
+            .where('active', isEqualTo: true)
+            .limit(20),
+        mapSnapshot: (snap) {
           final items = snap.docs
               .map((d) => BannerItem.fromFirestore(d.id, d.data()))
               .toList();
           items.sort((a, b) => a.sortOrder.compareTo(b.sortOrder));
           return items;
-        });
+        },
+      ),
+    );
   }
 
   @override
   Stream<List<SaleCampaign>> watchActiveSales() {
     if (Firebase.apps.isEmpty) return Stream.value(const []);
-    return _db
-        .collection('sales')
-        .where('active', isEqualTo: true)
-        .orderBy('endsAt', descending: true)
-        .limit(25)
-        .snapshots()
-        .map((snap) => snap.docs
+    return Stream.fromFuture(
+      FirestoreQuotaGuard.getCollectionCached<SaleCampaign>(
+        cacheKey: 'sales_active',
+        ttl: FirestoreCacheTtl.sales,
+        query: _db
+            .collection('sales')
+            .where('active', isEqualTo: true)
+            .orderBy('endsAt', descending: true)
+            .limit(25),
+        mapSnapshot: (snap) => snap.docs
             .map((d) => SaleCampaign.fromFirestore(d.id, d.data()))
-            .toList());
+            .toList(),
+      ),
+    );
   }
 
   @override
   Stream<List<Product>> watchProducts({int limit = 150}) {
     if (Firebase.apps.isEmpty) return Stream.value(const []);
-    return _db
-        .collection('products')
-        .where('status', isEqualTo: 'live')
-        .orderBy('createdAt', descending: true)
-        .limit(limit)
-        .snapshots()
-        .map((snap) => snap.docs
+    return Stream.fromFuture(
+      FirestoreQuotaGuard.getCollectionCached<Product>(
+        cacheKey: 'products_$limit',
+        ttl: FirestoreCacheTtl.products,
+        query: _db
+            .collection('products')
+            .where('status', isEqualTo: 'live')
+            .orderBy('createdAt', descending: true)
+            .limit(limit),
+        mapSnapshot: (snap) => snap.docs
             .map((d) => Product.fromFirestore(d.id, d.data()))
-            .toList());
+            .toList(),
+      ),
+    );
   }
 
   @override
   Stream<Product?> watchProductById(String id) {
     if (Firebase.apps.isEmpty) return Stream.value(null);
-    return _db.collection('products').doc(id).snapshots().map((snap) {
-      final data = snap.data();
-      if (!snap.exists || data == null) return null;
-      return Product.fromFirestore(snap.id, data);
-    });
+    return Stream.fromFuture(() async {
+      // Reuse already-fetched catalog list when fresh to avoid an extra document read.
+      final listCached = FirestoreQuotaGuard.peekMemory<List<Product>>(
+        'products_150',
+        FirestoreCacheTtl.products,
+      );
+      if (listCached != null) {
+        for (final p in listCached) {
+          if (p.id == id) return p;
+        }
+      }
+      return FirestoreQuotaGuard.getDocCached<Product>(
+        cacheKey: 'product_$id',
+        ttl: FirestoreCacheTtl.productDetail,
+        docRef: _db.collection('products').doc(id),
+        mapSnapshot: (snap) {
+          final data = snap.data();
+          if (!snap.exists || data == null) return null;
+          return Product.fromFirestore(snap.id, data);
+        },
+      );
+    }());
   }
 
   @override
   Stream<List<ProductReview>> watchProductReviews(String productId) {
     if (Firebase.apps.isEmpty) return Stream.value(const []);
-    return _db
-        .collection('reviews')
-        .where('productId', isEqualTo: productId)
-        .where('status', isEqualTo: 'published')
-        .orderBy('createdAt', descending: true)
-        .limit(20)
-        .snapshots()
-        .map((snap) => snap.docs
+    return Stream.fromFuture(
+      FirestoreQuotaGuard.getCollectionCached<ProductReview>(
+        cacheKey: 'reviews_product_$productId',
+        ttl: FirestoreCacheTtl.reviews,
+        query: _db
+            .collection('reviews')
+            .where('productId', isEqualTo: productId)
+            .where('status', isEqualTo: 'published')
+            .orderBy('createdAt', descending: true)
+            .limit(20),
+        mapSnapshot: (snap) => snap.docs
             .where((d) => d.data()['isDemo'] != true)
             .map((d) => ProductReview.fromFirestore(d.data()))
-            .toList());
+            .toList(),
+      ),
+    );
   }
 
   @override

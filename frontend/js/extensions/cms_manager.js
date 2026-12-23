@@ -60,10 +60,10 @@ export function mountCmsManagers({ mountId }) {
     await Promise.all([loadBanners(), loadReviews()]);
   }
 
-  async function loadBanners() {
+  async function loadBanners(force = false) {
     const tbody = document.getElementById('bannersTableBody');
     try {
-      const res = await apiFetch('/admin/banners', { noCache: true });
+      const res = await apiFetch('/admin/banners', force ? { noCache: true } : undefined);
       const items = [...(res.items || [])].sort((a, b) => {
         const aOn = a.active !== false ? 0 : 1;
         const bOn = b.active !== false ? 0 : 1;
@@ -87,7 +87,7 @@ export function mountCmsManagers({ mountId }) {
         btn.onclick = async () => {
           await apiFetch(`/admin/banners/${encodeURIComponent(btn.dataset.id)}`, { method: 'DELETE' });
           showToast('Banner deleted.', 'success');
-          await loadBanners();
+          await loadBanners(true);
         };
       });
     } catch (err) {
@@ -95,10 +95,10 @@ export function mountCmsManagers({ mountId }) {
     }
   }
 
-  async function loadReviews() {
+  async function loadReviews(force = false) {
     const tbody = document.getElementById('reviewsModBody');
     try {
-      const res = await apiFetch('/admin/reviews', { noCache: true });
+      const res = await apiFetch('/admin/reviews', force ? { noCache: true } : undefined);
       const items = res.items || [];
       if (!items.length) {
         tbody.innerHTML = '<tr><td colspan="4" style="color:var(--text-muted);">No reviews submitted yet.</td></tr>';

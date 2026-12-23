@@ -1,6 +1,7 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_core/firebase_core.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import '../services/firestore_quota_guard.dart';
 
 /// Indian States & Union Territories mapped to major cities.
 /// Used as default when Firestore `app_config/india_locations` has not been configured.
@@ -126,35 +127,42 @@ const Map<String, List<String>> kIndiaStatesAndCities = {
   'West Bengal': ['Kolkata', 'Howrah', 'Siliguri', 'Durgapur', 'Asansol'],
 };
 
-/// Loads India State -> Cities map from Firestore `app_config/india_locations`
+/// Loads India State -> Cities map from Firestore `app_config/india_locations` (24h TTL)
 /// when available, falling back to [kIndiaStatesAndCities].
 final indiaLocationsProvider = FutureProvider<Map<String, List<String>>>((ref) async {
   if (Firebase.apps.isEmpty) return kIndiaStatesAndCities;
   try {
-    final doc = await FirebaseFirestore.instance
-        .collection('app_config')
-        .doc('india_locations')
-        .get();
-    final data = doc.data();
-    final rawStates = data?['states'];
-    if (rawStates is Map && rawStates.isNotEmpty) {
-      final parsed = <String, List<String>>{};
-      rawStates.forEach((key, value) {
-        final stateName = key.toString().trim();
-        if (stateName.isEmpty || value is! List) return;
-        final cities = value
-            .map((e) => e.toString().trim())
-            .where((c) => c.isNotEmpty)
-            .toList()
-          ..sort();
-        if (cities.isNotEmpty) {
-          parsed[stateName] = cities;
+    final parsed = await FirestoreQuotaGuard.getDocCached<Map<String, List<String>>>(
+      cacheKey: 'app_config_india_locations',
+      ttl: FirestoreCacheTtl.indiaLocations,
+      docRef: FirebaseFirestore.instance
+          .collection('app_config')
+          .doc('india_locations'),
+      mapSnapshot: (doc) {
+        final data = doc.data();
+        final rawStates = data?['states'];
+        if (rawStates is Map && rawStates.isNotEmpty) {
+          final result = <String, List<String>>{};
+          rawStates.forEach((key, value) {
+            final stateName = key.toString().trim();
+            if (stateName.isEmpty || value is! List) return;
+            final cities = value
+                .map((e) => e.toString().trim())
+                .where((c) => c.isNotEmpty)
+                .toList()
+              ..sort();
+            if (cities.isNotEmpty) {
+              result[stateName] = cities;
+            }
+          });
+          if (result.isNotEmpty) return result;
         }
-      });
-      if (parsed.isNotEmpty) return parsed;
-    }
+        return null;
+      },
+    );
+    if (parsed != null && parsed.isNotEmpty) return parsed;
   } catch (_) {
-    // Fall back to bundled constants when app_config/india_locations is absent.
+    // Fall back to bundled constants when app_config/india_locations is absent or quota-blocked.
   }
   return kIndiaStatesAndCities;
 });

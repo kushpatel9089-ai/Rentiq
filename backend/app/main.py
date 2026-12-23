@@ -81,18 +81,26 @@ async def security_and_logging_middleware(request: Request, call_next):
 
 @app.exception_handler(Exception)
 async def global_exception_handler(request: Request, exc: Exception):
-    logger.exception("Unhandled exception: %s", exc)
     err_text = str(exc)
-    is_quota = "ResourceExhausted" in type(exc).__name__ or "Quota exceeded" in err_text or "429" in err_text
+    is_quota = (
+        "FirestoreQuotaExceededError" in type(exc).__name__
+        or "ResourceExhausted" in type(exc).__name__
+        or "Quota exceeded" in err_text
+        or "429" in err_text
+    )
+    headers = {}
     if is_quota:
+        retry_after = int(getattr(exc, "retry_after_seconds", 0) or 120)
+        logger.warning("Firestore quota exhausted (429); returning 503 Retry-After=%ss", retry_after)
         content = {"detail": "Firestore daily free-tier quota exceeded (429). Wait for quota reset or upgrade to Blaze plan."}
+        headers["Retry-After"] = str(retry_after)
         status_code = 503
     else:
+        logger.exception("Unhandled exception: %s", exc)
         content = {"detail": "Internal server error"}
         if settings.app_env != "production":
             content["error"] = err_text
         status_code = 500
-    headers = {}
     origin = request.headers.get("origin", "")
     if origin and (
         origin in settings.cors_origin_list

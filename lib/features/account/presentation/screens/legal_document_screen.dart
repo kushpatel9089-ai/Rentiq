@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../../core/constants/app_spacing.dart';
+import '../../../../core/services/firestore_quota_guard.dart';
 import '../../../../core/services/runtime_config_provider.dart';
 import '../../../../core/theme/app_colors.dart';
 import '../../../../core/theme/app_typography.dart';
@@ -25,11 +26,14 @@ final legalDocumentStreamProvider =
     LegalDocType.privacy => 'privacy',
     LegalDocType.rentalTerms => 'rentalTerms',
   };
-  return FirebaseFirestore.instance
-      .collection('legal')
-      .doc(docId)
-      .snapshots()
-      .map((snap) => snap.data());
+  return Stream.fromFuture(
+    FirestoreQuotaGuard.getDocCached<Map<String, dynamic>>(
+      cacheKey: 'legal_$docId',
+      ttl: FirestoreCacheTtl.legal,
+      docRef: FirebaseFirestore.instance.collection('legal').doc(docId),
+      mapSnapshot: (snap) => snap.data(),
+    ),
+  );
 });
 
 /// Dedicated screen displaying Terms & Conditions, Privacy Policy, and Rental Policies

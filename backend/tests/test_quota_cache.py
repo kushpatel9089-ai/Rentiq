@@ -64,12 +64,14 @@ def test_stale_fallback_serves_non_auth_but_blocks_auth_collections():
         mock_db.collection.return_value.document.return_value.get.side_effect = ResourceExhausted("429 Quota exceeded.")
 
         with patch("app.services.store.get_db", return_value=mock_db):
+            from app.services.store import FirestoreQuotaExceededError
+
             # Non-auth collection falls back to stale cache on quota error
             assert ds.list_collection("products") == [{"id": "P1", "title": "Camera"}]
-            # Auth/session collections never serve stale cached state
-            with pytest.raises(ResourceExhausted):
+            # Auth/session collections never serve stale cached state and fast-fail via circuit breaker
+            with pytest.raises(FirestoreQuotaExceededError):
                 ds.get_doc("admins", "A1")
-            with pytest.raises(ResourceExhausted):
+            with pytest.raises(FirestoreQuotaExceededError):
                 ds.get_doc("admin_sessions", "S1")
 
         # Invalidating prefix clears both hot and stale caches
@@ -150,3 +152,41 @@ def test_notifications_and_settings_endpoints():
     r_set = client.get("/api/v1/settings", headers=AUTH_HEADERS)
     assert r_set.status_code == 200
     assert len(r_set.json()["auditLogs"]) <= 20
+
+
+def test_quota_circuit_breaker_short_circuits_and_sets_retry_after():
+    from app.services.store import FirestoreQuotaExceededError
+
+    ds = DataStore()
+    with patch.object(type(ds), "is_demo", new_callable=lambda: property(lambda self: False)):
+        mock_db = MagicMock()
+        mock_db.collection.return_value.stream.side_effect = ResourceExhausted("429 Quota exceeded.")
+        with patch("app.services.store.get_db", return_value=mock_db):
+            # First call hits Firestore and trips circuit breaker
+            with pytest.raises(FirestoreQuotaExceededError) as exc1:
+                ds.list_collection("products")
+            assert exc1.value.retry_after_seconds >= 60
+            assert mock_db.collection.call_count == 1
+
+            # Second call while circuit is open must NOT touch Firestore again
+            with pytest.raises(FirestoreQuotaExceededError):
+                ds.list_collection("users")
+            assert mock_db.collection.call_count == 1
+
+            # Once cooldown elapses and Firestore succeeds, circuit resets cleanly
+            ds._quota_open_until = 0.0
+            mock_db.collection.return_value.stream.side_effect = None
+            doc = MagicMock()
+            doc.id = "P1"
+            doc.to_dict.return_value = {"title": "Recovered"}
+            mock_db.collection.return_value.stream.return_value = [doc]
+            assert ds.list_collection("products") == [{"id": "P1", "title": "Recovered"}]
+            assert ds._quota_failures == 0
+            assert ds.quota_retry_after_seconds() == 0
+
+    client = TestClient(app, raise_server_exceptions=False)
+    with patch("app.routers.users.store.list_collection", side_effect=FirestoreQuotaExceededError(retry_after_seconds=180)):
+        r = client.get("/api/v1/users", headers=AUTH_HEADERS)
+        assert r.status_code == 503
+        assert r.headers.get("Retry-After") == "180"
+        assert "quota" in r.json()["detail"].lower()

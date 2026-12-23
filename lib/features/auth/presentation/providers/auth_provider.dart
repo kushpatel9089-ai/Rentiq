@@ -1,7 +1,6 @@
 import 'dart:async';
 import 'dart:developer' as developer;
 
-import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:connectivity_plus/connectivity_plus.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:firebase_core/firebase_core.dart';
@@ -11,6 +10,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../../core/services/api_client.dart';
 import '../../../../core/services/fcm_service.dart';
+import '../../../../core/services/firestore_quota_guard.dart';
 import '../../../../core/services/storage_service.dart';
 import '../../../../routes.dart';
 import '../../data/auth_repository.dart';
@@ -623,13 +623,10 @@ class AuthNotifier extends Notifier<AuthState> {
   }
 
   Future<void> _clearFirestorePersistenceSafe() async {
-    if (Firebase.apps.isEmpty) return;
-    try {
-      await FirebaseFirestore.instance.terminate();
-      await FirebaseFirestore.instance.clearPersistence();
-    } catch (_) {
-      // Ignore when Firestore has not been initialized or platform rejects clear.
-    }
+    // Preserve Firestore's offline disk cache for public catalog data (100+ products,
+    // categories, banners, FAQs) so logging out and back in never triggers a full re-read
+    // on the Spark free-tier quota. Clear only user-scoped cache markers instead.
+    await FirestoreQuotaGuard.invalidatePrefix('reviews_provider_');
   }
 
   /// Registered by the app root to invalidate all user-scoped Riverpod providers

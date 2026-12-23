@@ -60,10 +60,10 @@ export function mountSupportModeration({ mountId }) {
     await Promise.all([loadTickets(), loadChats()]);
   }
 
-  async function loadTickets() {
+  async function loadTickets(force = false) {
     const tbody = document.getElementById('supportTicketsBody');
     try {
-      const res = await apiFetch('/admin/support-tickets', { noCache: true });
+      const res = await apiFetch('/admin/support-tickets', force ? { noCache: true } : undefined);
       const items = res.items || [];
       if (!items.length) {
         tbody.innerHTML = '<tr><td colspan="5" style="color:var(--text-muted);">No support tickets filed yet.</td></tr>';
@@ -120,10 +120,10 @@ export function mountSupportModeration({ mountId }) {
     }
   }
 
-  async function loadChats() {
+  async function loadChats(force = false) {
     const tbody = document.getElementById('chatModBody');
     try {
-      const res = await apiFetch('/admin/chats', { noCache: true });
+      const res = await apiFetch('/admin/chats', force ? { noCache: true } : undefined);
       const items = res.items || [];
       if (!items.length) {
         tbody.innerHTML = '<tr><td colspan="3" style="color:var(--text-muted);">No conversations active.</td></tr>';

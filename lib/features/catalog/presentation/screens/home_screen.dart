@@ -4,6 +4,7 @@ import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:url_launcher/url_launcher.dart';
 import '../../../../core/constants/app_spacing.dart';
+import '../../../../core/services/firestore_quota_guard.dart';
 import '../../../../core/services/runtime_config_provider.dart';
 import '../../../../core/theme/app_colors.dart';
 import '../../../../core/theme/app_typography.dart';
@@ -177,6 +178,12 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                     RefreshIndicator(
                       color: AppColors.primaryBlue,
                       onRefresh: () async {
+                        await Future.wait([
+                          FirestoreQuotaGuard.invalidate('banners_active'),
+                          FirestoreQuotaGuard.invalidate('categories_active'),
+                          FirestoreQuotaGuard.invalidate('products_150'),
+                          FirestoreQuotaGuard.invalidate('top_reviews_30'),
+                        ]);
                         ref.invalidate(bannersProvider);
                         ref.invalidate(categoriesProvider);
                         ref.invalidate(productsProvider);

@@ -418,18 +418,23 @@ class ApiClient {
     }
 
     if (resp.statusCode >= 500) {
-      final isMailError = rawDetail.toLowerCase().contains('mail') ||
-          rawDetail.toLowerCase().contains('otp email') ||
-          rawDetail.toLowerCase().contains('smtp') ||
-          rawDetail.toLowerCase().contains('resend') ||
-          rawDetail.toLowerCase().contains('brevo');
-      final friendly = isMailError
-          ? 'OTP email service is temporarily unavailable on the server. Please try again shortly.'
-          : 'Server error (${resp.statusCode}). Please try again shortly.';
+      final lower = rawDetail.toLowerCase();
+      final isQuotaError =
+          lower.contains('quota') || lower.contains('429');
+      final isMailError = lower.contains('mail') ||
+          lower.contains('otp email') ||
+          lower.contains('smtp') ||
+          lower.contains('resend') ||
+          lower.contains('brevo');
+      final friendly = isQuotaError
+          ? 'Firestore daily free-tier quota exceeded (429). Showing saved data where available — please retry after reset (1:30 PM IST).'
+          : isMailError
+              ? 'OTP email service is temporarily unavailable on the server. Please try again shortly.'
+              : 'Server error (${resp.statusCode}). Please try again shortly.';
       throw ApiException(
         friendly,
         statusCode: resp.statusCode,
-        kind: ApiErrorKind.serverError,
+        kind: isQuotaError ? ApiErrorKind.rateLimited : ApiErrorKind.serverError,
         technicalDetails: rawDetail,
       );
     }

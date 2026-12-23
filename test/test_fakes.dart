@@ -145,7 +145,7 @@ class FakeCategoryRepository implements CategoryRepository {
   ];
 
   @override
-  Future<List<CategoryItem>> getCategories() async =>
+  Future<List<CategoryItem>> getCategories({bool forceRefresh = false}) async =>
       empty ? const [] : sampleCategories;
 
   @override
