@@ -24,6 +24,48 @@ jobs:
           channel: stable
           cache: true
 
+      - name: Cache Gradle packages & wrapper
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.gradle/caches
+            ~/.gradle/wrapper
+          key: ${{ runner.os }}-gradle-${{ hashFiles('android/**/*.gradle*', 'android/gradle/wrapper/gradle-wrapper.properties') }}
+          restore-keys: |
+            ${{ runner.os }}-gradle-
+
+      - name: Configure Google Maven Central mirror (avoids HTTP 429 from repo.maven.apache.org)
+        run: |
+          mkdir -p ~/.gradle/init.d
+          cat <<'EOF' > ~/.gradle/init.d/maven-mirror.gradle
+          def mirrorUrl = "https://maven-central.storage-download.googleapis.com/maven2/"
+          gradle.allprojects { p ->
+            p.buildscript.repositories.each { repo ->
+              if (repo instanceof MavenArtifactRepository && repo.url.toString().contains("repo.maven.apache.org")) {
+                repo.setUrl(mirrorUrl)
+              }
+            }
+            p.repositories.each { repo ->
+              if (repo instanceof MavenArtifactRepository && repo.url.toString().contains("repo.maven.apache.org")) {
+                repo.setUrl(mirrorUrl)
+              }
+            }
+          }
+          gradle.beforeSettings { settings ->
+            settings.pluginManagement.repositories.maven {
+              name = "GoogleMavenCentralMirror"
+              url = mirrorUrl
+            }
+          }
+          gradle.settingsEvaluated { settings ->
+            settings.pluginManagement.repositories.each { repo ->
+              if (repo instanceof MavenArtifactRepository && repo.url.toString().contains("repo.maven.apache.org")) {
+                repo.setUrl(mirrorUrl)
+              }
+            }
+          }
+          EOF
+
       - run: flutter pub get
       - run: flutter analyze
 
@@ -32,7 +74,7 @@ jobs:
           ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
           KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
           KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
-          KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
         run: |
           if [ -z "$ANDROID_KEYSTORE_BASE64" ]; then
             echo "::error::ANDROID_KEYSTORE_BASE64 secret is missing. Cannot sign release APK."
@@ -47,16 +89,34 @@ jobs:
           EOF
 
       - name: Build Universal Release APK
-        run: >
-          flutter build apk --release
-          --dart-define=ENV=prod
-          --dart-define=API_BASE_URL=${{ secrets.API_BASE_URL || 'https://rentiq-api-0j75.onrender.com/api/v1' }}
+        env:
+          API_URL: ${{ secrets.API_BASE_URL || 'https://rentiq-api-0j75.onrender.com/api/v1' }}
+        run: |
+          for attempt in 1 2 3; do
+            echo "Universal APK build attempt $attempt/3..."
+            if flutter build apk --release --dart-define=ENV=prod --dart-define=API_BASE_URL="$API_URL"; then
+              exit 0
+            fi
+            if [ "$attempt" -lt 3 ]; then
+              sleep $((attempt * 20))
+            fi
+          done
+          exit 1
 
       - name: Build Split-Per-ABI Release APKs
-        run: >
-          flutter build apk --release --split-per-abi
-          --dart-define=ENV=prod
-          --dart-define=API_BASE_URL=${{ secrets.API_BASE_URL || 'https://rentiq-api-0j75.onrender.com/api/v1' }}
+        env:
+          API_URL: ${{ secrets.API_BASE_URL || 'https://rentiq-api-0j75.onrender.com/api/v1' }}
+        run: |
+          for attempt in 1 2 3; do
+            echo "Split-per-ABI APK build attempt $attempt/3..."
+            if flutter build apk --release --split-per-abi --dart-define=ENV=prod --dart-define=API_BASE_URL="$API_URL"; then
+              exit 0
+            fi
+            if [ "$attempt" -lt 3 ]; then
+              sleep $((attempt * 20))
+            fi
+          done
+          exit 1
 
       - name: Publish GitHub Release with APK Assets
         uses: softprops/action-gh-release@v2
