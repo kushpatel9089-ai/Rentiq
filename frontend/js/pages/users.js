@@ -6,7 +6,7 @@ import { renderKycBadge, renderStatusBadge } from '../components/badge.js';
 import { openDocViewer } from '../components/doc-viewer.js';
 import { openModal } from '../components/modal.js';
 import { showToast } from '../components/toast.js';
-import { downloadCsvText, escapeHtml, formatINR } from '../utils/format.js';
+import { downloadCsvText, escapeHtml, formatDateIST, formatINR } from '../utils/format.js';
 
 if (!requireAuth()) throw new Error('Unauthorized');
 
