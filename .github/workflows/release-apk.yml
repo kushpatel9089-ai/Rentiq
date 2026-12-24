@@ -38,31 +38,26 @@ jobs:
         run: |
           mkdir -p ~/.gradle/init.d
           cat <<'EOF' > ~/.gradle/init.d/maven-mirror.gradle
-          def mirrorUrl = "https://maven-central.storage-download.googleapis.com/maven2/"
-          gradle.allprojects { p ->
-            p.buildscript.repositories.each { repo ->
-              if (repo instanceof MavenArtifactRepository && repo.url.toString().contains("repo.maven.apache.org")) {
-                repo.setUrl(mirrorUrl)
-              }
-            }
-            p.repositories.each { repo ->
-              if (repo instanceof MavenArtifactRepository && repo.url.toString().contains("repo.maven.apache.org")) {
-                repo.setUrl(mirrorUrl)
+          import org.gradle.api.artifacts.repositories.MavenArtifactRepository
+
+          def mirrorUrl = new URI("https://maven-central.storage-download.googleapis.com/maven2/")
+          def rewriteRepo = { repo ->
+            if (repo instanceof MavenArtifactRepository) {
+              def u = repo.url?.toString() ?: ""
+              if (u.contains("repo.maven.apache.org/maven2") || u.contains("repo1.maven.org/maven2")) {
+                repo.url = mirrorUrl
               }
             }
           }
+
           gradle.beforeSettings { settings ->
-            settings.pluginManagement.repositories.maven {
-              name = "GoogleMavenCentralMirror"
-              url = mirrorUrl
-            }
+            settings.pluginManagement.repositories.all(rewriteRepo)
+            settings.dependencyResolutionManagement.repositories.all(rewriteRepo)
           }
-          gradle.settingsEvaluated { settings ->
-            settings.pluginManagement.repositories.each { repo ->
-              if (repo instanceof MavenArtifactRepository && repo.url.toString().contains("repo.maven.apache.org")) {
-                repo.setUrl(mirrorUrl)
-              }
-            }
+
+          gradle.allprojects { p ->
+            p.buildscript.repositories.all(rewriteRepo)
+            p.repositories.all(rewriteRepo)
           }
           EOF
 
