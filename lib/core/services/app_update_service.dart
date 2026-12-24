@@ -82,6 +82,17 @@ String rewriteToBestSplitApkUrl(String url, String? abi) {
       '/$targetAsset',
     );
   }
+  if (trimmed.contains('rentiq-download-8220f.web.app/') &&
+      (trimmed.endsWith('/app-release.apk') ||
+          trimmed.endsWith('/app-arm64-v8a-release.apk'))) {
+    final hostAsset = (targetAsset == 'app-armeabi-v7a-release.apk')
+        ? 'app-armeabi-v7a-release.apk'
+        : 'app-arm64-v8a-release.apk';
+    return trimmed.replaceFirst(
+      RegExp(r'/app-[^/]+\.apk$'),
+      '/$hostAsset',
+    );
+  }
   return trimmed;
 }
 

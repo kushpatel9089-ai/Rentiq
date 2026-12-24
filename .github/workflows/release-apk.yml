@@ -124,3 +124,19 @@ jobs:
             build/app/outputs/flutter-apk/app-armeabi-v7a-release.apk
             build/app/outputs/flutter-apk/app-arm64-v8a-release.apk
             build/app/outputs/flutter-apk/app-x86_64-release.apk
+
+      - name: Mirror Split APKs to Fast Firebase Hosting CDN (Google Indian Edge)
+        env:
+          FIREBASE_SERVICE_ACCOUNT: ${{ secrets.FIREBASE_SERVICE_ACCOUNT_RENTIQ }}
+        run: |
+          if [ -z "$FIREBASE_SERVICE_ACCOUNT" ]; then
+            echo "FIREBASE_SERVICE_ACCOUNT_RENTIQ secret not set; skipping fast CDN mirror."
+            exit 0
+          fi
+          cp build/app/outputs/flutter-apk/app-arm64-v8a-release.apk web-download/app-arm64-v8a-release.apk
+          cp build/app/outputs/flutter-apk/app-armeabi-v7a-release.apk web-download/app-armeabi-v7a-release.apk
+          echo "$FIREBASE_SERVICE_ACCOUNT" > /tmp/fb-sa.json
+          export GOOGLE_APPLICATION_CREDENTIALS=/tmp/fb-sa.json
+          npm install -g firebase-tools
+          firebase deploy --only hosting:download --project rentiq-8220f --non-interactive
+          rm -f /tmp/fb-sa.json web-download/app-arm64-v8a-release.apk web-download/app-armeabi-v7a-release.apk
