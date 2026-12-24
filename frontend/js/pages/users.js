@@ -189,12 +189,18 @@ function renderControlPanel(user) {
   (async () => {
     const box = panel.querySelector('#userKycDocsBox');
     if (!box) return;
+    let loadErrMsg = '';
     try {
       let data = null;
       try {
         data = await apiFetch(`/admin/kyc/${user.id}/docs`, { skipCache: true });
-      } catch {
-        data = await apiFetch(`/users/${user.id}/kyc-docs`, { skipCache: true });
+      } catch (primaryErr) {
+        try {
+          data = await apiFetch(`/users/${user.id}/kyc-docs`, { skipCache: true });
+        } catch (fallbackErr) {
+          loadErrMsg = fallbackErr?.message || primaryErr?.message || 'Unable to load KYC documents.';
+          throw fallbackErr;
+        }
       }
       const docs = data?.docs || data || {};
       const last4 = docs.aadhaarLast4 || user.aadhaarLast4 || '';
@@ -240,8 +246,14 @@ function renderControlPanel(user) {
       box.querySelectorAll('.doc-thumb-btn').forEach((btn) => {
         btn.onclick = () => openDocViewer({ title: `${user.name} — ${btn.dataset.title}`, url: btn.dataset.url });
       });
-    } catch {
-      box.innerHTML = `<div><strong>Aadhaar Last 4:</strong> ${escapeHtml(user.kycDocId || 'Not uploaded')}</div>`;
+    } catch (err) {
+      const fallbackLast4 = user.aadhaarLast4 || '';
+      const maskedFallback = fallbackLast4 ? `XXXX-XXXX-${fallbackLast4}` : (user.kycDocId || 'Not uploaded');
+      const detailMsg = loadErrMsg || err?.message || 'Unable to load KYC documents.';
+      box.innerHTML = `
+        <div style="margin-bottom:6px;"><strong>Aadhaar Last 4:</strong> <span class="tabular-nums">${escapeHtml(maskedFallback)}</span></div>
+        <div class="sub-line" style="color:var(--status-rejected-text);">Could not load KYC documents: ${escapeHtml(detailMsg)}</div>
+      `;
     }
   })();
 
