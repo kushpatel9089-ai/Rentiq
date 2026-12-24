@@ -51,7 +51,21 @@ def list_products(
         ]
     if provider != "all":
         items = [p for p in items if p.get("providerId") == provider]
-    if status != "all":
+    if status == "available":
+        items = [
+            p for p in items
+            if p.get("available") is not False
+            and int(p.get("stock", 1) if p.get("stock") is not None else 1) > 0
+            and str(p.get("status", "live")).lower() not in ("paused", "taken_down")
+        ]
+    elif status == "not_available":
+        items = [
+            p for p in items
+            if p.get("available") is False
+            or int(p.get("stock", 1) if p.get("stock") is not None else 1) <= 0
+            or str(p.get("status", "")).lower() in ("paused", "taken_down")
+        ]
+    elif status != "all":
         items = [p for p in items if p.get("status") == status]
     if search:
         q = search.lower()

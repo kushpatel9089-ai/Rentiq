@@ -41,13 +41,6 @@ async function loadAdminMeta() {
     if (meta?.legacyStatusLabels && typeof meta.legacyStatusLabels === 'object') {
       legacyStatusLabels = meta.legacyStatusLabels;
     }
-    const filterSel = document.getElementById('prodStatusFilter');
-    if (filterSel) {
-      const prev = filterSel.value || 'all';
-      filterSel.innerHTML = `<option value="all">All Statuses</option>` +
-        productStatuses.map((s) => `<option value="${escapeHtml(s.value)}">${escapeHtml(s.label)}</option>`).join('');
-      filterSel.value = productStatuses.some((s) => s.value === prev) ? prev : 'all';
-    }
   } catch {
     // Keep clean default options if config endpoint temporarily unavailable
   }

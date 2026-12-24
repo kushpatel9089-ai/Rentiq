@@ -382,3 +382,35 @@ def test_storage_signed_url_and_delete_endpoints():
     d = client.delete("/api/v1/storage/file?path=products/test/old.jpg", headers=AUTH_HEADERS)
     assert d.status_code == 200
     assert d.json()["deleted"] is True
+
+
+def test_products_available_and_not_available_filter():
+    from app.services.store import store
+
+    created = store.create_doc(
+        "products",
+        {
+            "title": "Unavailable Filter Check",
+            "sku": "CHK-UNAVAIL-1",
+            "pricePerDay": 299,
+            "depositAmount": 1000,
+            "stock": 2,
+            "available": False,
+            "status": "live",
+        },
+        doc_id="PRD-TEST-UNAVAIL",
+    )
+    try:
+        r_all = client.get("/api/v1/products?limit=50", headers=AUTH_HEADERS)
+        r_avail = client.get("/api/v1/products?status=available&limit=50", headers=AUTH_HEADERS)
+        r_unavail = client.get("/api/v1/products?status=not_available&limit=50", headers=AUTH_HEADERS)
+        assert r_all.status_code == 200
+        assert r_avail.status_code == 200
+        assert r_unavail.status_code == 200
+        avail_ids = {p["id"] for p in r_avail.json()["items"]}
+        unavail_ids = {p["id"] for p in r_unavail.json()["items"]}
+        assert created["id"] not in avail_ids
+        assert created["id"] in unavail_ids
+        assert avail_ids.isdisjoint(unavail_ids)
+    finally:
+        store.delete_doc("products", created["id"])
