@@ -1,0 +1,18 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 110" fill="none">
+  <defs>
+    <linearGradient id="studioGrad" x1="18" y1="42" x2="102" y2="98" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#8FA6F8"/>
+      <stop offset="100%" stop-color="#4A64C4"/>
+    </linearGradient>
+  </defs>
+  <!-- Circular eco arrow overhead -->
+  <path d="M44 26C56 14 78 15 88 30C94 38 92 48 86 55" stroke="#8ACA23" stroke-width="6.5" stroke-linecap="round"/>
+  <path d="M92 22L89 34L77 32" stroke="#8ACA23" stroke-width="6" stroke-linecap="round" stroke-linejoin="round"/>
+  <!-- Minimal studio/workshop building -->
+  <rect x="28" y="34" width="14" height="34" rx="4" fill="#283C80"/>
+  <path d="M22 92V56L52 44V60L80 44V60L100 50V92H22Z" fill="url(#studioGrad)"/>
+  <rect x="34" y="68" width="12" height="12" rx="3" fill="#E8EEFF"/>
+  <rect x="54" y="68" width="12" height="12" rx="3" fill="#E8EEFF"/>
+  <rect x="74" y="68" width="12" height="12" rx="3" fill="#E8EEFF"/>
+  <circle cx="35" cy="24" r="7" fill="#A5E044"/>
+</svg>

@@ -22,6 +22,7 @@ class RuntimeAppConfig {
     this.emergencyMaintenance = false,
     this.showDemoReviews = false,
     this.policyCards = const [],
+    this.impactMetrics = const [],
   });
 
   final String helplinePhone;
@@ -41,6 +42,7 @@ class RuntimeAppConfig {
   final bool emergencyMaintenance;
   final bool showDemoReviews;
   final List<Map<String, dynamic>> policyCards;
+  final List<Map<String, dynamic>> impactMetrics;
 
   Duration get carouselDuration => Duration(
         seconds: carouselIntervalSeconds.clamp(1, 30),
@@ -126,7 +128,22 @@ class RuntimeAppConfig {
               .map((m) => m.cast<String, dynamic>())
               .toList()
           : const [],
+      impactMetrics: _parseImpactMetrics(map),
     );
+  }
+
+  static List<Map<String, dynamic>> _parseImpactMetrics(
+    Map<String, dynamic> map,
+  ) {
+    final raw = map['impactMetrics'] ??
+        ((map['impact'] is Map) ? (map['impact'] as Map)['metrics'] : null);
+    if (raw is! List) return const [];
+    return raw
+        .whereType<Map>()
+        .map((m) => m.cast<String, dynamic>())
+        .where((m) => (m['value']?.toString().trim() ?? '').isNotEmpty)
+        .take(3)
+        .toList();
   }
 }
 

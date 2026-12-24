@@ -1,0 +1,20 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 110" fill="none">
+  <defs>
+    <linearGradient id="crateFront" x1="20" y1="50" x2="100" y2="105" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#283C80"/>
+      <stop offset="100%" stop-color="#0B1F5C"/>
+    </linearGradient>
+  </defs>
+  <!-- Stylized tablet & camera peeking out -->
+  <rect x="34" y="16" width="34" height="44" rx="6" fill="#1945E6"/>
+  <rect x="39" y="21" width="24" height="32" rx="3" fill="#CCD7FD"/>
+  <circle cx="75" cy="40" r="14" fill="#8A2BE1"/>
+  <circle cx="75" cy="40" r="6" fill="#FFFFFF"/>
+  <!-- Open box body -->
+  <path d="M22 50H98L92 98H28L22 50Z" fill="url(#crateFront)"/>
+  <path d="M22 50L10 38H44L56 50H22Z" fill="#5D7CF0"/>
+  <path d="M98 50L110 38H76L64 50H98Z" fill="#5D7CF0"/>
+  <!-- Lime circular emblem -->
+  <circle cx="60" cy="74" r="11" fill="#8ACA23"/>
+  <path d="M55 74C55 70.5 58 68 61.5 68.5M65 74C65 77.5 62 80 58.5 79.5" stroke="#FFFFFF" stroke-width="2.5" stroke-linecap="round"/>
+</svg>

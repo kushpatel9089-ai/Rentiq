@@ -14,6 +14,12 @@ abstract final class AppAssets {
       '$_providerBase/policy/policy_parcel.svg';
   static const String policyMagnifierSvg =
       '$_providerBase/policy/policy_magnifier.svg';
+  static const String impactGadgetsBoxSvg =
+      '$_providerBase/impact/impact_gadgets_box.svg';
+  static const String impactSavingsPiggySvg =
+      '$_providerBase/impact/impact_savings_piggy.svg';
+  static const String impactCircularFactorySvg =
+      '$_providerBase/impact/impact_circular_factory.svg';
   static const String googleGSvg = 'assets/icons/google_g.svg';
   static const String upiLogoSvg = 'assets/icons/upi_logo.svg';
 

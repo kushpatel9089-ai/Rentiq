@@ -253,7 +253,12 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                                   HomeBannerCarousel(
                                     slides: slides,
                                     autoAdvanceDuration:
-                                        runtimeConfig.carouselDuration,
+                                        runtimeConfig.carouselIntervalSeconds > 0 &&
+                                                runtimeConfig
+                                                        .carouselIntervalSeconds !=
+                                                    3
+                                            ? runtimeConfig.carouselDuration
+                                            : const Duration(milliseconds: 4340),
                                     slideAccentAt: _bannerAccentAt,
                                     onSlideChanged: (index) {
                                       setState(
@@ -453,9 +458,13 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                                     reviews: topReviews,
                                   ),
                                 ],
-                                const SizedBox(height: 28),
-                                // "Our Impact" stats card
-                                const HomeImpactCard(),
+                                if (runtimeConfig.impactMetrics.isNotEmpty) ...[
+                                  const SizedBox(height: 28),
+                                  // "Our Impact" stats card (hidden until real numbers exist in app_config)
+                                  HomeImpactCard(
+                                    metrics: runtimeConfig.impactMetrics,
+                                  ),
+                                ],
                                 const SizedBox(height: 20),
                                 // "Rent with peace" dark navy gradient promise card
                                 const HomePromiseCard(),

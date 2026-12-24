@@ -64,8 +64,34 @@ abstract final class AppColors {
   // Wallet, Impact & Semantic Accents
   static const Color walletBadgeFill = Color(0xFFE0F8EA);
   static const Color walletBadgeAccent = Color(0xFF169150);
-  static const Color impactStatBlue = Color(0xFF1848F2);
-  static const Color impactStatGreen = Color(0xFF82D620);
+  static const Color impactStatBlue = Color(0xFF274BCB);
+  static const Color impactStatGreen = Color(0xFF8ACA23);
+  static const Color impactBgTop = Color(0xFFEEF2FE);
+  static const Color impactBgMid = Color(0xFFCCD7FD);
+  static const Color impactBgBottom = Color(0xFFF5F7FE);
+  static const Color impactCaption = Color(0xFF262C3B);
+
+  // Policy Card Sampled Tokens (from reference images)
+  static const Color policyCardTopLeft = Color(0xFFFFFFFF);
+  static const Color policyCardMidRight = Color(0xFFFAFAFC);
+  static const Color policyCardBotLeft = Color(0xFFF6F5FC);
+  static const Color policyCardBotRight = Color(0xFFEFF3FF);
+  static const Color policyCardBorder = Color(0xFFEBEAF8);
+  static const Color policyTitleNavy = Color(0xFF020924);
+  static const Color policySubtitleGrey = Color(0xFF6B6D77);
+
+  // Banner Carousel Sampled Tokens (from video E)
+  static const Color bannerActiveDotBlue = Color(0xFF293CDB);
+  static const Color bannerBottomFade = Color(0xFFF4F2F3);
+
+  // Top Categories Connected Tab Sampled Tokens (pink reference example)
+  static const Color catTabColumnPink = Color(0xFFFFDAE1);
+  static const Color catSelectedBorderPink = Color(0xFFF24B69);
+  static const Color catSelectedLabelPink = Color(0xFF84192D);
+  static const Color catPanelTopPink = Color(0xFFFFD8DF);
+  static const Color catPanelBotPink = Color(0xFFFFB7C3);
+  static const Color catViewAllPink = Color(0xFFFF4465);
+  static const Color catUnselectedBorder = Color(0xFFF5F7F8);
 
   // Legacy mint/lavender aliases mapped cleanly onto the new palette
   static const Color mintSoft = Color(0xFFE0F8EA);

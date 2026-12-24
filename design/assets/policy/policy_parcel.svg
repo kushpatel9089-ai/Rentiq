@@ -1,8 +1,35 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 180 180" width="180" height="180">
-  <circle cx="90" cy="94" r="68" fill="#E0F8EA"/>
-  <polygon points="90,38 144,66 90,94 36,66" fill="#FFFFFF" stroke="#169150" stroke-width="5" stroke-linejoin="round"/>
-  <polygon points="36,66 90,94 90,144 36,116" fill="#D7EAD7" stroke="#169150" stroke-width="5" stroke-linejoin="round"/>
-  <polygon points="144,66 90,94 90,144 144,116" fill="#FFFFFF" stroke="#169150" stroke-width="5" stroke-linejoin="round"/>
-  <polygon points="62,52 78,44 128,70 112,78" fill="#169150" opacity="0.25"/>
-  <line x1="114" y1="81" x2="114" y2="104" stroke="#169150" stroke-width="5" stroke-linecap="round"/>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 220 180" fill="none">
+  <defs>
+    <linearGradient id="boxTop" x1="30" y1="30" x2="190" y2="85" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#D7EAD7"/>
+      <stop offset="100%" stop-color="#8FD4A9"/>
+    </linearGradient>
+    <linearGradient id="boxLeft" x1="25" y1="70" x2="110" y2="180" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#45B378"/>
+      <stop offset="100%" stop-color="#169150"/>
+    </linearGradient>
+    <linearGradient id="boxRight" x1="110" y1="70" x2="195" y2="180" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#228B22"/>
+      <stop offset="100%" stop-color="#105E34"/>
+    </linearGradient>
+  </defs>
+  <!-- Top diamond face -->
+  <path d="M110 30L188 68L110 106L32 68L110 30Z" fill="url(#boxTop)"/>
+  <!-- Left front face -->
+  <path d="M32 68L110 106V184L32 146V68Z" fill="url(#boxLeft)"/>
+  <!-- Right front face -->
+  <path d="M188 68L110 106V184L188 146V68Z" fill="url(#boxRight)"/>
+  <!-- Royal blue shipping tape strip -->
+  <path d="M74 47L152 86L132 96L54 57L74 47Z" fill="#1945E6"/>
+  <path d="M132 96L152 86V132L132 142V96Z" fill="#0B1F5C"/>
+  <!-- Shipping label on left face -->
+  <g transform="translate(48, 102) skewY(26)">
+    <rect width="42" height="30" rx="5" fill="#FFFFFF"/>
+    <rect x="6" y="6" width="22" height="4" rx="2" fill="#1945E6"/>
+    <rect x="6" y="13" width="30" height="3" rx="1.5" fill="#CCD7FD"/>
+    <rect x="6" y="19" width="18" height="3" rx="1.5" fill="#CCD7FD"/>
+  </g>
+  <!-- Small speed sparkle -->
+  <circle cx="176" cy="36" r="5" fill="#9AFD00"/>
+  <circle cx="42" cy="40" r="3.5" fill="#1945E6" fill-opacity="0.5"/>
 </svg>

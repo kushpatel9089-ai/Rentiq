@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:flutter/scheduler.dart';
 import 'package:flutter_svg/flutter_svg.dart';
 import 'package:intl/intl.dart';
 import 'package:material_ui/material_ui.dart';
@@ -302,7 +303,7 @@ class _HomeBannerCarouselState extends State<HomeBannerCarousel> {
       final next = (_activeIndex + 1) % widget.slides.length;
       _pageCtrl.animateToPage(
         next,
-        duration: const Duration(milliseconds: 420),
+        duration: const Duration(milliseconds: 250),
         curve: Curves.easeOutCubic,
       );
     });
@@ -377,7 +378,7 @@ class _HomeBannerCarouselState extends State<HomeBannerCarousel> {
                 height: 7,
                 decoration: BoxDecoration(
                   color: active
-                      ? AppColors.primaryBlue
+                      ? AppColors.bannerActiveDotBlue
                       : AppColors.borderSubtle,
                   borderRadius: AppRadius.brPill,
                 ),
@@ -647,7 +648,24 @@ class HomeTopCategoriesPanel extends StatelessWidget {
             .firstOrNull ??
         categories.first;
     final accent = activeCat.accentColor;
-    final panelTint = AppColors.tintForAccent(accent, strength: 0.18);
+    final isPinkRef = (accent.toARGB32() == AppColors.accentPink.toARGB32() ||
+        accent.toARGB32() == AppColors.accentPinkActive.toARGB32());
+    final tabColumnTint = isPinkRef
+        ? AppColors.catTabColumnPink
+        : AppColors.tintForAccent(accent, strength: 0.16);
+    final panelTopTint = isPinkRef
+        ? AppColors.catPanelTopPink
+        : AppColors.tintForAccent(accent, strength: 0.16);
+    final panelBotTint = isPinkRef
+        ? AppColors.catPanelBotPink
+        : AppColors.tintForAccent(accent, strength: 0.30);
+    final selectedBorderColor = isPinkRef
+        ? AppColors.catSelectedBorderPink
+        : accent;
+    final selectedLabelColor = isPinkRef
+        ? AppColors.catSelectedLabelPink
+        : (Color.lerp(accent, const Color(0xFF000000), 0.44) ?? accent);
+    final viewAllFill = isPinkRef ? AppColors.catViewAllPink : accent;
 
     final matchingProducts = products
         .where(
@@ -679,33 +697,33 @@ class HomeTopCategoriesPanel extends StatelessWidget {
         ),
         const SizedBox(height: 12),
         SizedBox(
-          height: 124,
+          height: 118,
           child: ListView.separated(
             scrollDirection: Axis.horizontal,
             padding: AppSpacing.screenPadding,
             itemCount: categories.length,
-            separatorBuilder: (_, _) => const SizedBox(width: 10),
+            separatorBuilder: (_, _) => const SizedBox(width: 8),
             itemBuilder: (context, index) {
               final cat = categories[index];
               final selected = cat.id == activeCat.id;
               return GestureDetector(
                 onTap: () => onSelectCategory(cat),
                 child: AnimatedContainer(
-                  duration: const Duration(milliseconds: 220),
-                  width: 82,
-                  padding: const EdgeInsets.all(6),
+                  duration: const Duration(milliseconds: 240),
+                  curve: Curves.easeOutCubic,
+                  width: 86,
+                  padding: const EdgeInsets.fromLTRB(8, 8, 8, 6),
                   decoration: BoxDecoration(
-                    color: selected
-                        ? AppColors.tintForAccent(
-                            cat.accentColor,
-                            strength: 0.16,
-                          )
-                        : AppColors.transparent,
-                    borderRadius: AppRadius.brMd,
+                    // Connected tab column flows seamlessly into the tinted panel below
+                    color: selected ? tabColumnTint : AppColors.transparent,
+                    borderRadius: const BorderRadius.vertical(
+                      top: Radius.circular(20),
+                    ),
                   ),
                   child: Column(
                     children: [
-                      Container(
+                      AnimatedContainer(
+                        duration: const Duration(milliseconds: 220),
                         width: 60,
                         height: 60,
                         decoration: BoxDecoration(
@@ -713,9 +731,9 @@ class HomeTopCategoriesPanel extends StatelessWidget {
                           borderRadius: AppRadius.brMd,
                           border: Border.all(
                             color: selected
-                                ? cat.accentColor
-                                : AppColors.borderLight,
-                            width: selected ? 2.2 : 1,
+                                ? selectedBorderColor
+                                : AppColors.catUnselectedBorder,
+                            width: selected ? 2.4 : 1.2,
                           ),
                           boxShadow: AppShadows.cardSubtle,
                         ),
@@ -729,7 +747,7 @@ class HomeTopCategoriesPanel extends StatelessWidget {
                                 cat.icon,
                                 size: 28,
                                 color: selected
-                                    ? cat.accentColor
+                                    ? selectedBorderColor
                                     : AppColors.textSecondary,
                               ),
                       ),
@@ -741,13 +759,13 @@ class HomeTopCategoriesPanel extends StatelessWidget {
                         textAlign: TextAlign.center,
                         style: AppTypography.caption(
                           color: selected
-                              ? cat.accentColor
+                              ? selectedLabelColor
                               : AppColors.textInk,
                         ).copyWith(
                           fontSize: 10.5,
                           height: 1.15,
                           fontWeight:
-                              selected ? FontWeight.w700 : FontWeight.w500,
+                              selected ? FontWeight.w800 : FontWeight.w500,
                         ),
                       ),
                     ],
@@ -757,19 +775,19 @@ class HomeTopCategoriesPanel extends StatelessWidget {
             },
           ),
         ),
-        const SizedBox(height: 4),
+        // Zero vertical gap so selected tab column merges directly into the panel
         AnimatedContainer(
           duration: const Duration(milliseconds: 300),
           curve: Curves.easeOutCubic,
           width: double.infinity,
-          margin: AppSpacing.screenPadding,
-          padding: const EdgeInsets.all(12),
+          margin: const EdgeInsets.symmetric(horizontal: 6),
+          padding: const EdgeInsets.all(14),
           decoration: BoxDecoration(
             borderRadius: AppRadius.brXl,
             gradient: LinearGradient(
               begin: Alignment.topCenter,
               end: Alignment.bottomCenter,
-              colors: [panelTint, AppColors.pageBg],
+              colors: [panelTopTint, panelBotTint],
             ),
           ),
           child: GridView.builder(
@@ -785,7 +803,7 @@ class HomeTopCategoriesPanel extends StatelessWidget {
             itemBuilder: (context, idx) {
               if (idx == gridCount) {
                 return Material(
-                  color: accent,
+                  color: viewAllFill,
                   borderRadius: AppRadius.brLg,
                   child: InkWell(
                     borderRadius: AppRadius.brLg,
@@ -825,7 +843,7 @@ class HomeTopCategoriesPanel extends StatelessWidget {
                             child: Icon(
                               Icons.arrow_forward_rounded,
                               size: 18,
-                              color: accent,
+                              color: viewAllFill,
                             ),
                           ),
                         ],
@@ -1116,8 +1134,10 @@ class HomeTrendingItemCard extends StatelessWidget {
   }
 }
 
-/// "Transparent prices / Zero Surprises" Rentiq policy carousel using clean icons (no copied artwork).
-class HomeHighlightCarousel extends StatelessWidget {
+/// "Transparent prices / Zero Surprises" Rentiq policy carousel.
+/// Paged snap with peek, 28px white card, thin lavender border, soft diagonal glow,
+/// bottom-cropped original illustration, and NO watermark word.
+class HomeHighlightCarousel extends StatefulWidget {
   const HomeHighlightCarousel({
     super.key,
     this.policyCards = const [],
@@ -1125,35 +1145,52 @@ class HomeHighlightCarousel extends StatelessWidget {
 
   final List<Map<String, dynamic>> policyCards;
 
+  @override
+  State<HomeHighlightCarousel> createState() => _HomeHighlightCarouselState();
+}
+
+class _HomeHighlightCarouselState extends State<HomeHighlightCarousel> {
+  late final PageController _pageCtrl;
+
   static const _defaults = [
     (
       title: 'Low Security Deposit',
       desc:
           'Transparent refundable deposits returned quickly after item inspection.',
       svgAsset: AppAssets.policySafeSvg,
-      accent: AppColors.primaryBlue,
     ),
     (
       title: 'Doorstep Delivery',
       desc:
           'Track your delivery and pickup live with flexible time slots.',
       svgAsset: AppAssets.policyParcelSvg,
-      accent: AppColors.walletBadgeAccent,
     ),
     (
       title: 'Zero Hidden Charges',
       desc:
           'Every fee and discount is broken down clearly before you confirm.',
       svgAsset: AppAssets.policyMagnifierSvg,
-      accent: AppColors.accentPurple,
     ),
   ];
+
+  @override
+  void initState() {
+    super.initState();
+    _pageCtrl = PageController(viewportFraction: 0.84);
+  }
+
+  @override
+  void dispose() {
+    _pageCtrl.dispose();
+    super.dispose();
+  }
 
   @override
   Widget build(BuildContext context) {
     final items = List.generate(_defaults.length, (idx) {
       final def = _defaults[idx];
-      final override = idx < policyCards.length ? policyCards[idx] : null;
+      final override =
+          idx < widget.policyCards.length ? widget.policyCards[idx] : null;
       return (
         title: (override?['title']?.toString().trim().isNotEmpty == true)
             ? override!['title'].toString().trim()
@@ -1163,7 +1200,6 @@ class HomeHighlightCarousel extends StatelessWidget {
             : def.desc,
         imageUrl: override?['imageUrl']?.toString().trim() ?? '',
         svgAsset: def.svgAsset,
-        accent: def.accent,
       );
     });
 
@@ -1202,72 +1238,90 @@ class HomeHighlightCarousel extends StatelessWidget {
             ),
           ),
         ),
-        const SizedBox(height: 12),
+        const SizedBox(height: 14),
         SizedBox(
-          height: 244,
-          child: ListView.separated(
-            scrollDirection: Axis.horizontal,
-            padding: AppSpacing.screenPadding,
+          height: 300,
+          child: PageView.builder(
+            controller: _pageCtrl,
+            padEnds: false,
             itemCount: items.length,
-            separatorBuilder: (_, _) => const SizedBox(width: 12),
             itemBuilder: (_, idx) {
               final item = items[idx];
-              return Container(
-                width: 248,
-                padding: const EdgeInsets.all(16),
-                decoration: BoxDecoration(
-                  color: AppColors.surface,
-                  borderRadius: AppRadius.brXl,
-                  boxShadow: AppShadows.cardSubtle,
-                  border: Border.all(color: AppColors.borderLight),
+              return Padding(
+                padding: EdgeInsets.only(
+                  left: idx == 0 ? AppSpacing.screenH : 6,
+                  right: idx == items.length - 1 ? AppSpacing.screenH : 6,
                 ),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      item.title,
-                      maxLines: 2,
-                      overflow: TextOverflow.ellipsis,
-                      style: AppTypography.sectionTitle().copyWith(
-                        fontSize: 16.5,
-                      ),
+                child: Container(
+                  decoration: BoxDecoration(
+                    borderRadius: BorderRadius.circular(28),
+                    border: Border.all(
+                      color: AppColors.policyCardBorder,
+                      width: 1.2,
                     ),
-                    const SizedBox(height: 6),
-                    Expanded(
-                      child: Text(
-                        item.desc,
-                        maxLines: 3,
-                        overflow: TextOverflow.ellipsis,
-                        style: AppTypography.bodySmall(
-                          color: AppColors.textSecondary,
+                    boxShadow: AppShadows.cardSubtle,
+                    gradient: const LinearGradient(
+                      begin: Alignment.topLeft,
+                      end: Alignment.bottomRight,
+                      colors: [
+                        AppColors.policyCardTopLeft,
+                        AppColors.policyCardMidRight,
+                        AppColors.policyCardBotRight,
+                      ],
+                    ),
+                  ),
+                  clipBehavior: Clip.antiAlias,
+                  child: Stack(
+                    children: [
+                      // Text header pinned top
+                      Padding(
+                        padding: const EdgeInsets.fromLTRB(20, 20, 20, 0),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Text(
+                              item.title,
+                              maxLines: 2,
+                              overflow: TextOverflow.ellipsis,
+                              style: AppTypography.headlineMedium(
+                                color: AppColors.policyTitleNavy,
+                              ).copyWith(
+                                fontSize: 20,
+                                fontWeight: FontWeight.w800,
+                              ),
+                            ),
+                            const SizedBox(height: 8),
+                            Text(
+                              item.desc,
+                              maxLines: 3,
+                              overflow: TextOverflow.ellipsis,
+                              style: AppTypography.body(
+                                color: AppColors.policySubtitleGrey,
+                              ).copyWith(fontSize: 13.5, height: 1.42),
+                            ),
+                          ],
                         ),
                       ),
-                    ),
-                    const SizedBox(height: 10),
-                    Align(
-                      alignment: Alignment.bottomRight,
-                      child: SizedBox(
-                        width: 74,
-                        height: 74,
+                      // Large original illustration anchored at bottom and cropped by card edge
+                      Positioned(
+                        left: 16,
+                        right: 16,
+                        bottom: -14,
+                        height: 170,
                         child: item.imageUrl.startsWith('http')
-                            ? ClipRRect(
-                                borderRadius: AppRadius.brLg,
-                                child: HighQualityImage(
-                                  source: item.imageUrl,
-                                  width: 74,
-                                  height: 74,
-                                  fit: BoxFit.contain,
-                                ),
+                            ? HighQualityImage(
+                                source: item.imageUrl,
+                                fit: BoxFit.contain,
                               )
                             : SvgPicture.asset(
                                 item.svgAsset,
-                                width: 74,
-                                height: 74,
                                 fit: BoxFit.contain,
+                                alignment: Alignment.bottomCenter,
                               ),
                       ),
-                    ),
-                  ],
+                    ],
+                  ),
                 ),
               );
             },
@@ -1278,8 +1332,9 @@ class HomeHighlightCarousel extends StatelessWidget {
   }
 }
 
-/// "Served more than N orders" centered heading + auto-advancing animated
-/// reviews slider (~4s/slide, pauses on touch/drag, looping, dot indicators).
+/// "Served more than N orders" centered heading + continuous linear marquee
+/// matching reference video D (`0.132 viewport widths/sec`, `Curves.linear`,
+/// pauses smoothly on touch/drag, resumes on release).
 class HomeReviewsCarousel extends StatefulWidget {
   const HomeReviewsCarousel({
     super.key,
@@ -1290,57 +1345,83 @@ class HomeReviewsCarousel extends StatefulWidget {
   final String ordersLabel;
   final List<Map<String, dynamic>> reviews;
 
+  /// Measured speed from video D (`50.7 px/s` on `384 px` viewport).
+  static const double viewportWidthsPerSecond = 0.132;
+
   @override
   State<HomeReviewsCarousel> createState() => _HomeReviewsCarouselState();
 }
 
-class _HomeReviewsCarouselState extends State<HomeReviewsCarousel> {
-  late final PageController _pageCtrl;
-  Timer? _autoTimer;
-  int _activeIndex = 0;
-  bool _userDragging = false;
+class _HomeReviewsCarouselState extends State<HomeReviewsCarousel>
+    with SingleTickerProviderStateMixin {
+  late final ScrollController _scrollCtrl;
+  Ticker? _ticker;
+  Duration _lastElapsed = Duration.zero;
+  bool _userTouching = false;
+  double _lastViewportWidth = 384.0;
 
   @override
   void initState() {
     super.initState();
-    _pageCtrl = PageController(viewportFraction: 0.84);
-    _startTimer();
+    _scrollCtrl = ScrollController();
+    _ticker = createTicker(_onTick)..start();
   }
 
-  @override
-  void didUpdateWidget(covariant HomeReviewsCarousel oldWidget) {
-    super.didUpdateWidget(oldWidget);
-    if (oldWidget.reviews.length != widget.reviews.length) {
-      if (_activeIndex >= widget.reviews.length) _activeIndex = 0;
-      _startTimer();
+  void _onTick(Duration elapsed) {
+    final dt = (elapsed - _lastElapsed).inMicroseconds / 1000000.0;
+    _lastElapsed = elapsed;
+    if (!mounted ||
+        _userTouching ||
+        widget.reviews.length <= 1 ||
+        !_scrollCtrl.hasClients ||
+        dt <= 0 ||
+        dt > 0.1) {
+      return;
     }
-  }
+    final maxScroll = _scrollCtrl.position.maxScrollExtent;
+    if (maxScroll <= 0) return;
 
-  void _startTimer() {
-    _autoTimer?.cancel();
-    if (widget.reviews.length <= 1) return;
-    _autoTimer = Timer.periodic(const Duration(seconds: 4), (_) {
-      if (!mounted || _userDragging || !_pageCtrl.hasClients) return;
-      final next = (_activeIndex + 1) % widget.reviews.length;
-      _pageCtrl.animateToPage(
-        next,
-        duration: const Duration(milliseconds: 520),
-        curve: Curves.easeInOutCubic,
-      );
-    });
+    final speedPxPerSec =
+        _lastViewportWidth * HomeReviewsCarousel.viewportWidthsPerSecond;
+    final next = _scrollCtrl.offset + speedPxPerSec * dt;
+    final half = maxScroll / 2.0;
+    if (half > 0 && next >= half) {
+      _scrollCtrl.jumpTo(next - half);
+    } else if (next >= maxScroll) {
+      _scrollCtrl.jumpTo(0);
+    } else {
+      _scrollCtrl.jumpTo(next);
+    }
   }
 
   @override
   void dispose() {
-    _autoTimer?.cancel();
-    _pageCtrl.dispose();
+    _ticker?.dispose();
+    _scrollCtrl.dispose();
     super.dispose();
+  }
+
+  static String _initialsOf(String name) {
+    final parts = name
+        .trim()
+        .split(RegExp(r'\s+'))
+        .where((p) => p.isNotEmpty)
+        .toList();
+    if (parts.isEmpty) return 'RU';
+    if (parts.length == 1) {
+      return parts.first.substring(0, parts.first.length >= 2 ? 2 : 1).toUpperCase();
+    }
+    return '${parts.first[0]}${parts.last[0]}'.toUpperCase();
   }
 
   @override
   Widget build(BuildContext context) {
     final reviews = widget.reviews;
     if (reviews.isEmpty) return const SizedBox.shrink();
+
+    // Duplicate once so linear marquee loops seamlessly when scrollable.
+    final loopItems = reviews.length > 1 ? [...reviews, ...reviews] : reviews;
+
     return Column(
       children: [
         Padding(
@@ -1363,277 +1444,304 @@ class _HomeReviewsCarouselState extends State<HomeReviewsCarousel> {
           ),
         ),
         const SizedBox(height: 14),
-        SizedBox(
-          height: 186,
-          child: Listener(
-            onPointerDown: (_) => _userDragging = true,
-            onPointerUp: (_) => _userDragging = false,
-            onPointerCancel: (_) => _userDragging = false,
-            child: PageView.builder(
-              controller: _pageCtrl,
-              itemCount: reviews.length,
-              onPageChanged: (i) {
-                if (mounted) setState(() => _activeIndex = i);
-              },
-              itemBuilder: (_, idx) {
-                final r = reviews[idx];
-                final rating = ((r['rating'] as num?)?.toDouble() ?? 5.0)
-                    .round()
-                    .clamp(1, 5);
-                final comment = r['comment']?.toString() ?? '';
-                final author = (r['reviewerName'] ?? r['userName'])?.toString() ??
-                    'Rentiq User';
-                final city = r['city']?.toString() ?? '';
-                final cat =
-                    (r['category'] ?? r['categoryName'])?.toString() ??
-                        'Verified Rental';
-                final meta = city.isNotEmpty ? '$city • $cat' : cat;
-                final isGoogle =
-                    (r['source']?.toString().toLowerCase() ?? '') == 'google';
-                final isDemo = r['isDemo'] == true;
+        LayoutBuilder(
+          builder: (context, constraints) {
+            _lastViewportWidth =
+                constraints.maxWidth > 0 ? constraints.maxWidth : 384.0;
+            final cardWidth = (_lastViewportWidth * 0.80).clamp(250.0, 340.0);
 
-                return Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 6),
-                  child: Container(
-                    padding: const EdgeInsets.all(16),
-                    decoration: BoxDecoration(
-                      color: AppColors.surface,
-                      borderRadius: AppRadius.brXl,
-                      boxShadow: AppShadows.cardSubtle,
-                      border: Border.all(color: AppColors.borderLight),
-                    ),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Row(
+            return SizedBox(
+              height: 196,
+              child: Listener(
+                onPointerDown: (_) => _userTouching = true,
+                onPointerUp: (_) => _userTouching = false,
+                onPointerCancel: (_) => _userTouching = false,
+                child: NotificationListener<ScrollNotification>(
+                  onNotification: (n) {
+                    if (n is ScrollStartNotification && n.dragDetails != null) {
+                      _userTouching = true;
+                    } else if (n is ScrollEndNotification) {
+                      _userTouching = false;
+                    }
+                    return false;
+                  },
+                  child: ListView.separated(
+                    controller: _scrollCtrl,
+                    scrollDirection: Axis.horizontal,
+                    physics: const BouncingScrollPhysics(),
+                    padding: AppSpacing.screenPadding,
+                    itemCount: loopItems.length,
+                    separatorBuilder: (_, _) => const SizedBox(width: 12),
+                    itemBuilder: (_, idx) {
+                      final r = loopItems[idx];
+                      final rating = ((r['rating'] as num?)?.toDouble() ?? 5.0)
+                          .round()
+                          .clamp(1, 5);
+                      final comment = r['comment']?.toString() ?? '';
+                      final author =
+                          (r['reviewerName'] ?? r['userName'])?.toString() ??
+                              'Rentiq User';
+                      final city = r['city']?.toString() ?? '';
+                      final cat =
+                          (r['category'] ?? r['categoryName'])?.toString() ??
+                              'Verified Rental';
+                      final meta = city.isNotEmpty ? '$city • $cat' : cat;
+                      final isGoogle =
+                          (r['source']?.toString().toLowerCase() ?? '') ==
+                              'google';
+                      final isDemo = r['isDemo'] == true;
+
+                      return Container(
+                        width: cardWidth,
+                        padding: const EdgeInsets.all(16),
+                        decoration: BoxDecoration(
+                          color: AppColors.surface,
+                          borderRadius: AppRadius.brXl,
+                          boxShadow: AppShadows.cardSubtle,
+                          border: Border.all(color: AppColors.borderLight),
+                        ),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
-                            if (isGoogle)
-                              SvgPicture.asset(
-                                AppAssets.googleGSvg,
-                                width: 18,
-                                height: 18,
-                              )
-                            else
-                              const Icon(
-                                Icons.verified_rounded,
-                                size: 18,
-                                color: AppColors.primaryBlue,
-                              ),
-                            const SizedBox(width: 8),
-                            ...List.generate(
-                              5,
-                              (s) => Icon(
-                                s < rating
-                                    ? Icons.star_rounded
-                                    : Icons.star_outline_rounded,
-                                size: 17,
-                                color: AppColors.ratingGold,
-                              ),
-                            ),
-                            if (isDemo) ...[
-                              const Spacer(),
-                              Container(
-                                padding: const EdgeInsets.symmetric(
-                                  horizontal: 7,
-                                  vertical: 2,
-                                ),
-                                decoration: const BoxDecoration(
-                                  color: AppColors.surfaceMuted,
-                                  borderRadius: AppRadius.brPill,
-                                ),
-                                child: Text(
-                                  'Sample review',
-                                  style: AppTypography.caption(
-                                    color: AppColors.textMuted,
-                                  ).copyWith(
-                                    fontSize: 9.5,
-                                    fontWeight: FontWeight.w600,
+                            Row(
+                              children: [
+                                if (isGoogle)
+                                  SvgPicture.asset(
+                                    AppAssets.googleGSvg,
+                                    width: 18,
+                                    height: 18,
+                                  )
+                                else
+                                  const Icon(
+                                    Icons.verified_rounded,
+                                    size: 18,
+                                    color: AppColors.primaryBlue,
+                                  ),
+                                const SizedBox(width: 8),
+                                ...List.generate(
+                                  5,
+                                  (s) => Icon(
+                                    s < rating
+                                        ? Icons.star_rounded
+                                        : Icons.star_outline_rounded,
+                                    size: 17,
+                                    color: AppColors.ratingGold,
                                   ),
                                 ),
+                                if (isDemo) ...[
+                                  const Spacer(),
+                                  Container(
+                                    padding: const EdgeInsets.symmetric(
+                                      horizontal: 7,
+                                      vertical: 2,
+                                    ),
+                                    decoration: const BoxDecoration(
+                                      color: AppColors.surfaceMuted,
+                                      borderRadius: AppRadius.brPill,
+                                    ),
+                                    child: Text(
+                                      'Sample review',
+                                      style: AppTypography.caption(
+                                        color: AppColors.textMuted,
+                                      ).copyWith(
+                                        fontSize: 9.5,
+                                        fontWeight: FontWeight.w600,
+                                      ),
+                                    ),
+                                  ),
+                                ],
+                              ],
+                            ),
+                            const SizedBox(height: 10),
+                            Expanded(
+                              child: Text(
+                                comment,
+                                maxLines: 3,
+                                overflow: TextOverflow.ellipsis,
+                                style: AppTypography.body(
+                                  color: AppColors.textPrimary,
+                                ).copyWith(fontSize: 13, height: 1.38),
                               ),
-                            ],
+                            ),
+                            const SizedBox(height: 10),
+                            Row(
+                              children: [
+                                Container(
+                                  width: 36,
+                                  height: 36,
+                                  decoration: const BoxDecoration(
+                                    color: AppColors.lavenderCircle,
+                                    shape: BoxShape.circle,
+                                  ),
+                                  alignment: Alignment.center,
+                                  child: Text(
+                                    _initialsOf(author),
+                                    style: AppTypography.caption(
+                                      color: AppColors.primaryBlue,
+                                    ).copyWith(fontWeight: FontWeight.w800),
+                                  ),
+                                ),
+                                const SizedBox(width: 10),
+                                Expanded(
+                                  child: Column(
+                                    crossAxisAlignment:
+                                        CrossAxisAlignment.start,
+                                    mainAxisSize: MainAxisSize.min,
+                                    children: [
+                                      Text(
+                                        author,
+                                        maxLines: 1,
+                                        overflow: TextOverflow.ellipsis,
+                                        style: AppTypography.cardTitle()
+                                            .copyWith(fontSize: 13),
+                                      ),
+                                      Text(
+                                        meta,
+                                        maxLines: 1,
+                                        overflow: TextOverflow.ellipsis,
+                                        style: AppTypography.caption(
+                                          color: AppColors.textMuted,
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                              ],
+                            ),
                           ],
                         ),
-                        const SizedBox(height: 10),
-                        Expanded(
-                          child: Text(
-                            comment,
-                            maxLines: 3,
-                            overflow: TextOverflow.ellipsis,
-                            style: AppTypography.body(
-                              color: AppColors.textPrimary,
-                            ).copyWith(fontSize: 13, height: 1.38),
-                          ),
-                        ),
-                        const SizedBox(height: 8),
-                        Text(
-                          author,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style:
-                              AppTypography.cardTitle().copyWith(fontSize: 13),
-                        ),
-                        Text(
-                          meta,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: AppTypography.caption(
-                            color: AppColors.textMuted,
-                          ),
-                        ),
-                      ],
-                    ),
+                      );
+                    },
                   ),
-                );
-              },
-            ),
-          ),
-        ),
-        if (reviews.length > 1) ...[
-          const SizedBox(height: 10),
-          Row(
-            mainAxisAlignment: MainAxisAlignment.center,
-            children: List.generate(reviews.length, (idx) {
-              final active = idx == _activeIndex;
-              return AnimatedContainer(
-                duration: const Duration(milliseconds: 220),
-                margin: const EdgeInsets.symmetric(horizontal: 3),
-                width: active ? 18 : 6,
-                height: 6,
-                decoration: BoxDecoration(
-                  color: active
-                      ? AppColors.primaryBlue
-                      : AppColors.borderSubtle,
-                  borderRadius: AppRadius.brPill,
                 ),
-              );
-            }),
-          ),
-        ],
+              ),
+            );
+          },
+        ),
       ],
     );
   }
 }
 
-/// "Our Impact" white card fading softly downward with 3 Rentiq metric columns.
+/// "Our Impact" lavender-blue gradient card driven strictly by real database metrics.
+/// Hides itself cleanly (`SizedBox.shrink()`) when no real impact values exist in `app_config`.
 class HomeImpactCard extends StatelessWidget {
-  const HomeImpactCard({super.key});
+  const HomeImpactCard({
+    super.key,
+    this.metrics = const [],
+  });
+
+  final List<Map<String, dynamic>> metrics;
+
+  static const _fallbackSvgs = [
+    AppAssets.impactGadgetsBoxSvg,
+    AppAssets.impactSavingsPiggySvg,
+    AppAssets.impactCircularFactorySvg,
+  ];
 
   @override
   Widget build(BuildContext context) {
-    const metrics = [
-      (
-        value: 'Smart',
-        caption: 'Pay Only For Days Used',
-        icon: Icons.savings_outlined,
-        color: AppColors.impactStatBlue,
-      ),
-      (
-        value: 'Green',
-        caption: 'Circular Sharing Model',
-        icon: Icons.eco_outlined,
-        color: AppColors.impactStatGreen,
-      ),
-      (
-        value: 'Verified',
-        caption: 'Trusted Community Gear',
-        icon: Icons.inventory_2_outlined,
-        color: AppColors.impactStatBlue,
-      ),
-    ];
+    if (metrics.isEmpty) return const SizedBox.shrink();
 
     return Container(
       margin: AppSpacing.screenPadding,
-      padding: const EdgeInsets.all(18),
+      padding: const EdgeInsets.fromLTRB(16, 20, 16, 20),
       decoration: BoxDecoration(
-        borderRadius: AppRadius.brXl,
+        borderRadius: AppRadius.brXxl,
         boxShadow: AppShadows.cardSubtle,
-        border: Border.all(color: AppColors.borderLight),
+        border: Border.all(color: AppColors.policyCardBorder),
         gradient: const LinearGradient(
           begin: Alignment.topCenter,
           end: Alignment.bottomCenter,
-          colors: [AppColors.surface, AppColors.impactCardBottom],
+          colors: [
+            AppColors.impactBgTop,
+            AppColors.impactBgMid,
+            AppColors.impactBgBottom,
+          ],
         ),
       ),
       child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
+        crossAxisAlignment: CrossAxisAlignment.center,
         children: [
-          Row(
-            children: [
-              ClipRRect(
-                borderRadius: AppRadius.brSm,
-                child: const HighQualityImage(
-                  source: AppAssets.rentiqLogo,
-                  width: 30,
-                  height: 30,
-                  fit: BoxFit.cover,
-                ),
-              ),
-              const SizedBox(width: 8),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      'Our Impact',
-                      style: AppTypography.sectionTitle(
-                        color: AppColors.primaryBlue,
-                      ),
-                    ),
-                    Text(
-                      'Small choices, smarter ownership.',
-                      style: AppTypography.caption(
-                        color: AppColors.textSecondary,
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-            ],
+          Text(
+            'Our Impact',
+            style: AppTypography.sectionTitle(
+              color: AppColors.policyTitleNavy,
+            ).copyWith(fontSize: 20, fontWeight: FontWeight.w800),
           ),
           const SizedBox(height: 16),
           Row(
-            children: metrics.map((m) {
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: List.generate(metrics.length.clamp(0, 3), (idx) {
+              final m = metrics[idx];
+              final number = m['value']?.toString().trim() ?? '';
+              final unit = m['unit']?.toString().trim() ?? '';
+              final caption = m['caption']?.toString().trim() ?? '';
+              final imageUrl = m['imageUrl']?.toString().trim() ?? '';
+              final svgAsset = _fallbackSvgs[idx % _fallbackSvgs.length];
+
               return Expanded(
                 child: Padding(
                   padding: const EdgeInsets.symmetric(horizontal: 4),
                   child: Column(
                     children: [
-                      Container(
-                        width: 48,
-                        height: 48,
-                        decoration: BoxDecoration(
-                          color: AppColors.tintForAccent(
-                            m.color,
-                            strength: 0.14,
-                          ),
-                          borderRadius: AppRadius.brMd,
-                        ),
-                        child: Icon(m.icon, size: 24, color: m.color),
+                      SizedBox(
+                        width: 68,
+                        height: 62,
+                        child: imageUrl.startsWith('http')
+                            ? HighQualityImage(
+                                source: imageUrl,
+                                fit: BoxFit.contain,
+                              )
+                            : SvgPicture.asset(
+                                svgAsset,
+                                fit: BoxFit.contain,
+                              ),
                       ),
                       const SizedBox(height: 8),
-                      Text(
-                        m.value,
+                      RichText(
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
-                        style: AppTypography.cardTitle(color: m.color)
-                            .copyWith(fontWeight: FontWeight.w800),
+                        textAlign: TextAlign.center,
+                        text: TextSpan(
+                          children: [
+                            TextSpan(
+                              text: number,
+                              style: AppTypography.headlineMedium(
+                                color: AppColors.impactStatBlue,
+                              ).copyWith(
+                                fontSize: 18,
+                                fontWeight: FontWeight.w800,
+                              ),
+                            ),
+                            if (unit.isNotEmpty)
+                              TextSpan(
+                                text: ' $unit',
+                                style: AppTypography.headlineMedium(
+                                  color: AppColors.impactStatGreen,
+                                ).copyWith(
+                                  fontSize: 16,
+                                  fontWeight: FontWeight.w800,
+                                ),
+                              ),
+                          ],
+                        ),
                       ),
                       const SizedBox(height: 2),
                       Text(
-                        m.caption,
+                        caption,
                         maxLines: 2,
                         textAlign: TextAlign.center,
                         overflow: TextOverflow.ellipsis,
                         style: AppTypography.caption(
-                          color: AppColors.textSecondary,
-                        ).copyWith(fontSize: 10.5),
+                          color: AppColors.impactCaption,
+                        ).copyWith(fontSize: 10.5, fontWeight: FontWeight.w500),
                       ),
                     ],
                   ),
                 ),
               );
-            }).toList(),
+            }),
           ),
         ],
       ),

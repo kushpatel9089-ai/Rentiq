@@ -1,9 +1,29 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 180 180" width="180" height="180">
-  <circle cx="90" cy="94" r="68" fill="#E9D9FD"/>
-  <circle cx="80" cy="78" r="38" fill="#FFFFFF" stroke="#8A2BE1" stroke-width="7"/>
-  <circle cx="80" cy="78" r="24" fill="#E9D9FD"/>
-  <path d="M66 68 Q74 58 88 60" fill="none" stroke="#FFFFFF" stroke-width="4.5" stroke-linecap="round"/>
-  <line x1="108" y1="106" x2="140" y2="138" stroke="#8A2BE1" stroke-width="12" stroke-linecap="round"/>
-  <circle cx="136" cy="52" r="7" fill="#B5A9EB"/>
-  <circle cx="42" cy="118" r="5" fill="#8A2BE1" opacity="0.5"/>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 220 180" fill="none">
+  <defs>
+    <linearGradient id="ringGrad" x1="40" y1="20" x2="170" y2="140" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#B5A9EB"/>
+      <stop offset="55%" stop-color="#8A2BE1"/>
+      <stop offset="100%" stop-color="#4F2B92"/>
+    </linearGradient>
+    <linearGradient id="glassGrad" x1="65" y1="40" x2="145" y2="120" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#FFFFFF"/>
+      <stop offset="100%" stop-color="#E9D9FD"/>
+    </linearGradient>
+    <linearGradient id="handleGrad" x1="138" y1="126" x2="188" y2="180" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#4F2B92"/>
+      <stop offset="100%" stop-color="#0B1F5C"/>
+    </linearGradient>
+  </defs>
+  <!-- Angled rounded handle -->
+  <path d="M138 122L186 172C191 177 190 185 184 190L180 193C174 198 166 196 161 190L117 140L138 122Z" fill="url(#handleGrad)"/>
+  <!-- Outer lens frame -->
+  <circle cx="96" cy="86" r="56" fill="url(#ringGrad)"/>
+  <!-- Inner clear lens -->
+  <circle cx="96" cy="86" r="40" fill="url(#glassGrad)"/>
+  <!-- Gloss highlight arc -->
+  <path d="M72 72C76 58 88 53 102 55" stroke="#FFFFFF" stroke-width="6" stroke-linecap="round"/>
+  <!-- Verified clarity checkmark inside lens -->
+  <path d="M80 87L92 99L114 73" stroke="#1945E6" stroke-width="7.5" stroke-linecap="round" stroke-linejoin="round"/>
+  <!-- Decorative sparkle -->
+  <path d="M166 36L170 46L180 50L170 54L166 64L162 54L152 50L162 46L166 36Z" fill="#B5A9EB"/>
 </svg>
