@@ -14,6 +14,11 @@ abstract final class AppAssets {
       '$_providerBase/policy/policy_parcel.svg';
   static const String policyMagnifierSvg =
       '$_providerBase/policy/policy_magnifier.svg';
+  static const String policySafe3d = '$_providerBase/policy/policy_safe_3d.png';
+  static const String policyParcel3d =
+      '$_providerBase/policy/policy_parcel_3d.png';
+  static const String policyMagnifier3d =
+      '$_providerBase/policy/policy_magnifier_3d.png';
   static const String impactGadgetsBoxSvg =
       '$_providerBase/impact/impact_gadgets_box.svg';
   static const String impactSavingsPiggySvg =

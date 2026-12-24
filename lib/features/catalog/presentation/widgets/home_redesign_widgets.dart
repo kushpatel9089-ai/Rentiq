@@ -1157,26 +1157,26 @@ class _HomeHighlightCarouselState extends State<HomeHighlightCarousel> {
       title: 'Low Security Deposit',
       desc:
           'Transparent refundable deposits returned quickly after item inspection.',
-      svgAsset: AppAssets.policySafeSvg,
+      pngAsset: AppAssets.policySafe3d,
     ),
     (
       title: 'Doorstep Delivery',
       desc:
           'Track your delivery and pickup live with flexible time slots.',
-      svgAsset: AppAssets.policyParcelSvg,
+      pngAsset: AppAssets.policyParcel3d,
     ),
     (
       title: 'Zero Hidden Charges',
       desc:
           'Every fee and discount is broken down clearly before you confirm.',
-      svgAsset: AppAssets.policyMagnifierSvg,
+      pngAsset: AppAssets.policyMagnifier3d,
     ),
   ];
 
   @override
   void initState() {
     super.initState();
-    _pageCtrl = PageController(viewportFraction: 0.84);
+    _pageCtrl = PageController(viewportFraction: 0.78);
   }
 
   @override
@@ -1199,7 +1199,7 @@ class _HomeHighlightCarouselState extends State<HomeHighlightCarousel> {
             ? override!['description'].toString().trim()
             : def.desc,
         imageUrl: override?['imageUrl']?.toString().trim() ?? '',
-        svgAsset: def.svgAsset,
+        pngAsset: def.pngAsset,
       );
     });
 
@@ -1240,7 +1240,7 @@ class _HomeHighlightCarouselState extends State<HomeHighlightCarousel> {
         ),
         const SizedBox(height: 14),
         SizedBox(
-          height: 300,
+          height: 332,
           child: PageView.builder(
             controller: _pageCtrl,
             padEnds: false,
@@ -1249,15 +1249,15 @@ class _HomeHighlightCarouselState extends State<HomeHighlightCarousel> {
               final item = items[idx];
               return Padding(
                 padding: EdgeInsets.only(
-                  left: idx == 0 ? AppSpacing.screenH : 6,
-                  right: idx == items.length - 1 ? AppSpacing.screenH : 6,
+                  left: idx == 0 ? AppSpacing.screenH : 7,
+                  right: idx == items.length - 1 ? AppSpacing.screenH : 7,
                 ),
                 child: Container(
                   decoration: BoxDecoration(
                     borderRadius: BorderRadius.circular(28),
                     border: Border.all(
                       color: AppColors.policyCardBorder,
-                      width: 1.2,
+                      width: 1.4,
                     ),
                     boxShadow: AppShadows.cardSubtle,
                     gradient: const LinearGradient(
@@ -1273,9 +1273,9 @@ class _HomeHighlightCarouselState extends State<HomeHighlightCarousel> {
                   clipBehavior: Clip.antiAlias,
                   child: Stack(
                     children: [
-                      // Text header pinned top
+                      // Text header pinned top matching reference portrait rhythm
                       Padding(
-                        padding: const EdgeInsets.fromLTRB(20, 20, 20, 0),
+                        padding: const EdgeInsets.fromLTRB(20, 22, 20, 0),
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
                           mainAxisSize: MainAxisSize.min,
@@ -1287,37 +1287,39 @@ class _HomeHighlightCarouselState extends State<HomeHighlightCarousel> {
                               style: AppTypography.headlineMedium(
                                 color: AppColors.policyTitleNavy,
                               ).copyWith(
-                                fontSize: 20,
+                                fontSize: 21,
                                 fontWeight: FontWeight.w800,
+                                letterSpacing: -0.4,
                               ),
                             ),
                             const SizedBox(height: 8),
                             Text(
                               item.desc,
-                              maxLines: 3,
+                              maxLines: 4,
                               overflow: TextOverflow.ellipsis,
                               style: AppTypography.body(
                                 color: AppColors.policySubtitleGrey,
-                              ).copyWith(fontSize: 13.5, height: 1.42),
+                              ).copyWith(fontSize: 13.5, height: 1.4),
                             ),
                           ],
                         ),
                       ),
-                      // Large original illustration anchored at bottom and cropped by card edge
+                      // Large glossy 3D illustration anchored bottom-center & cropped subtly
                       Positioned(
-                        left: 16,
-                        right: 16,
-                        bottom: -14,
-                        height: 170,
+                        left: 10,
+                        right: 10,
+                        bottom: -10,
+                        height: 205,
                         child: item.imageUrl.startsWith('http')
                             ? HighQualityImage(
                                 source: item.imageUrl,
                                 fit: BoxFit.contain,
                               )
-                            : SvgPicture.asset(
-                                item.svgAsset,
+                            : Image.asset(
+                                item.pngAsset,
                                 fit: BoxFit.contain,
                                 alignment: Alignment.bottomCenter,
+                                filterQuality: FilterQuality.high,
                               ),
                       ),
                     ],
