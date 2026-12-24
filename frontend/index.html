@@ -127,7 +127,7 @@
       width: 40px;
       height: 40px;
       border-radius: 10px;
-      background: rgba(16, 185, 129, 0.14);
+      background: rgba(154, 253, 0, 0.16);
       display: flex;
       align-items: center;
       justify-content: center;
@@ -137,8 +137,8 @@
       width: 11px;
       height: 11px;
       border-radius: 50%;
-      background: #34D399;
-      box-shadow: 0 0 12px #34D399;
+      background: #9AFD00;
+      box-shadow: 0 0 12px #9AFD00;
     }
 
     .login-left-foot {
@@ -181,9 +181,9 @@
       padding: 7px 15px;
       border-radius: var(--radius-pill);
       background: var(--login-badge-lav);
-      color: var(--status-pending-text);
+      color: var(--brand-primary);
       font-size: 13.5px;
-      font-weight: 600;
+      font-weight: 700;
       margin: 0 auto 18px;
     }
     .card-center-head {
@@ -227,8 +227,8 @@
       background: var(--bg-surface);
     }
     .input-wrap .form-control:focus {
-      border-color: var(--login-btn-dark);
-      box-shadow: 0 0 0 3px rgba(21, 22, 24, 0.08);
+      border-color: var(--brand-primary);
+      box-shadow: 0 0 0 3px rgba(25, 69, 230, 0.12);
     }
     .input-action-right {
       position: absolute;
@@ -292,18 +292,19 @@
     .signin-btn {
       width: 100%;
       height: 54px;
-      border-radius: 10px;
+      border-radius: var(--radius-pill);
       background: var(--login-btn-dark);
       color: #FFFFFF;
       font-size: 16px;
-      font-weight: 600;
+      font-weight: 700;
+      box-shadow: var(--shadow-primary);
       display: inline-flex;
       align-items: center;
       justify-content: center;
       gap: 8px;
-      transition: background 0.15s ease, opacity 0.15s ease;
+      transition: background 0.15s ease, transform 0.15s ease, opacity 0.15s ease;
     }
-    .signin-btn:hover { background: #26282c; }
+    .signin-btn:hover { background: var(--brand-primary-hover); transform: translateY(-1px); }
     .signin-btn:disabled { opacity: 0.65; cursor: not-allowed; }
 
     .audit-foot {

@@ -1,94 +1,110 @@
-/* Rentiq Admin Design Tokens — Extracted directly from design screens */
+/* Rentiq Admin Design Tokens — Matched directly to Flutter App UI (AppColors & AppTypography) */
 :root {
-  /* Typography */
-  --font-sans: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+  /* Typography — Plus Jakarta Sans (matches Flutter AppTypography) */
+  --font-sans: 'Plus Jakarta Sans', 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
 
-  /* Login Screen Tokens (from login-new design) */
-  --login-left-bg: #161719;
-  --login-right-bg: #F7F7F9;
-  --login-dark-card: #1E1C21;
-  --login-mint-card: #DDF7EC;
-  --login-lav-card: #EDECFE;
-  --login-btn-dark: #151618;
-  --login-badge-lav: #E6DFFF;
-  --login-badge-mint: #C5F5DF;
+  /* Primary Royal Blue & Deep Navy Brand Palette */
+  --brand-primary: #1945E6;
+  --brand-primary-action: #1844E8;
+  --brand-primary-hover: #1144EF;
+  --brand-primary-soft: #E8EEFF;
+  --brand-navy-start: #283C80;
+  --brand-navy-mid: #0B1F5C;
+  --brand-navy-end: #041034;
+  --brand-lime: #9AFD00;
+  --brand-pink: #FF385E;
 
-  /* Surfaces */
-  --bg-sidebar: #17181A;
-  --bg-sidebar-card: #222326;
-  --bg-page: #F4F5F7;
+  /* Login Screen Tokens */
+  --login-left-bg: linear-gradient(155deg, #283C80 0%, #0B1F5C 42%, #041034 100%);
+  --login-right-bg: #F5F6F8;
+  --login-dark-card: rgba(255, 255, 255, 0.08);
+  --login-mint-card: #E0F8EA;
+  --login-lav-card: #E9D9FD;
+  --login-btn-dark: #1844E8;
+  --login-badge-lav: #E8EEFF;
+  --login-badge-mint: #E0F8EA;
+
+  /* Surfaces & Neutrals (matches AppColors.pageBg / surface / surfaceTile) */
+  --bg-sidebar: linear-gradient(180deg, #0B1F5C 0%, #041034 100%);
+  --bg-sidebar-card: rgba(255, 255, 255, 0.09);
+  --bg-page: #F5F6F8;
   --bg-surface: #FFFFFF;
-  --bg-input: #F9F9FB;
-  --bg-hover: #F2F6F7;
-  --bg-row-selected: #EEFBF4;
-  --bg-row-selected-lavender: #F2EFFB;
+  --bg-input: #F1F3F7;
+  --bg-hover: #ECEFF4;
+  --bg-row-selected: #E8EEFF;
+  --bg-row-selected-lavender: #F2ECFE;
 
-  /* Brand & Pastel KPI Surfaces */
-  --accent-mint: #D7F3E5;
-  --accent-mint-soft: #E0FAEF;
-  --accent-mint-strong: #10B981;
-  --accent-mint-text: #0F5132;
-  --accent-lavender: #E8E4F5;
-  --accent-lavender-soft: #ECE8F9;
-  --accent-lavender-text: #4338CA;
+  /* Brand & Soft KPI Surfaces (matches AppColors accent families) */
+  --accent-mint: #E0F8EA;
+  --accent-mint-soft: #EAFBF1;
+  --accent-mint-strong: #169150;
+  --accent-mint-text: #169150;
+  --accent-lavender: #E9D9FD;
+  --accent-lavender-soft: #F3ECFE;
+  --accent-lavender-text: #4F2B92;
+  --accent-orange-soft: #FFE1D9;
+  --accent-orange-text: #FF5733;
 
-  /* Dark Accents */
-  --bg-dark-card: #18191B;
-  --bg-dark-elevated: #28292B;
+  /* Dark Brand / Promise Card Navy */
+  --bg-dark-card: #0B1F5C;
+  --bg-dark-gradient: linear-gradient(135deg, #283C80 0%, #041034 100%);
+  --bg-dark-elevated: rgba(255, 255, 255, 0.08);
 
-  /* Text */
-  --text-primary: #111827;
-  --text-secondary: #4B5563;
-  --text-muted: #6B7280;
+  /* Text (matches AppColors.textPrimary / textSecondary / textMuted) */
+  --text-primary: #041034;
+  --text-secondary: #4D4E52;
+  --text-muted: #6B6B73;
   --text-on-dark: #FFFFFF;
-  --text-sidebar-muted: #9CA3AF;
+  --text-sidebar-muted: #B9C4E4;
 
-  /* Borders */
-  --border-subtle: #E5E7EB;
-  --border-card: #EAECF0;
-  --border-dark: #2E3034;
+  /* Borders (matches AppColors.border / borderLight / borderSubtle) */
+  --border-subtle: #DDE1EB;
+  --border-card: #ECEEF2;
+  --border-dark: rgba(255, 255, 255, 0.14);
 
-  /* Semantic & Status (Issue 10: consistent KYC & status tokens) */
-  --status-pending: #F59E0B;
-  --status-pending-bg: #FEF3C7;
-  --status-pending-text: #B45309;
-  --status-verified: #10B981;
-  --status-verified-bg: #DCFCE7;
-  --status-verified-text: #15803D;
-  --status-not-uploaded: #F97316;
-  --status-not-uploaded-bg: #FFEDD5;
-  --status-not-uploaded-text: #C2410C;
-  --status-rejected: #EF4444;
-  --status-rejected-bg: #FEE2E2;
-  --status-rejected-text: #B91C1C;
+  /* Semantic & Status (matches AppColors semantic tokens) */
+  --status-pending: #F5B400;
+  --status-pending-bg: #FFF7E0;
+  --status-pending-text: #A16207;
+  --status-verified: #169150;
+  --status-verified-bg: #E0F8EA;
+  --status-verified-text: #169150;
+  --status-not-uploaded: #FF5733;
+  --status-not-uploaded-bg: #FFE1D9;
+  --status-not-uploaded-text: #C23A1C;
+  --status-rejected: #EE4A48;
+  --status-rejected-bg: #FDECEC;
+  --status-rejected-text: #C82D2B;
 
   --status-success-bg: var(--status-verified-bg);
   --status-success-text: var(--status-verified-text);
   --status-warning-bg: var(--status-pending-bg);
   --status-warning-text: var(--status-pending-text);
-  --status-star: #F59E0B;
+  --status-star: #F5B400;
   --status-danger-bg: var(--status-rejected-bg);
-  --status-danger-border: #FCA5A5;
+  --status-danger-border: #F5B5B4;
   --status-danger-text: var(--status-rejected-text);
-  --status-neutral-bg: #F3F4F6;
-  --status-neutral-text: #374151;
-  --status-dark-bg: #1F2937;
+  --status-neutral-bg: #ECEEF0;
+  --status-neutral-text: #4D4E52;
+  --status-dark-bg: #0B1F5C;
   --status-dark-text: #FFFFFF;
 
-  /* Chart Series */
-  --chart-revenue: #18191B;
-  --chart-payouts: #86EFAC;
-  --chart-escrow: #C4B5FD;
+  /* Chart Series (matches AppColors primaryBlue / emerald / accentPurple) */
+  --chart-revenue: #1945E6;
+  --chart-payouts: #169150;
+  --chart-escrow: #8A2BE1;
 
-  /* Layout & Radii */
-  --sidebar-width: 224px;
+  /* Layout & Radii (larger rounded corners matching App UI 20–24px cards & pills) */
+  --sidebar-width: 232px;
   --topbar-height: 72px;
-  --radius-sm: 8px;
-  --radius-md: 12px;
-  --radius-lg: 16px;
+  --radius-sm: 10px;
+  --radius-md: 14px;
+  --radius-lg: 20px;
+  --radius-xl: 24px;
   --radius-pill: 9999px;
 
-  /* Shadows */
-  --shadow-card: 0 1px 3px rgba(16, 24, 40, 0.04), 0 1px 2px rgba(16, 24, 40, 0.02);
-  --shadow-modal: 0 20px 25px -5px rgba(16, 24, 40, 0.12), 0 8px 10px -6px rgba(16, 24, 40, 0.06);
+  /* Soft Shadows (matches AppShadows.cardSubtle / banner) */
+  --shadow-card: 0 4px 16px rgba(4, 16, 52, 0.045), 0 1px 3px rgba(4, 16, 52, 0.03);
+  --shadow-primary: 0 6px 18px rgba(25, 69, 230, 0.24);
+  --shadow-modal: 0 24px 48px -12px rgba(4, 16, 52, 0.2), 0 8px 16px -8px rgba(4, 16, 52, 0.08);
 }

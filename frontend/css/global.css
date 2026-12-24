@@ -1,4 +1,4 @@
-@import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap');
+@import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap');
 
 *, *::before, *::after {
   box-sizing: border-box;
@@ -9,7 +9,8 @@
 html, body {
   height: 100%;
   font-family: var(--font-sans);
-  background: var(--bg-page);
+  background: linear-gradient(180deg, #E8EEFF 0%, var(--bg-page) 280px, var(--bg-page) 100%);
+  background-attachment: fixed;
   color: var(--text-primary);
   font-size: 13px;
   line-height: 1.45;
@@ -92,12 +93,12 @@ button {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  padding: 9px 12px;
-  border-radius: var(--radius-sm);
+  padding: 10px 13px;
+  border-radius: var(--radius-md);
   color: var(--text-sidebar-muted);
   font-size: 13px;
   font-weight: 500;
-  transition: background 0.15s ease, color 0.15s ease;
+  transition: background 0.16s ease, color 0.16s ease, box-shadow 0.16s ease;
 }
 
 .nav-item-left {
@@ -113,23 +114,24 @@ button {
 }
 
 .nav-item:hover {
-  background: rgba(255, 255, 255, 0.06);
+  background: rgba(255, 255, 255, 0.09);
   color: var(--text-on-dark);
 }
 
 .nav-item.active {
-  background: var(--accent-mint);
-  color: var(--bg-dark-card);
-  font-weight: 600;
+  background: var(--brand-primary);
+  color: var(--text-on-dark);
+  font-weight: 700;
+  box-shadow: var(--shadow-primary);
 }
 
 .nav-badge {
   font-size: 11px;
-  font-weight: 600;
-  padding: 2px 7px;
+  font-weight: 700;
+  padding: 2px 8px;
   border-radius: var(--radius-pill);
-  background: var(--accent-mint);
-  color: var(--accent-mint-text);
+  background: rgba(255, 255, 255, 0.14);
+  color: var(--text-on-dark);
 }
 
 .nav-badge.lavender {
@@ -138,8 +140,8 @@ button {
 }
 
 .nav-item.active .nav-badge {
-  background: var(--bg-dark-card);
-  color: var(--text-on-dark);
+  background: var(--text-on-dark);
+  color: var(--brand-primary);
 }
 
 .sidebar-footer {
@@ -209,8 +211,10 @@ button {
 
 /* Topbar */
 .topbar {
-  background: var(--bg-surface);
-  border-bottom: 1px solid var(--border-subtle);
+  background: rgba(255, 255, 255, 0.88);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  border-bottom: 1px solid var(--border-card);
   padding: 14px 24px;
   display: flex;
   align-items: center;
@@ -278,32 +282,35 @@ button {
 
 .search-box input {
   width: 100%;
-  height: 36px;
-  padding: 0 12px 0 34px;
-  border: 1px solid var(--border-subtle);
-  border-radius: var(--radius-sm);
+  height: 38px;
+  padding: 0 14px 0 36px;
+  border: 1px solid var(--border-card);
+  border-radius: var(--radius-pill);
   background: var(--bg-input);
   color: var(--text-primary);
   font-size: 12.5px;
   outline: none;
+  transition: border-color 0.15s ease, background 0.15s ease, box-shadow 0.15s ease;
 }
 
 .search-box input:focus {
-  border-color: var(--bg-dark-card);
+  border-color: var(--brand-primary);
   background: var(--bg-surface);
+  box-shadow: 0 0 0 3px rgba(25, 69, 230, 0.12);
 }
 
 .icon-btn {
-  width: 36px;
-  height: 36px;
-  border-radius: var(--radius-sm);
-  border: 1px solid var(--border-subtle);
+  width: 38px;
+  height: 38px;
+  border-radius: var(--radius-pill);
+  border: 1px solid var(--border-card);
   background: var(--bg-surface);
+  box-shadow: var(--shadow-card);
   display: inline-flex;
   align-items: center;
   justify-content: center;
   position: relative;
-  color: var(--text-secondary);
+  color: var(--text-primary);
 }
 
 .icon-btn:hover {
@@ -329,34 +336,36 @@ button {
   border: 1px solid var(--border-subtle);
 }
 
-/* Buttons */
+/* Buttons (pill-shaped matching App UI PrimaryPillButton) */
 .btn {
   display: inline-flex;
   align-items: center;
   justify-content: center;
   gap: 6px;
-  height: 36px;
-  padding: 0 14px;
-  border-radius: var(--radius-sm);
+  height: 38px;
+  padding: 0 16px;
+  border-radius: var(--radius-pill);
   font-size: 12.5px;
-  font-weight: 600;
-  transition: all 0.15s ease;
+  font-weight: 700;
+  transition: all 0.16s ease;
   white-space: nowrap;
 }
 
 .btn-sm {
-  height: 30px;
-  padding: 0 11px;
+  height: 32px;
+  padding: 0 12px;
   font-size: 12px;
 }
 
 .btn-dark {
-  background: var(--bg-dark-card);
+  background: var(--brand-primary-action);
   color: var(--text-on-dark);
+  box-shadow: var(--shadow-primary);
 }
 
 .btn-dark:hover {
-  background: #2b2d31;
+  background: var(--brand-primary-hover);
+  transform: translateY(-1px);
 }
 
 .btn-outline {
@@ -366,7 +375,9 @@ button {
 }
 
 .btn-outline:hover {
-  background: var(--bg-hover);
+  background: var(--brand-primary-soft);
+  border-color: var(--brand-primary);
+  color: var(--brand-primary);
 }
 
 .btn-danger-soft {
@@ -428,19 +439,20 @@ button {
 }
 
 .kpi-card.dark {
-  background: var(--bg-dark-card);
+  background: var(--bg-dark-gradient);
   color: var(--text-on-dark);
-  border-color: var(--bg-dark-card);
+  border-color: transparent;
+  box-shadow: 0 10px 24px rgba(4, 16, 52, 0.18);
 }
 
 .kpi-card.mint {
   background: var(--accent-mint);
-  border-color: #c5ebd8;
+  border-color: #B7E5C8;
 }
 
 .kpi-card.lavender {
   background: var(--accent-lavender);
-  border-color: #d8d1ee;
+  border-color: #DEC8FA;
 }
 
 .kpi-top {
@@ -496,8 +508,9 @@ button {
 
 .card-title {
   font-size: 15px;
-  font-weight: 600;
+  font-weight: 700;
   color: var(--text-primary);
+  letter-spacing: -0.015em;
 }
 
 .card-subtitle {
@@ -544,9 +557,10 @@ button {
 }
 
 .pill-tab.active {
-  background: var(--bg-dark-card);
+  background: var(--brand-primary);
   color: var(--text-on-dark);
-  border-color: var(--bg-dark-card);
+  border-color: var(--brand-primary);
+  box-shadow: 0 4px 12px rgba(25, 69, 230, 0.22);
 }
 
 /* Tables */
@@ -621,9 +635,9 @@ button {
 }
 
 .page-btn.active {
-  background: var(--bg-dark-card);
+  background: var(--brand-primary);
   color: var(--text-on-dark);
-  border-color: var(--bg-dark-card);
+  border-color: var(--brand-primary);
 }
 
 /* Badges */
@@ -685,7 +699,7 @@ button {
 }
 
 .toggle input:checked + .toggle-slider {
-  background: var(--accent-mint-strong);
+  background: var(--brand-primary);
 }
 
 .toggle input:checked + .toggle-slider::before {
@@ -751,7 +765,8 @@ textarea.form-control {
 }
 
 .form-control:focus {
-  border-color: var(--bg-dark-card);
+  border-color: var(--brand-primary);
+  box-shadow: 0 0 0 3px rgba(25, 69, 230, 0.12);
 }
 
 /* Modal & Toast */
@@ -848,12 +863,12 @@ textarea.form-control {
   position: absolute;
   top: -4px;
   right: -4px;
-  min-width: 17px;
-  height: 17px;
-  padding: 0 4px;
+  min-width: 18px;
+  height: 18px;
+  padding: 0 5px;
   border-radius: var(--radius-pill);
-  background: var(--bg-dark-card);
-  color: var(--accent-mint);
+  background: var(--brand-pink);
+  color: var(--text-on-dark);
   font-size: 10px;
   font-weight: 700;
   display: inline-flex;
@@ -900,8 +915,8 @@ textarea.form-control {
 
 .dropdown-link {
   font-size: 11.5px;
-  font-weight: 600;
-  color: var(--accent-mint-text);
+  font-weight: 700;
+  color: var(--brand-primary);
 }
 
 .notif-list {
