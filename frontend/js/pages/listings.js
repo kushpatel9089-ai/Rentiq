@@ -14,7 +14,30 @@ let currentStatus = 'all';
 let currentSearch = '';
 let productsList = [];
 let categoriesList = [];
+let currentHero = {
+  title: 'Rent Premium Products',
+  subtitle: 'On Rent. For Your Needs.',
+  imageUrl: '',
+};
+const DEFAULT_HERO_IMG = '../assets/images/products/hero-camera.svg';
 const selectedIds = new Set();
+
+function applyHeroPreview(hero = {}) {
+  currentHero = {
+    title: String(hero.title ?? currentHero.title ?? 'Rent Premium Products').trim() || 'Rent Premium Products',
+    subtitle: String(hero.subtitle ?? currentHero.subtitle ?? 'On Rent. For Your Needs.').trim() || 'On Rent. For Your Needs.',
+    imageUrl: String(hero.imageUrl ?? '').trim(),
+  };
+  const titleEl = document.getElementById('heroTitlePreview');
+  const subEl = document.getElementById('heroSubPreview');
+  const imgEl = document.getElementById('heroImgPreview');
+  if (titleEl) titleEl.textContent = currentHero.title;
+  if (subEl) subEl.textContent = currentHero.subtitle;
+  if (imgEl) {
+    imgEl.src = currentHero.imageUrl || DEFAULT_HERO_IMG;
+    imgEl.onerror = () => { imgEl.src = DEFAULT_HERO_IMG; };
+  }
+}
 
 renderSidebar('listings');
 renderHeader({
@@ -23,7 +46,6 @@ renderHeader({
   searchPlaceholder: 'Search product, SKU, provider, category...',
   actionsHtml: `
     <button type="button" class="btn btn-outline" id="manageCatsBtn">⚙ Manage Categories</button>
-    <button type="button" class="btn btn-outline" id="featureBannerBtn">+ Feature Banner</button>
   `,
   onSearch: (q) => {
     currentSearch = q;
@@ -324,8 +346,11 @@ async function loadProducts(skipCache = false) {
 
     // Dynamic hero banner & toggle
     const hero = settingsData?.settings?.heroBanner || {};
-    document.getElementById('heroTitlePreview').textContent = hero.title || 'Rent Premium Products';
-    document.getElementById('heroSubPreview').textContent = hero.subtitle || 'On Rent. For Your Needs.';
+    applyHeroPreview({
+      title: hero.title || 'Rent Premium Products',
+      subtitle: hero.subtitle || 'On Rent. For Your Needs.',
+      imageUrl: hero.imageUrl || '',
+    });
     const autoHide = settingsData?.settings?.platformControls?.autoHideBelowRating;
     if (autoHide != null) document.getElementById('autoHideToggle').checked = !!autoHide;
 
@@ -396,28 +421,99 @@ document.getElementById('manageCatsBtn').onclick = () => {
 };
 
 document.getElementById('updateBannerBtn').onclick = () => {
+  let pendingImgUrl = currentHero.imageUrl || '';
+  let uploadingBanner = false;
+
   openModal({
     title: 'Update Homepage Hero Banner',
     bodyHtml: `
-      <div class="form-group"><label class="form-label">Banner Title</label><input class="form-control" id="hTitle" value="Rent Premium Products"></div>
-      <div class="form-group"><label class="form-label">Subtitle</label><input class="form-control" id="hSub" value="On Rent. For Your Needs."></div>
+      <div class="form-group">
+        <label class="form-label">Banner Title *</label>
+        <input class="form-control" id="hTitle" value="${escapeHtml(currentHero.title)}" required>
+      </div>
+      <div class="form-group">
+        <label class="form-label">Subtitle *</label>
+        <input class="form-control" id="hSub" value="${escapeHtml(currentHero.subtitle)}" required>
+      </div>
+      <div class="form-group">
+        <label class="form-label">Banner Image URL (optional)</label>
+        <input class="form-control" id="hImgUrl" value="${escapeHtml(currentHero.imageUrl || '')}" placeholder="https://...">
+        <div style="display:flex;align-items:center;gap:10px;margin-top:8px;">
+          <img id="hImgPreviewModal" src="${escapeHtml(currentHero.imageUrl || DEFAULT_HERO_IMG)}" alt="Preview" width="84" height="52" style="border-radius:8px;object-fit:cover;border:1px solid var(--border-subtle);">
+          <label class="btn btn-outline btn-sm" style="cursor:pointer;">
+            Upload Image
+            <input type="file" id="hImgFile" accept="image/*" style="display:none;">
+          </label>
+          <span class="sub-line" id="hImgHint">JPG/PNG/WebP</span>
+        </div>
+      </div>
     `,
     confirmLabel: 'Publish Banner',
     onConfirm: async (modal) => {
+      if (uploadingBanner) {
+        showToast('Please wait for banner image upload to finish', 'error');
+        return false;
+      }
       const title = modal.querySelector('#hTitle').value.trim();
       const subtitle = modal.querySelector('#hSub').value.trim();
-      await apiFetch('/settings/controls', {
-        method: 'PATCH',
-        body: JSON.stringify({ heroBanner: { title, subtitle } }),
-      });
-      document.getElementById('heroTitlePreview').textContent = title;
-      document.getElementById('heroSubPreview').textContent = subtitle;
-      showToast('Homepage hero banner updated');
+      const typedUrl = modal.querySelector('#hImgUrl').value.trim();
+      const imageUrl = typedUrl || pendingImgUrl;
+      if (!title || !subtitle) {
+        showToast('Banner Title and Subtitle are required', 'error');
+        return false;
+      }
+      try {
+        await apiFetch('/settings/controls', {
+          method: 'PATCH',
+          body: JSON.stringify({ heroBanner: { title, subtitle, imageUrl } }),
+        });
+        applyHeroPreview({ title, subtitle, imageUrl });
+        clearApiCache();
+        showToast('Homepage hero banner updated & synced');
+        return true;
+      } catch (err) {
+        showToast(err.message || 'Failed to update hero banner', 'error');
+        return false;
+      }
     },
   });
-};
 
-document.getElementById('featureBannerBtn').onclick = () => document.getElementById('updateBannerBtn').click();
+  setTimeout(() => {
+    const urlInp = document.getElementById('hImgUrl');
+    const preview = document.getElementById('hImgPreviewModal');
+    const fileInp = document.getElementById('hImgFile');
+    const hint = document.getElementById('hImgHint');
+    if (urlInp && preview) {
+      urlInp.oninput = () => {
+        const val = urlInp.value.trim();
+        preview.src = val || DEFAULT_HERO_IMG;
+      };
+    }
+    if (fileInp) {
+      fileInp.onchange = async () => {
+        const file = fileInp.files?.[0];
+        if (!file) return;
+        uploadingBanner = true;
+        if (hint) hint.textContent = 'Uploading...';
+        try {
+          const fd = new FormData();
+          fd.append('file', file);
+          const res = await apiFetch('/storage/upload?folder=banners', { method: 'POST', body: fd });
+          pendingImgUrl = res.url || '';
+          if (urlInp) urlInp.value = pendingImgUrl;
+          if (preview && pendingImgUrl) preview.src = pendingImgUrl;
+          if (hint) hint.textContent = 'Uploaded';
+          showToast('Banner image uploaded');
+        } catch (err) {
+          if (hint) hint.textContent = 'Upload failed';
+          showToast(err.message || 'Banner upload failed', 'error');
+        } finally {
+          uploadingBanner = false;
+        }
+      };
+    }
+  }, 20);
+};
 
 document.getElementById('autoHideToggle').addEventListener('change', async (e) => {
   try {

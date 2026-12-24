@@ -57,17 +57,21 @@ def update_platform_controls(payload: PlatformControlsUpdate, admin: Dict = Depe
     controls = dict(current.get("platformControls", {}))
     updates = {k: v for k, v in payload.model_dump().items() if v is not None}
 
+    doc_patch: Dict = {
+        "platformControls": controls,
+        "lastModifiedBy": admin.get("name", "Admin"),
+        "lastModifiedText": "just now",
+    }
     if "heroBanner" in updates:
-        store.update_doc("settings", "global", {"heroBanner": updates.pop("heroBanner")})
+        incoming_hero = updates.pop("heroBanner") or {}
+        merged_hero = dict(current.get("heroBanner") or {})
+        merged_hero.update(incoming_hero)
+        doc_patch["heroBanner"] = merged_hero
     if "autoHideBelowRating" in updates:
         controls["autoHideBelowRating"] = updates.pop("autoHideBelowRating")
 
     controls.update(updates)
-    result = store.update_doc("settings", "global", {
-        "platformControls": controls,
-        "lastModifiedBy": admin.get("name", "Aarav Shah"),
-        "lastModifiedText": "just now",
-    })
+    result = store.set_doc("settings", "global", doc_patch, merge=True)
     store.sync_public_config()
     store.add_audit("Updated Global Platform Controls")
     return result

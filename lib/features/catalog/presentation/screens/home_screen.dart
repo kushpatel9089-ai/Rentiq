@@ -132,7 +132,18 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
             .length;
 
     final banners = bannersAsync.value ?? const <BannerItem>[];
-    final slides = banners.isNotEmpty
+    final heroMap = runtimeConfig.heroBanner;
+    final heroTitle = heroMap['title']?.toString().trim() ?? '';
+    final heroSlide = heroTitle.isNotEmpty
+        ? BannerItem(
+            id: 'hero_banner',
+            title: heroTitle,
+            subtitle: heroMap['subtitle']?.toString().trim() ?? '',
+            pricePerDayLabel: '',
+            imageUrl: heroMap['imageUrl']?.toString().trim() ?? '',
+          )
+        : null;
+    final baseSlides = banners.isNotEmpty
         ? banners
         : popularRentals
             .take(5)
@@ -148,6 +159,12 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
               ),
             )
             .toList();
+    final slides = (heroSlide != null &&
+            !baseSlides.any(
+              (b) => b.title.trim().toLowerCase() == heroTitle.toLowerCase(),
+            ))
+        ? <BannerItem>[heroSlide, ...baseSlides]
+        : baseSlides;
 
     final activeBannerAccent = slides.isEmpty
         ? AppColors.accentPurple
@@ -179,11 +196,13 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                       color: AppColors.primaryBlue,
                       onRefresh: () async {
                         await Future.wait([
+                          FirestoreQuotaGuard.invalidate('app_config_public'),
                           FirestoreQuotaGuard.invalidate('banners_active'),
                           FirestoreQuotaGuard.invalidate('categories_active'),
                           FirestoreQuotaGuard.invalidate('products_150'),
                           FirestoreQuotaGuard.invalidate('top_reviews_30'),
                         ]);
+                        ref.invalidate(runtimeAppConfigProvider);
                         ref.invalidate(bannersProvider);
                         ref.invalidate(categoriesProvider);
                         ref.invalidate(productsProvider);
