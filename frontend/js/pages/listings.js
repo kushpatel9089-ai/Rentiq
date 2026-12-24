@@ -1,6 +1,7 @@
 import { apiFetch, clearApiCache, getFirebaseAuth, requireAuth } from '../services/api.js';
 import { renderSidebar } from '../components/sidebar.js';
 import { renderHeader } from '../components/header.js';
+import { renderPagination } from '../components/pagination.js';
 import { renderStatusBadge } from '../components/badge.js';
 import { openDocViewer } from '../components/doc-viewer.js';
 import { openModal } from '../components/modal.js';
@@ -12,6 +13,8 @@ if (!requireAuth()) throw new Error('Unauthorized');
 let currentCategory = 'all';
 let currentStatus = 'all';
 let currentSearch = '';
+let currentPage = 1;
+const PAGE_LIMIT = 12;
 let productsList = [];
 let categoriesList = [];
 let currentHero = {
@@ -49,6 +52,7 @@ renderHeader({
   `,
   onSearch: (q) => {
     currentSearch = q;
+    currentPage = 1;
     loadProducts();
   },
 });
@@ -78,6 +82,7 @@ function renderCategoryPills() {
   host.querySelectorAll('.cat-pill').forEach((btn) => {
     btn.onclick = () => {
       currentCategory = btn.dataset.cat;
+      currentPage = 1;
       renderCategoryPills();
       loadProducts();
     };
@@ -95,9 +100,6 @@ function renderProducts() {
     .map((p) => {
       let statusHtml = renderStatusBadge(p.status);
       let rightControls = `
-        <label style="display:inline-flex;align-items:center;gap:6px;font-size:11.5px;">Featured
-          <label class="toggle toggle-outline"><input type="checkbox" class="feat-toggle" data-id="${p.id}" ${p.featured ? 'checked' : ''}><span class="toggle-slider"></span></label>
-        </label>
         <div style="display:flex;gap:6px;">
           <button type="button" class="btn btn-outline btn-sm review-btn" data-id="${p.id}">Inspect</button>
           <button type="button" class="btn btn-outline btn-sm edit-rate-btn" data-id="${p.id}">Edit Rate</button>
@@ -148,24 +150,6 @@ function renderProducts() {
     chk.onchange = () => {
       if (chk.checked) selectedIds.add(chk.dataset.id);
       else selectedIds.delete(chk.dataset.id);
-    };
-  });
-
-  grid.querySelectorAll('.feat-toggle').forEach((tog) => {
-    tog.onchange = async () => {
-      try {
-        try {
-          await apiFetch(`/products/${tog.dataset.id}`, {
-            method: 'PATCH',
-            body: JSON.stringify({ featured: tog.checked }),
-          });
-        } catch { /* fallback */ }
-        await syncListingFirestore(tog.dataset.id, { featured: tog.checked });
-        showToast('Featured status updated');
-      } catch (err) {
-        tog.checked = !tog.checked;
-        showToast(err.message, 'error');
-      }
     };
   });
 
@@ -321,11 +305,23 @@ function renderProducts() {
 async function loadProducts(skipCache = false) {
   try {
     const [data, settingsData] = await Promise.all([
-      apiFetch(`/products?category=${encodeURIComponent(currentCategory)}&status=${currentStatus}&search=${encodeURIComponent(currentSearch)}`, { skipCache }),
+      apiFetch(
+        `/products?category=${encodeURIComponent(currentCategory)}&status=${currentStatus}&search=${encodeURIComponent(currentSearch)}&page=${currentPage}&limit=${PAGE_LIMIT}`,
+        { skipCache }
+      ),
       apiFetch('/settings', { skipCache }),
     ]);
-    productsList = data.items;
-    categoriesList = data.categories;
+    const totalPages = Math.max(1, Number(data.totalPages || 1));
+    if (currentPage > totalPages) {
+      currentPage = totalPages;
+      return loadProducts(skipCache);
+    }
+    productsList = data.items || [];
+    categoriesList = data.categories || [];
+    const selectAllEl = document.getElementById('selectAllProducts');
+    if (selectAllEl) {
+      selectAllEl.checked = productsList.length > 0 && productsList.every((p) => selectedIds.has(p.id));
+    }
 
     // Dynamic stats
     const st = data.stats || {};
@@ -356,6 +352,17 @@ async function loadProducts(skipCache = false) {
 
     renderCategoryPills();
     renderProducts();
+    renderPagination(document.getElementById('listingsFooter'), {
+      page: data.page || 1,
+      totalPages,
+      total: data.total || 0,
+      label: 'listings',
+      onPageChange: (next) => {
+        currentPage = next;
+        loadProducts();
+        document.querySelector('.toolbar-row')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      },
+    });
   } catch (err) {
     showToast(err.message, 'error');
   }
@@ -367,6 +374,7 @@ document.getElementById('statusFilterTabs').addEventListener('click', (e) => {
   document.querySelectorAll('#statusFilterTabs .pill-tab').forEach((b) => b.classList.remove('active'));
   btn.classList.add('active');
   currentStatus = btn.dataset.status;
+  currentPage = 1;
   loadProducts();
 });
 
