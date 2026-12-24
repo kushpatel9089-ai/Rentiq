@@ -10,7 +10,7 @@ import { escapeHtml } from '../utils/format.js';
 
 if (!requireAuth()) throw new Error('Unauthorized');
 
-let currentTab = 'kyc_queue';
+let currentTab = 'all';
 let currentSearch = '';
 let currentPage = 1;
 let providersList = [];
