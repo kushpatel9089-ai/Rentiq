@@ -87,9 +87,10 @@ jobs:
         env:
           API_URL: ${{ secrets.API_BASE_URL || 'https://rentiq-api-0j75.onrender.com/api/v1' }}
         run: |
+          CLEAN_API_URL=$(printf '%s' "$API_URL" | tr -d '\r\n ')
           for attempt in 1 2 3; do
             echo "Universal APK build attempt $attempt/3..."
-            if flutter build apk --release --dart-define=ENV=prod --dart-define=API_BASE_URL="$API_URL"; then
+            if flutter build apk --release --dart-define=ENV=prod --dart-define=API_BASE_URL="$CLEAN_API_URL"; then
               exit 0
             fi
             if [ "$attempt" -lt 3 ]; then
@@ -102,9 +103,10 @@ jobs:
         env:
           API_URL: ${{ secrets.API_BASE_URL || 'https://rentiq-api-0j75.onrender.com/api/v1' }}
         run: |
+          CLEAN_API_URL=$(printf '%s' "$API_URL" | tr -d '\r\n ')
           for attempt in 1 2 3; do
             echo "Split-per-ABI APK build attempt $attempt/3..."
-            if flutter build apk --release --split-per-abi --dart-define=ENV=prod --dart-define=API_BASE_URL="$API_URL"; then
+            if flutter build apk --release --split-per-abi --dart-define=ENV=prod --dart-define=API_BASE_URL="$CLEAN_API_URL"; then
               exit 0
             fi
             if [ "$attempt" -lt 3 ]; then
