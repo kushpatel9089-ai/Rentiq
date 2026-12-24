@@ -1,5 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:rentiq/core/services/app_apk_downloader_types.dart';
 import 'package:rentiq/core/services/app_update_service.dart';
 import 'package:rentiq/core/services/runtime_config_provider.dart';
 
@@ -127,5 +128,41 @@ void main() {
     expect(find.text('App updates'), findsOneWidget);
     await tester.tap(find.text('Check'));
     expect(checkTapped, isTrue);
+  });
+
+  group('Parallel 4-chunk APK downloader helpers', () {
+    test('buildByteRanges partitions file completely with no gaps or overlap', () {
+      final ranges = buildByteRanges(1000, 4);
+      expect(ranges.length, 4);
+      expect(ranges.first.start, 0);
+      expect(ranges.last.end, 999);
+      for (var i = 1; i < ranges.length; i++) {
+        expect(ranges[i].start, ranges[i - 1].end + 1);
+      }
+
+      // Odd byte size
+      final odd = buildByteRanges(1003, 4);
+      expect(odd.first.start, 0);
+      expect(odd.last.end, 1002);
+      expect(odd.fold<int>(0, (s, r) => s + (r.end - r.start + 1)), 1003);
+    });
+
+    test('formatDownloadSpeed prints MB/s and KB/s cleanly', () {
+      expect(formatDownloadSpeed(0), '');
+      expect(formatDownloadSpeed(512 * 1024), '512 KB/s');
+      expect(formatDownloadSpeed(3.5 * 1024 * 1024), '3.5 MB/s');
+    });
+
+    test('ApkDownloadCancelToken invokes listeners once', () {
+      final token = ApkDownloadCancelToken();
+      var count = 0;
+      token.addListener(() => count++);
+      token.cancel();
+      token.cancel();
+      expect(token.isCancelled, isTrue);
+      expect(count, 1);
+      token.addListener(() => count++);
+      expect(count, 2);
+    });
   });
 }
