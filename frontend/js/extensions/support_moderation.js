@@ -8,7 +8,7 @@ export function mountSupportModeration({ mountId }) {
   if (!host) return;
 
   host.innerHTML = `
-    <section class="split-layout" style="margin-top:16px;">
+    <section style="margin-top:16px;">
       <div class="card">
         <div class="card-header">
           <div>
@@ -32,32 +32,11 @@ export function mountSupportModeration({ mountId }) {
           </table>
         </div>
       </div>
-
-      <div class="card">
-        <div class="card-header">
-          <div>
-            <h2 class="card-title">Chat Moderation</h2>
-            <div class="card-subtitle">Review flagged renter–provider threads</div>
-          </div>
-        </div>
-        <div class="table-wrap">
-          <table class="data-table">
-            <thead>
-              <tr>
-                <th>Thread</th>
-                <th>Status</th>
-                <th style="text-align:right;">Moderate</th>
-              </tr>
-            </thead>
-            <tbody id="chatModBody"></tbody>
-          </table>
-        </div>
-      </div>
     </section>
   `;
 
   async function loadAll() {
-    await Promise.all([loadTickets(), loadChats()]);
+    await loadTickets();
   }
 
   async function loadTickets(force = false) {
@@ -117,44 +96,6 @@ export function mountSupportModeration({ mountId }) {
       });
     } catch (err) {
       tbody.innerHTML = `<tr><td colspan="5" style="color:#DC2626;">${escapeHtml(err.message)}</td></tr>`;
-    }
-  }
-
-  async function loadChats(force = false) {
-    const tbody = document.getElementById('chatModBody');
-    try {
-      const res = await apiFetch('/admin/chats', force ? { noCache: true } : undefined);
-      const items = res.items || [];
-      if (!items.length) {
-        tbody.innerHTML = '<tr><td colspan="3" style="color:var(--text-muted);">No conversations active.</td></tr>';
-        return;
-      }
-      tbody.innerHTML = items.slice(0, 20).map((c) => {
-        const flagged = c.isReported || c.moderationStatus === 'flagged';
-        const badge = flagged ? 'badge-danger' : (c.moderationStatus === 'closed' ? 'badge-neutral' : 'badge-success');
-        return `
-          <tr>
-            <td><strong>${escapeHtml(c.userName)} ↔ ${escapeHtml(c.providerName)}</strong><div class="sub-line">${escapeHtml(c.productTitle)}${c.reportReason ? ' • Reason: ' + escapeHtml(c.reportReason) : ''}</div></td>
-            <td><span class="badge ${badge}">${escapeHtml(c.moderationStatus || 'normal')}</span></td>
-            <td style="text-align:right;white-space:nowrap;">
-              ${flagged ? `<button type="button" class="btn btn-outline btn-sm chat-mod-btn" data-id="${escapeHtml(c.id)}" data-st="normal">Clear</button>` : ''}
-              <button type="button" class="btn btn-dark btn-sm chat-mod-btn" data-id="${escapeHtml(c.id)}" data-st="closed" style="margin-left:4px;">Close</button>
-            </td>
-          </tr>
-        `;
-      }).join('');
-      tbody.querySelectorAll('.chat-mod-btn').forEach((btn) => {
-        btn.onclick = async () => {
-          await apiFetch(`/admin/chats/${encodeURIComponent(btn.dataset.id)}/moderate`, {
-            method: 'PATCH',
-            body: JSON.stringify({ moderationStatus: btn.dataset.st }),
-          });
-          showToast(`Chat marked ${btn.dataset.st}.`, 'success');
-          await loadChats();
-        };
-      });
-    } catch (err) {
-      tbody.innerHTML = `<tr><td colspan="3" style="color:#DC2626;">${escapeHtml(err.message)}</td></tr>`;
     }
   }
 
