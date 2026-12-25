@@ -15,145 +15,24 @@
     .login-shell {
       min-height: 100dvh;
       display: grid;
-      grid-template-columns: 1fr 1fr;
+      grid-template-columns: 1.12fr 0.88fr;
     }
 
-    /* Left Dark Panel */
+    /* Left Visual Panel (user-provided Rentiq artwork) */
     .login-left {
-      background: var(--login-left-bg);
-      color: var(--text-on-dark);
-      padding: 36px 48px;
-      display: flex;
-      flex-direction: column;
-      justify-content: space-between;
       position: relative;
       overflow: hidden;
+      background: #081236;
+      padding: 0;
     }
-
-    .login-bg-glow {
+    .login-left-artwork {
       position: absolute;
       inset: 0;
-      pointer-events: none;
-      background:
-        radial-gradient(60% 45% at 50% 42%, rgba(25, 69, 230, 0.28) 0%, rgba(11, 31, 92, 0) 72%),
-        radial-gradient(40% 35% at 15% 88%, rgba(22, 145, 80, 0.14) 0%, rgba(4, 16, 52, 0) 70%);
-    }
-
-    .login-brand {
-      display: flex;
-      align-items: center;
-      gap: 13px;
-      position: relative;
-      z-index: 2;
-    }
-    .login-brand img {
-      width: 42px;
-      height: 42px;
-      border-radius: 10px;
-      object-fit: cover;
-    }
-    .login-brand-name {
-      font-size: 20px;
-      font-weight: 700;
-      color: #FFFFFF;
-      line-height: 1.2;
-    }
-    .login-brand-sub {
-      font-size: 13.5px;
-      color: var(--text-sidebar-muted);
-    }
-
-    .login-hero {
-      position: relative;
-      z-index: 2;
-      width: 100%;
-      max-width: 520px;
-      margin: auto;
-      display: flex;
-      flex-direction: column;
-      align-items: center;
-      text-align: center;
-      gap: 18px;
-    }
-    .login-hero-frame {
-      position: relative;
-      width: 100%;
-      max-width: 390px;
-      aspect-ratio: 4 / 4.2;
-      border-radius: 26px;
-      overflow: hidden;
-      border: 1px solid rgba(255, 255, 255, 0.16);
-      box-shadow: 0 28px 64px rgba(2, 8, 28, 0.65), 0 0 0 1px rgba(25, 69, 230, 0.18);
-      background: #071333;
-    }
-    .login-hero-img {
       width: 100%;
       height: 100%;
       object-fit: cover;
-      object-position: center;
+      object-position: center center;
       display: block;
-    }
-    .login-hero-frame::after {
-      content: '';
-      position: absolute;
-      inset: 0;
-      pointer-events: none;
-      background: linear-gradient(180deg, rgba(4, 16, 52, 0.04) 55%, rgba(4, 16, 52, 0.68) 100%);
-    }
-    .login-hero-copy {
-      max-width: 460px;
-    }
-    .login-hero h1 {
-      font-size: 30px;
-      font-weight: 700;
-      line-height: 1.2;
-      letter-spacing: -0.025em;
-      color: #FFFFFF;
-      margin-bottom: 8px;
-    }
-    .login-hero p {
-      font-size: 14.5px;
-      line-height: 1.55;
-      color: var(--text-sidebar-muted);
-      margin-bottom: 0;
-    }
-    .hero-pill-row {
-      display: flex;
-      flex-wrap: wrap;
-      justify-content: center;
-      gap: 10px;
-    }
-    .hero-glass-pill {
-      display: inline-flex;
-      align-items: center;
-      gap: 8px;
-      padding: 8px 14px;
-      border-radius: var(--radius-pill);
-      background: rgba(255, 255, 255, 0.08);
-      border: 1px solid rgba(255, 255, 255, 0.14);
-      color: #FFFFFF;
-      font-size: 12.5px;
-      font-weight: 600;
-      backdrop-filter: blur(8px);
-    }
-    .hero-glass-dot {
-      width: 8px;
-      height: 8px;
-      border-radius: 50%;
-      flex-shrink: 0;
-    }
-    .hero-glass-dot.mint { background: var(--accent-mint); box-shadow: 0 0 8px var(--accent-mint); }
-    .hero-glass-dot.lav { background: var(--accent-lavender); box-shadow: 0 0 8px var(--accent-lavender); }
-    .hero-glass-dot.lime { background: var(--brand-lime); box-shadow: 0 0 8px var(--brand-lime); }
-
-    .login-left-foot {
-      position: relative;
-      z-index: 2;
-      display: flex;
-      align-items: center;
-      gap: 8px;
-      font-size: 13px;
-      color: var(--text-sidebar-muted);
     }
 
     /* Right Light Panel */
@@ -248,31 +127,9 @@
       background: var(--bg-hover);
     }
 
-    .login-options-row {
-      display: flex;
-      align-items: center;
-      justify-content: flex-start;
-      margin: 14px 0 20px;
-      font-size: 14px;
-    }
-    .remember-label {
-      display: inline-flex;
-      align-items: center;
-      gap: 8px;
-      font-weight: 500;
-      color: var(--text-primary);
-      cursor: pointer;
-    }
-    .remember-label input {
-      width: 16px;
-      height: 16px;
-      accent-color: var(--login-btn-dark);
-      cursor: pointer;
-    }
-
     .twofa-pill-wrap {
       text-align: center;
-      margin-bottom: 18px;
+      margin: 20px 0 18px;
     }
     .twofa-pill {
       display: inline-flex;
@@ -340,45 +197,12 @@
 <body>
   <div class="login-shell">
     <!-- Left Brand Panel -->
-    <section class="login-left">
-      <div class="login-bg-glow" aria-hidden="true"></div>
-
-      <div class="login-brand">
-        <img src="assets/logo/rentiq-logo.png" alt="Rentiq">
-        <div>
-          <div class="login-brand-name">Rentiq Admin</div>
-          <div class="login-brand-sub">Control Center</div>
-        </div>
-      </div>
-
-      <div class="login-hero">
-        <div class="login-hero-frame">
-          <img
-            class="login-hero-img"
-            src="assets/images/admin-login-hero.jpg"
-            alt="Rentiq Admin unified rental control dashboard illustration"
-          >
-        </div>
-        <div class="login-hero-copy">
-          <h1>Unified Control Over Users, Providers &amp; Escrow.</h1>
-          <p>
-            Monitor live rentals, verify KYC documents, arbitrate disputes, and
-            manage global payouts from one command center.
-          </p>
-        </div>
-        <div class="hero-pill-row">
-          <span class="hero-glass-pill"><span class="hero-glass-dot mint"></span>Users &amp; KYC</span>
-          <span class="hero-glass-pill"><span class="hero-glass-dot lav"></span>Verified Providers</span>
-          <span class="hero-glass-pill"><span class="hero-glass-dot lime"></span>Escrow Protected</span>
-        </div>
-      </div>
-
-      <div class="login-left-foot">
-        <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-          <rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/>
-        </svg>
-        <span>© 2026 Rentiq • Enterprise Security Enforced</span>
-      </div>
+    <section class="login-left" aria-label="Rentiq Control Center">
+      <img
+        class="login-left-artwork"
+        src="assets/images/admin-login-hero.jpg"
+        alt="Rentiq Control Center — Rent Smart. Live Better. Unified Control Over Users, Providers & Escrow."
+      >
     </section>
 
     <!-- Right Sign-In Card -->
@@ -432,13 +256,6 @@
             </div>
           </div>
 
-          <div class="login-options-row">
-            <label class="remember-label">
-              <input type="checkbox" id="rememberDeviceChk">
-              <span>Remember this device</span>
-            </label>
-          </div>
-
           <div class="twofa-pill-wrap">
             <span class="twofa-pill">
               <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2">
@@ -460,31 +277,15 @@
 
   <script type="module">
     import { APP_CONFIG } from './js/services/config.js';
-    import { clearSession, getAuthToken, getFirebaseAuth, getIdleTimeoutMs, getSessionValidity, setSession } from './js/services/api.js';
+    import { clearSession, getAuthToken, getFirebaseAuth, getSessionValidity, setSession } from './js/services/api.js';
 
     const banner = document.getElementById('loginBanner');
     const emailInput = document.getElementById('emailInput');
     const passwordInput = document.getElementById('passwordInput');
-    const rememberChk = document.getElementById('rememberDeviceChk');
 
-    // Restore Remember this device preference & remembered email (never store password).
-    const savedRememberPref = localStorage.getItem('rentiq_remember_device');
-    rememberChk.checked = savedRememberPref === null ? true : savedRememberPref === '1';
-    const rememberedEmail = localStorage.getItem('rentiq_remember_email');
-    if (rememberChk.checked && rememberedEmail) {
-      emailInput.value = rememberedEmail;
-    } else if (!rememberChk.checked) {
-      localStorage.removeItem('rentiq_remember_email');
-    }
-    rememberChk.addEventListener('change', () => {
-      localStorage.setItem('rentiq_remember_device', rememberChk.checked ? '1' : '0');
-      if (rememberChk.checked) {
-        const val = emailInput.value.trim();
-        if (val) localStorage.setItem('rentiq_remember_email', val);
-      } else {
-        localStorage.removeItem('rentiq_remember_email');
-      }
-    });
+    // Remove legacy Remember-this-device keys so sessions stay strictly per browser session.
+    localStorage.removeItem('rentiq_remember_device');
+    localStorage.removeItem('rentiq_remember_email');
 
     const showBanner = (msg, type = 'error') => {
       banner.textContent = msg;
@@ -518,18 +319,7 @@
     (async () => {
       const tok = getAuthToken();
       const validity = getSessionValidity();
-      const rememberDevice = localStorage.getItem('rentiq_remember_device') !== '0';
-      const now = Date.now();
-      const expiresAt = Number(localStorage.getItem('rentiq_session_expires_at') || 0);
-      const lastActivity = Number(localStorage.getItem('rentiq_last_activity') || 0);
-      const canRestoreRemembered =
-        !tok &&
-        rememberDevice &&
-        expiresAt > now &&
-        lastActivity > 0 &&
-        now - lastActivity < getIdleTimeoutMs();
-
-      if (!canRestoreRemembered && (!tok || !validity.valid)) {
+      if (!tok || !validity.valid) {
         if (tok && !validity.valid) {
           showBanner(
             validity.reason === 'inactivity'
@@ -537,8 +327,6 @@
               : 'Your session expired. Please sign in again.',
             'error'
           );
-        } else if (expiresAt > 0 && now >= expiresAt) {
-          showBanner('Your session expired. Please sign in again.', 'error');
         }
         await clearStaleFirebaseAuth(validity.reason);
         return;
@@ -681,16 +469,12 @@
       btn.textContent = 'Verifying...';
 
       try {
-        localStorage.setItem('rentiq_remember_device', rememberChk.checked ? '1' : '0');
-        if (rememberChk.checked) localStorage.setItem('rentiq_remember_email', email);
-        else localStorage.removeItem('rentiq_remember_email');
-
         const auth = await getFirebaseAuth();
         if (auth) {
-          const { signInWithEmailAndPassword, setPersistence, browserLocalPersistence, browserSessionPersistence } =
+          const { signInWithEmailAndPassword, setPersistence, browserSessionPersistence } =
             await import('https://www.gstatic.com/firebasejs/10.14.1/firebase-auth.js');
-          // Session expiration is strictly enforced regardless of persistence mode.
-          await setPersistence(auth, rememberChk.checked ? browserLocalPersistence : browserSessionPersistence);
+          // Strictly per browser session (plus server-side TTL & idle timeout).
+          await setPersistence(auth, browserSessionPersistence);
           const cred = await signInWithEmailAndPassword(auth, email, password);
           const idToken = await cred.user.getIdToken();
           const { admin, sessionMeta } = await verifyWithBackend(idToken, (n, total) => {
