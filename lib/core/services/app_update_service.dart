@@ -18,6 +18,7 @@ import '../theme/app_typography.dart';
 import 'app_apk_downloader_stub.dart'
     if (dart.library.io) 'app_apk_downloader_io.dart';
 import 'app_apk_downloader_types.dart';
+import 'firestore_quota_guard.dart';
 import 'runtime_config_provider.dart';
 
 /// Canonical release download fallbacks used when Firestore `app_config/public`
@@ -665,6 +666,7 @@ Future<void> runManualUpdateCheck(
   BuildContext context,
   WidgetRef ref,
 ) async {
+  await FirestoreQuotaGuard.invalidate('app_config_public');
   ref.invalidate(runtimeAppConfigProvider);
   ref.invalidate(githubLatestReleaseProvider);
 

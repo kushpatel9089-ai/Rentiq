@@ -1,4 +1,4 @@
-const SHELL_CACHE = 'rentiq-download-shell-v8';
+const SHELL_CACHE = 'rentiq-download-shell-v9';
 const SHELL_ASSETS = [
   './',
   'index.html',
