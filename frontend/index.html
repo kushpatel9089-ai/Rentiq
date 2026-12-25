@@ -22,7 +22,7 @@
     .login-left {
       background: var(--login-left-bg);
       color: var(--text-on-dark);
-      padding: 40px 56px;
+      padding: 36px 48px;
       display: flex;
       flex-direction: column;
       justify-content: space-between;
@@ -30,20 +30,21 @@
       overflow: hidden;
     }
 
-    .login-bg-net {
+    .login-bg-glow {
       position: absolute;
+      inset: 0;
       pointer-events: none;
-      opacity: 0.16;
+      background:
+        radial-gradient(60% 45% at 50% 42%, rgba(25, 69, 230, 0.28) 0%, rgba(11, 31, 92, 0) 72%),
+        radial-gradient(40% 35% at 15% 88%, rgba(22, 145, 80, 0.14) 0%, rgba(4, 16, 52, 0) 70%);
     }
-    .login-bg-net.tr { top: -10px; right: -10px; width: 380px; }
-    .login-bg-net.bl { bottom: -10px; left: -10px; width: 340px; }
 
     .login-brand {
       display: flex;
       align-items: center;
       gap: 13px;
       position: relative;
-      z-index: 1;
+      z-index: 2;
     }
     .login-brand img {
       width: 42px;
@@ -64,90 +65,94 @@
 
     .login-hero {
       position: relative;
-      z-index: 1;
+      z-index: 2;
       width: 100%;
-      max-width: 560px;
+      max-width: 520px;
       margin: auto;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      text-align: center;
+      gap: 18px;
+    }
+    .login-hero-frame {
+      position: relative;
+      width: 100%;
+      max-width: 390px;
+      aspect-ratio: 4 / 4.2;
+      border-radius: 26px;
+      overflow: hidden;
+      border: 1px solid rgba(255, 255, 255, 0.16);
+      box-shadow: 0 28px 64px rgba(2, 8, 28, 0.65), 0 0 0 1px rgba(25, 69, 230, 0.18);
+      background: #071333;
+    }
+    .login-hero-img {
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+      object-position: center;
+      display: block;
+    }
+    .login-hero-frame::after {
+      content: '';
+      position: absolute;
+      inset: 0;
+      pointer-events: none;
+      background: linear-gradient(180deg, rgba(4, 16, 52, 0.04) 55%, rgba(4, 16, 52, 0.68) 100%);
+    }
+    .login-hero-copy {
+      max-width: 460px;
     }
     .login-hero h1 {
-      font-size: 48px;
+      font-size: 30px;
       font-weight: 700;
-      line-height: 1.14;
+      line-height: 1.2;
       letter-spacing: -0.025em;
       color: #FFFFFF;
-      margin-bottom: 18px;
+      margin-bottom: 8px;
     }
     .login-hero p {
-      font-size: 16.5px;
-      line-height: 1.6;
+      font-size: 14.5px;
+      line-height: 1.55;
       color: var(--text-sidebar-muted);
-      margin-bottom: 32px;
+      margin-bottom: 0;
     }
-
-    .hero-cards-grid {
-      display: grid;
-      grid-template-columns: 1fr 1fr;
-      gap: 14px;
-      margin-bottom: 14px;
-    }
-    .hero-stat-card {
-      border-radius: 14px;
-      padding: 18px 20px;
+    .hero-pill-row {
       display: flex;
-      align-items: center;
-      gap: 14px;
-      color: var(--text-primary);
-    }
-    .hero-stat-card.mint { background: var(--login-mint-card); }
-    .hero-stat-card.lav  { background: var(--login-lav-card); }
-
-    .hero-stat-icon {
-      width: 42px;
-      height: 42px;
-      border-radius: 10px;
-      background: rgba(255, 255, 255, 0.72);
-      display: flex;
-      align-items: center;
+      flex-wrap: wrap;
       justify-content: center;
-      flex-shrink: 0;
+      gap: 10px;
     }
-    .hero-stat-title { font-size: 17.5px; font-weight: 700; line-height: 1.25; }
-    .hero-stat-sub   { font-size: 13.5px; color: var(--text-secondary); margin-top: 2px; }
-
-    .hero-escrow-card {
-      background: var(--login-dark-card);
-      border: 1px solid var(--border-dark);
-      border-radius: 14px;
-      padding: 18px 20px;
-      display: flex;
+    .hero-glass-pill {
+      display: inline-flex;
       align-items: center;
-      gap: 14px;
+      gap: 8px;
+      padding: 8px 14px;
+      border-radius: var(--radius-pill);
+      background: rgba(255, 255, 255, 0.08);
+      border: 1px solid rgba(255, 255, 255, 0.14);
+      color: #FFFFFF;
+      font-size: 12.5px;
+      font-weight: 600;
+      backdrop-filter: blur(8px);
     }
-    .escrow-dot-box {
-      width: 40px;
-      height: 40px;
-      border-radius: 10px;
-      background: rgba(154, 253, 0, 0.16);
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      flex-shrink: 0;
-    }
-    .escrow-dot {
-      width: 11px;
-      height: 11px;
+    .hero-glass-dot {
+      width: 8px;
+      height: 8px;
       border-radius: 50%;
-      background: #9AFD00;
-      box-shadow: 0 0 12px #9AFD00;
+      flex-shrink: 0;
     }
+    .hero-glass-dot.mint { background: var(--accent-mint); box-shadow: 0 0 8px var(--accent-mint); }
+    .hero-glass-dot.lav { background: var(--accent-lavender); box-shadow: 0 0 8px var(--accent-lavender); }
+    .hero-glass-dot.lime { background: var(--brand-lime); box-shadow: 0 0 8px var(--brand-lime); }
 
     .login-left-foot {
       position: relative;
-      z-index: 1;
+      z-index: 2;
       display: flex;
       align-items: center;
       gap: 8px;
-      font-size: 13.5px;
+      font-size: 13px;
       color: var(--text-sidebar-muted);
     }
 
@@ -246,7 +251,7 @@
     .login-options-row {
       display: flex;
       align-items: center;
-      justify-content: space-between;
+      justify-content: flex-start;
       margin: 14px 0 20px;
       font-size: 14px;
     }
@@ -263,14 +268,6 @@
       height: 16px;
       accent-color: var(--login-btn-dark);
       cursor: pointer;
-    }
-    .forgot-link {
-      font-weight: 500;
-      color: var(--text-secondary);
-    }
-    .forgot-link:hover {
-      color: var(--text-primary);
-      text-decoration: underline;
     }
 
     .twofa-pill-wrap {
@@ -344,21 +341,7 @@
   <div class="login-shell">
     <!-- Left Brand Panel -->
     <section class="login-left">
-      <svg class="login-bg-net tr" viewBox="0 0 260 260" fill="none">
-        <circle cx="190" cy="70" r="95" stroke="#FFFFFF" stroke-width="0.8"/>
-        <circle cx="190" cy="70" r="60" stroke="#FFFFFF" stroke-width="0.8"/>
-        <line x1="20" y1="70" x2="260" y2="70" stroke="#FFFFFF" stroke-width="0.8"/>
-        <line x1="190" y1="0" x2="190" y2="240" stroke="#FFFFFF" stroke-width="0.8"/>
-        <circle cx="190" cy="70" r="4" fill="#FFFFFF"/>
-        <circle cx="95" cy="70" r="3" fill="#FFFFFF"/>
-      </svg>
-      <svg class="login-bg-net bl" viewBox="0 0 260 260" fill="none">
-        <circle cx="70" cy="190" r="95" stroke="#FFFFFF" stroke-width="0.8"/>
-        <circle cx="70" cy="190" r="55" stroke="#FFFFFF" stroke-width="0.8"/>
-        <line x1="0" y1="190" x2="240" y2="190" stroke="#FFFFFF" stroke-width="0.8"/>
-        <line x1="70" y1="20" x2="70" y2="260" stroke="#FFFFFF" stroke-width="0.8"/>
-        <circle cx="70" cy="190" r="4" fill="#FFFFFF"/>
-      </svg>
+      <div class="login-bg-glow" aria-hidden="true"></div>
 
       <div class="login-brand">
         <img src="assets/logo/rentiq-logo.png" alt="Rentiq">
@@ -369,44 +352,24 @@
       </div>
 
       <div class="login-hero">
-        <h1>Unified Control Over Users, Providers &amp; Escrow.</h1>
-        <p>
-          Monitor live rentals, verify KYC documents, arbitrate disputes, and
-          manage global payouts from one command center.
-        </p>
-
-        <div class="hero-cards-grid">
-          <div class="hero-stat-card mint">
-            <div class="hero-stat-icon">
-              <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="#111827" stroke-width="1.8">
-                <path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/>
-              </svg>
-            </div>
-            <div>
-              <div class="hero-stat-title">Users &amp; KYC</div>
-              <div class="hero-stat-sub">Real-time verification</div>
-            </div>
-          </div>
-
-          <div class="hero-stat-card lav">
-            <div class="hero-stat-icon">
-              <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="#111827" stroke-width="1.8">
-                <path d="M3 9l2-4h14l2 4"/><path d="M3 9v10a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V9"/><path d="M9 21V13h6v8"/>
-              </svg>
-            </div>
-            <div>
-              <div class="hero-stat-title">Verified Providers</div>
-              <div class="hero-stat-sub">GSTIN &amp; Commissions</div>
-            </div>
-          </div>
+        <div class="login-hero-frame">
+          <img
+            class="login-hero-img"
+            src="assets/images/admin-login-hero.jpg"
+            alt="Rentiq Admin unified rental control dashboard illustration"
+          >
         </div>
-
-        <div class="hero-escrow-card">
-          <div class="escrow-dot-box"><span class="escrow-dot"></span></div>
-          <div>
-            <div class="hero-stat-title" style="color:#FFFFFF;">Escrow Protected</div>
-            <div class="hero-stat-sub" style="color:var(--text-sidebar-muted);">Live Monitoring • Audited Admin Access</div>
-          </div>
+        <div class="login-hero-copy">
+          <h1>Unified Control Over Users, Providers &amp; Escrow.</h1>
+          <p>
+            Monitor live rentals, verify KYC documents, arbitrate disputes, and
+            manage global payouts from one command center.
+          </p>
+        </div>
+        <div class="hero-pill-row">
+          <span class="hero-glass-pill"><span class="hero-glass-dot mint"></span>Users &amp; KYC</span>
+          <span class="hero-glass-pill"><span class="hero-glass-dot lav"></span>Verified Providers</span>
+          <span class="hero-glass-pill"><span class="hero-glass-dot lime"></span>Escrow Protected</span>
         </div>
       </div>
 
@@ -471,10 +434,9 @@
 
           <div class="login-options-row">
             <label class="remember-label">
-              <input type="checkbox" id="rememberDeviceChk" checked>
+              <input type="checkbox" id="rememberDeviceChk">
               <span>Remember this device</span>
             </label>
-            <button type="button" class="forgot-link" id="forgotPassBtn">Forgot Password?</button>
           </div>
 
           <div class="twofa-pill-wrap">
@@ -498,15 +460,31 @@
 
   <script type="module">
     import { APP_CONFIG } from './js/services/config.js';
-    import { clearSession, getAuthToken, getFirebaseAuth, getSessionValidity, setSession } from './js/services/api.js';
+    import { clearSession, getAuthToken, getFirebaseAuth, getIdleTimeoutMs, getSessionValidity, setSession } from './js/services/api.js';
 
     const banner = document.getElementById('loginBanner');
     const emailInput = document.getElementById('emailInput');
     const passwordInput = document.getElementById('passwordInput');
     const rememberChk = document.getElementById('rememberDeviceChk');
 
-    const remembered = localStorage.getItem('rentiq_remember_email');
-    if (remembered) emailInput.value = remembered;
+    // Restore Remember this device preference & remembered email (never store password).
+    const savedRememberPref = localStorage.getItem('rentiq_remember_device');
+    rememberChk.checked = savedRememberPref === null ? true : savedRememberPref === '1';
+    const rememberedEmail = localStorage.getItem('rentiq_remember_email');
+    if (rememberChk.checked && rememberedEmail) {
+      emailInput.value = rememberedEmail;
+    } else if (!rememberChk.checked) {
+      localStorage.removeItem('rentiq_remember_email');
+    }
+    rememberChk.addEventListener('change', () => {
+      localStorage.setItem('rentiq_remember_device', rememberChk.checked ? '1' : '0');
+      if (rememberChk.checked) {
+        const val = emailInput.value.trim();
+        if (val) localStorage.setItem('rentiq_remember_email', val);
+      } else {
+        localStorage.removeItem('rentiq_remember_email');
+      }
+    });
 
     const showBanner = (msg, type = 'error') => {
       banner.textContent = msg;
@@ -540,7 +518,18 @@
     (async () => {
       const tok = getAuthToken();
       const validity = getSessionValidity();
-      if (!tok || !validity.valid) {
+      const rememberDevice = localStorage.getItem('rentiq_remember_device') !== '0';
+      const now = Date.now();
+      const expiresAt = Number(localStorage.getItem('rentiq_session_expires_at') || 0);
+      const lastActivity = Number(localStorage.getItem('rentiq_last_activity') || 0);
+      const canRestoreRemembered =
+        !tok &&
+        rememberDevice &&
+        expiresAt > now &&
+        lastActivity > 0 &&
+        now - lastActivity < getIdleTimeoutMs();
+
+      if (!canRestoreRemembered && (!tok || !validity.valid)) {
         if (tok && !validity.valid) {
           showBanner(
             validity.reason === 'inactivity'
@@ -548,6 +537,8 @@
               : 'Your session expired. Please sign in again.',
             'error'
           );
+        } else if (expiresAt > 0 && now >= expiresAt) {
+          showBanner('Your session expired. Please sign in again.', 'error');
         }
         await clearStaleFirebaseAuth(validity.reason);
         return;
@@ -586,6 +577,7 @@
         const ses = await vRes.json();
         sessionStorage.setItem('rentiq_token', fresh);
         localStorage.removeItem('rentiq_token');
+        localStorage.setItem('rentiq_last_activity', String(Date.now()));
         if (ses.id) localStorage.setItem('rentiq_session_id', ses.id);
         if (ses.expiresAt) {
           const expMs = Date.parse(ses.expiresAt);
@@ -607,24 +599,6 @@
       passwordInput.type = show ? 'text' : 'password';
     };
 
-    document.getElementById('forgotPassBtn').onclick = async () => {
-      const email = emailInput.value.trim();
-      if (!email) {
-        showBanner('Enter your Admin Email first to receive a password reset link.', 'error');
-        emailInput.focus();
-        return;
-      }
-      try {
-        const auth = await getFirebaseAuth();
-        if (!auth) throw new Error('Firebase Auth is not configured.');
-        const { sendPasswordResetEmail } = await import('https://www.gstatic.com/firebasejs/10.14.1/firebase-auth.js');
-        await sendPasswordResetEmail(auth, email);
-        showBanner(`Password reset email sent to ${email}.`, 'success');
-      } catch (err) {
-        showBanner(err.message || 'Could not send password reset email.', 'error');
-      }
-    };
-
     // Pre-warm Render free-tier backend on page load so cold starts complete sooner.
     const healthUrl = `${APP_CONFIG.apiBaseUrl.replace(/\/api\/v1\/?$/, '')}/health`;
     fetch(healthUrl, { mode: 'cors' }).catch(() => {});
@@ -643,6 +617,14 @@
           });
           clearTimeout(timer);
           if ([502, 503, 504].includes(res.status) && attempt < delays.length) {
+            if (res.status === 503) {
+              try {
+                const peek = (await res.clone().text()).toLowerCase();
+                if (peek.includes('quota') || peek.includes('429')) break;
+              } catch {
+                // fall through
+              }
+            }
             onRetry?.(attempt + 2, delays.length + 1);
             await new Promise((r) => setTimeout(r, delays[attempt]));
             continue;
@@ -699,6 +681,7 @@
       btn.textContent = 'Verifying...';
 
       try {
+        localStorage.setItem('rentiq_remember_device', rememberChk.checked ? '1' : '0');
         if (rememberChk.checked) localStorage.setItem('rentiq_remember_email', email);
         else localStorage.removeItem('rentiq_remember_email');
 
