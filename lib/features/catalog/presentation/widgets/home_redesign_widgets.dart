@@ -323,7 +323,11 @@ class _HomeBannerCarouselState extends State<HomeBannerCarousel> {
       children: [
         LayoutBuilder(
           builder: (context, constraints) {
-            final bannerH = (constraints.maxWidth * 0.56).clamp(198.0, 228.0);
+            final cardWidth = (constraints.maxWidth - (AppSpacing.screenH * 2))
+                .clamp(220.0, 900.0);
+            // Match exact 16:9 banner aspect ratio (1600x900) so nothing is cropped
+            // on small phones, large phones, or tablets.
+            final bannerH = (cardWidth * 9 / 16).clamp(160.0, 340.0);
             return SizedBox(
               height: bannerH,
               child: NotificationListener<ScrollNotification>(
@@ -426,7 +430,7 @@ class _BannerSlideCard extends StatelessWidget {
                 Positioned.fill(
                   child: HighQualityImage(
                     source: slide.imageUrl,
-                    fit: BoxFit.cover,
+                    fit: slide.hideTextOverlay ? BoxFit.contain : BoxFit.cover,
                     backgroundColor: deeper,
                   ),
                 ),

@@ -192,8 +192,8 @@ export function mountCmsManagers({ mountId }) {
         </div>
         <div style="margin-top:8px;background:#F5F6F8;border:1px solid #ECEEF2;border-radius:16px;padding:10px;">
           <div style="font-size:11px;font-weight:700;color:#1945E6;margin-bottom:6px;">Live In-Card Banner Preview</div>
-          <div id="bPrevBox" style="position:relative;aspect-ratio:16/7;border-radius:16px;overflow:hidden;background:${escapeHtml(initialAccent)};">
-            <img id="bPrevImg" src="${escapeHtml(oldImageUrl)}" alt="" style="width:100%;height:100%;object-fit:cover;display:${oldImageUrl ? 'block' : 'none'};">
+          <div id="bPrevBox" style="position:relative;aspect-ratio:16/9;border-radius:16px;overflow:hidden;background:${escapeHtml(initialAccent)};">
+            <img id="bPrevImg" src="${escapeHtml(oldImageUrl)}" alt="" style="width:100%;height:100%;object-fit:contain;display:${oldImageUrl ? 'block' : 'none'};">
             <div id="bPrevOverlay" style="position:absolute;inset:0;background:linear-gradient(90deg,rgba(4,16,52,0.82) 0%,rgba(4,16,52,0.22) 70%);display:${initialHideOverlay ? 'none' : 'flex'};flex-direction:column;justify-content:center;padding:14px;">
               <div id="bPrevTitle" style="color:#fff;font-weight:800;font-size:15px;">${escapeHtml(existing?.title || 'Mega Sale')}</div>
               <div id="bPrevSub" style="color:rgba(255,255,255,0.88);font-size:11.5px;margin-top:3px;">${escapeHtml(existing?.subtitle || 'Tap to explore')}</div>
