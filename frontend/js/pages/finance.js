@@ -1,23 +1,36 @@
-import { apiFetch, requireAuth } from '../services/api.js';
+import { apiFetch, clearApiCache, requireAuth } from '../services/api.js';
 import { renderSidebar } from '../components/sidebar.js';
 import { renderHeader } from '../components/header.js';
 import { DEFAULT_PAGE_SIZE, renderPagination } from '../components/pagination.js';
+import { openModal } from '../components/modal.js';
 import { showToast } from '../components/toast.js';
-import { debounce, downloadCsvText, escapeHtml, formatINR, getLastNMonths } from '../utils/format.js';
+import { debounce, downloadCsvText, escapeHtml, formatDateIST, formatINR, getLastNMonths } from '../utils/format.js';
 
 if (!requireAuth()) throw new Error('Unauthorized');
 
-let currentTab = 'provider_payouts';
-let currentStatus = 'all';
+const _finParams = new URLSearchParams(window.location.search);
+const _allowedFinTabs = new Set(['provider_payouts', 'user_refunds', 'all', 'tax_invoices']);
+let currentTab = _allowedFinTabs.has(_finParams.get('tab')) ? _finParams.get('tab') : 'provider_payouts';
+let currentStatus = _finParams.get('status') || 'all';
 let currentSearch = '';
 let currentMonth = 'all';
 let currentPage = 1;
+const autoOpenBatch = _finParams.get('openBatch') === '1';
 
 const monthOptions = getLastNMonths(12)
   .map((m) => `<option value="${m.value}">${m.label}</option>`)
   .join('');
 
 renderSidebar('finance');
+if (currentTab !== 'provider_payouts') {
+  document.querySelectorAll('#financeTabs .pill-tab').forEach((b) => {
+    b.classList.toggle('active', b.dataset.tab === currentTab);
+  });
+}
+if (currentStatus !== 'all') {
+  const stSel = document.getElementById('txStatusSelect');
+  if (stSel) stSel.value = currentStatus;
+}
 renderHeader({
   breadcrumb: 'Rentiq Admin Panel • Finance & Escrow',
   title: 'Finance, Escrow & Payout Control',
@@ -28,31 +41,45 @@ renderHeader({
       ${monthOptions}
     </select>
     <button type="button" class="btn btn-outline" id="gstReportBtn">↓ Download GST Report</button>
-    <button type="button" class="btn btn-dark" id="batchPayoutBtn">Process Batch Payouts →</button>
+    <button type="button" class="btn btn-dark" id="batchPayoutBtn">Review Payout Batch →</button>
   `,
 });
 
 function statusBadge(s) {
-  if (s === 'ready' || s === 'approved' || s === 'released') {
-    const label = s === 'ready' ? 'Ready' : s === 'approved' ? 'Approved' : 'Released';
+  if (s === 'ready' || s === 'approved' || s === 'released' || s === 'completed') {
+    const label = s === 'ready' ? 'Ready' : s === 'approved' ? 'Approved' : s === 'completed' ? 'Completed' : 'Released';
     return `<span class="badge badge-success">${label}</span>`;
+  }
+  if (s === 'approved_processing' || s === 'processing') {
+    return `<span class="badge badge-pending">Approved • Processing</span>`;
   }
   if (s === 'under_review' || s === 'pending' || s === 'held') {
     const label = s === 'under_review' ? 'Under Review' : (s === 'held' ? 'Held' : 'Pending');
     return `<span class="badge badge-pending">${label}</span>`;
   }
-  return `<span class="badge badge-danger">${escapeHtml(s)}</span>`;
+  return `<span class="badge badge-danger">${escapeHtml(String(s || '').replaceAll('_', ' '))}</span>`;
 }
 
 function actionButtons(tx) {
-  if (tx.status === 'released') {
-    return `<span class="sub-line">Completed</span>`;
+  if (tx.status === 'released' || tx.status === 'completed') {
+    return `<span class="sub-line">Settled</span>`;
+  }
+  if (tx.status === 'approved_processing' || tx.status === 'processing') {
+    return `<span class="sub-line" title="Awaiting backend/gateway settlement verification">Awaiting Settlement</span>`;
   }
   if (tx.type === 'user_refund' && tx.status === 'approved') {
     return `<button type="button" class="btn btn-dark btn-sm tx-act" data-id="${tx.id}" data-act="refund">Refund Now</button>`;
   }
   if (tx.status === 'under_review') {
     return `<button type="button" class="btn btn-outline btn-sm tx-act" data-id="${tx.id}" data-act="inspect">Inspect</button>`;
+  }
+  if (tx.type === 'provider_payout') {
+    return `
+      <div style="display:flex;gap:6px;">
+        <button type="button" class="btn btn-dark btn-sm tx-approve-payout" data-id="${tx.id}">Approve</button>
+        <button type="button" class="btn btn-outline btn-sm tx-act" data-id="${tx.id}" data-act="hold">Hold</button>
+      </div>
+    `;
   }
   return `
     <div style="display:flex;gap:6px;">
@@ -89,6 +116,24 @@ async function loadTransactions() {
           </tr>
         `)
         .join('');
+
+      tbody.querySelectorAll('.tx-approve-payout').forEach((btn) => {
+        btn.onclick = async () => {
+          btn.disabled = true;
+          try {
+            await apiFetch(`/finance/payouts/${encodeURIComponent(btn.dataset.id)}/approve`, {
+              method: 'POST',
+            });
+            clearApiCache();
+            showToast('Payout approved for server-side settlement (not yet marked paid).');
+            loadSummary();
+            loadTransactions();
+          } catch (err) {
+            showToast(err.message, 'error');
+            btn.disabled = false;
+          }
+        };
+      });
 
       tbody.querySelectorAll('.tx-act').forEach((btn) => {
         btn.onclick = async () => {
@@ -210,20 +255,62 @@ document.getElementById('updateRulesBtn').onclick = async (e) => {
   }
 };
 
-document.getElementById('batchPayoutBtn').onclick = async (e) => {
-  const btn = e.currentTarget;
-  btn.disabled = true;
+async function openPayoutBatchModal() {
   try {
-    const res = await apiFetch('/finance/batch-payout', { method: 'POST' });
-    showToast(`Released ${res.released} ready payouts`);
-    loadSummary();
-    loadTransactions();
+    const batch = await apiFetch('/finance/pending-batch', { skipCache: true });
+    const items = batch.items || [];
+    const rowsHtml = !items.length
+      ? `<div class="empty-state" style="padding:18px 8px;">No pending or processing provider payouts right now.</div>`
+      : items
+          .map(
+            (it) => `
+          <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:12px;padding:10px 12px;border:1px solid var(--border-subtle);border-radius:10px;margin-bottom:8px;">
+            <div style="min-width:0;">
+              <div style="font-weight:700;font-size:13px;">${escapeHtml(it.recipientName)} <span class="sub-line tabular-nums">• ${escapeHtml(it.refCode)}</span></div>
+              <div class="sub-line">Order: ${escapeHtml(it.orderCode)} • Booking: ${escapeHtml(it.bookingStatus || 'unlinked')} • Payment: ${escapeHtml(it.paymentStatus || '—')}</div>
+              ${it.approvedAt ? `<div class="sub-line">Approved by ${escapeHtml(it.approvedBy || 'Admin')} at ${escapeHtml(formatDateIST(it.approvedAt, true))}</div>` : ''}
+              ${!it.eligible && it.blockReason ? `<div class="sub-line" style="color:var(--status-rejected-text);">Blocked: ${escapeHtml(it.blockReason)}</div>` : ''}
+            </div>
+            <div style="text-align:right;flex-shrink:0;">
+              <div class="tabular-nums" style="font-weight:800;font-size:13.5px;">${formatINR(it.amount)}</div>
+              <div style="margin-top:4px;">${statusBadge(it.status)}</div>
+            </div>
+          </div>`
+          )
+          .join('');
+
+    openModal({
+      title: `Payout Batch Details (${batch.eligibleCount || 0} Eligible • ${formatINR(batch.eligibleTotal || 0)})`,
+      confirmLabel: batch.eligibleCount > 0 ? `Approve ${batch.eligibleCount} Eligible Payouts` : 'Close',
+      bodyHtml: `
+        <div style="padding:9px 12px;border-radius:10px;background:var(--status-pending-bg);color:var(--status-pending-text);font-size:11.5px;margin-bottom:12px;line-height:1.45;">
+          <strong>Important:</strong> Approving transitions eligible provider payouts to <strong>Approved • Processing</strong> for server-side bank/gateway settlement. Payouts are <strong>never</strong> marked completed solely from clicking Approve. Duplicate approvals are blocked automatically.
+        </div>
+        <div style="max-height:300px;overflow-y:auto;">${rowsHtml}</div>
+      `,
+      onConfirm: async () => {
+        if (!batch.eligibleCount) return true;
+        try {
+          const res = await apiFetch('/finance/batch-payout', { method: 'POST' });
+          clearApiCache();
+          showToast(
+            `Approved ${res.approved || 0} payout(s) (${formatINR(res.totalAmount || 0)}) for settlement. Skipped ${res.skipped || 0}.`
+          );
+          await loadSummary();
+          await loadTransactions();
+          return true;
+        } catch (err) {
+          showToast(err.message, 'error');
+          return false;
+        }
+      },
+    });
   } catch (err) {
-    showToast(err.message, 'error');
-  } finally {
-    btn.disabled = false;
+    showToast(err.message || 'Could not load payout batch details', 'error');
   }
-};
+}
+
+document.getElementById('batchPayoutBtn').onclick = () => openPayoutBatchModal();
 
 document.getElementById('gstReportBtn').onclick = async () => {
   try {
@@ -237,3 +324,6 @@ document.getElementById('gstReportBtn').onclick = async () => {
 
 loadSummary();
 loadTransactions();
+if (autoOpenBatch) {
+  openPayoutBatchModal();
+}

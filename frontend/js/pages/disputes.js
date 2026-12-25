@@ -7,13 +7,20 @@ import { escapeHtml, formatINR } from '../utils/format.js';
 
 if (!requireAuth()) throw new Error('Unauthorized');
 
-let currentStatus = 'all';
+const _dispParams = new URLSearchParams(window.location.search);
+const _allowedDispStatuses = new Set(['all', 'unresolved', 'open', 'investigating', 'resolved']);
+let currentStatus = _allowedDispStatuses.has(_dispParams.get('status')) ? _dispParams.get('status') : 'all';
 let currentSearch = '';
 let currentPage = 1;
 let disputes = [];
-let selectedId = null;
+let selectedId = _dispParams.get('id');
 
 renderSidebar('disputes');
+if (currentStatus !== 'all') {
+  document.querySelectorAll('#disputeTabs .pill-tab').forEach((b) => {
+    b.classList.toggle('active', b.dataset.status === currentStatus);
+  });
+}
 renderHeader({
   breadcrumb: 'Operations / Disputes & Claims',
   title: 'Disputes & Claims Resolution',
@@ -45,9 +52,13 @@ function renderPanel(d) {
     <div style="font-weight:700;font-size:14px;">${escapeHtml(d.productTitle)} (${escapeHtml(d.orderCode)})</div>
     <div class="sub-line" style="margin:4px 0 12px;">${escapeHtml(d.userName)} vs ${escapeHtml(d.providerName)}</div>
 
-    <div style="background:var(--bg-page);border-radius:10px;padding:10px;margin-bottom:12px;font-size:12px;">
-      <div><strong>Reason:</strong> ${escapeHtml(d.reason)}</div>
-      <div style="margin-top:4px;">Claimed: <strong class="tabular-nums">${formatINR(d.claimAmount)}</strong> • Escrow Held: <strong class="tabular-nums">${formatINR(d.escrowHeld)}</strong></div>
+    <div style="background:var(--bg-page);border-radius:10px;padding:10px;margin-bottom:12px;font-size:12px;display:flex;flex-direction:column;gap:4px;">
+      <div><strong>Reason:</strong> ${escapeHtml(d.reason || '—')}</div>
+      <div>Claimed: <strong class="tabular-nums">${formatINR(d.claimAmount)}</strong> • Escrow Held: <strong class="tabular-nums">${formatINR(d.escrowHeld)}</strong></div>
+      ${d.relatedTransaction
+        ? `<div><strong>Related Tx:</strong> <span class="tabular-nums">${escapeHtml(d.relatedTransaction.refCode)}</span> • ${formatINR(d.relatedTransaction.netAmount)} • <span class="badge badge-neutral">${escapeHtml(String(d.relatedTransaction.status || '').replaceAll('_', ' '))}</span></div>`
+        : `<div class="sub-line">No linked transaction record found for this order.</div>`}
+      ${d.resolvedBy ? `<div class="sub-line">Last updated by ${escapeHtml(d.resolvedBy)}</div>` : ''}
     </div>
 
     <div class="form-group">
@@ -65,11 +76,15 @@ function renderPanel(d) {
     </div>
   `;
 
-  async function save(status) {
+  async function save(status, triggerBtn) {
+    const resBtn = panel.querySelector('#resolveClaimBtn');
+    const invBtn = panel.querySelector('#investigateClaimBtn');
+    if (resBtn) resBtn.disabled = true;
+    if (invBtn) invBtn.disabled = true;
     try {
       const resolution = panel.querySelector('#claimResolutionInput').value.trim() || 'Reviewed by Support Lead.';
       const refundAmount = Number(panel.querySelector('#claimRefundInput').value || 0);
-      const updated = await apiFetch(`/disputes/${d.id}/resolve`, {
+      const updated = await apiFetch(`/disputes/${encodeURIComponent(d.id)}/resolve`, {
         method: 'PATCH',
         body: JSON.stringify({ status, resolution, refundAmount }),
       });
@@ -78,11 +93,15 @@ function renderPanel(d) {
       showToast(`Claim ${d.id} updated to ${status}`);
     } catch (err) {
       showToast(err.message || 'Failed to update dispute', 'error');
+    } finally {
+      if (resBtn) resBtn.disabled = false;
+      if (invBtn) invBtn.disabled = false;
+      if (triggerBtn) triggerBtn.blur();
     }
   }
 
-  panel.querySelector('#resolveClaimBtn').onclick = () => save('resolved');
-  panel.querySelector('#investigateClaimBtn').onclick = () => save('investigating');
+  panel.querySelector('#resolveClaimBtn').onclick = (e) => save('resolved', e.currentTarget);
+  panel.querySelector('#investigateClaimBtn').onclick = (e) => save('investigating', e.currentTarget);
 }
 
 function renderTable() {

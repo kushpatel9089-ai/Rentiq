@@ -1,10 +1,11 @@
 from typing import Dict, Optional
-from fastapi import APIRouter, Depends, HTTPException, Query
+from fastapi import APIRouter, Body, Depends, HTTPException, Query
 
 from app.core.config import get_settings
 from app.core.firebase import get_auth
 from app.core.security import require_roles, verify_admin_token
 from app.models.schemas import ProviderControlsUpdate, ProviderCreate, StatusActionRequest
+from app.services.notifications_service import create_and_push_notification
 from app.services.store import now_iso, paginate_items, store
 
 router = APIRouter(prefix="/providers", tags=["Providers"])
@@ -180,16 +181,82 @@ def unsuspend_provider(
 
 
 @router.post("/{provider_id}/kyc-approve")
-def approve_provider_kyc(provider_id: str, _admin: Dict = Depends(require_roles(["kyc_officer"]))):
+def approve_provider_kyc(provider_id: str, admin: Dict = Depends(require_roles(["kyc_officer"]))):
+    existing = store.get_doc("providers", provider_id)
+    if not existing:
+        raise HTTPException(status_code=404, detail="Provider not found")
+    prev_status = str(existing.get("kycStatus", existing.get("status", "pending")))
+    ts = now_iso()
+    actor = str(admin.get("email") or admin.get("uid") or "admin")
     updated = store.update_doc("providers", provider_id, {
         "kycStatus": "gstin_verified",
+        "kycRejectedReason": "",
+        "kycVerifiedAt": ts,
         "status": "live",
         "docs": {"gstinCert": True, "panCard": True, "bankProof": True},
         "controls": {"storefrontLive": True, "autoApproveListings": True, "featuredPartner": False, "payoutsEnabled": True},
+        "updatedAt": ts,
     })
-    if not updated:
+    create_and_push_notification(
+        recipient_uid=str(existing.get("ownerUid") or provider_id),
+        target_role="provider",
+        category="product",
+        title="Provider KYC Approved",
+        body=f"{updated['businessName']} is now verified and live.",
+        target_route="/provider-profile",
+        ref_id=provider_id,
+    )
+    store.add_audit(
+        f"{actor} approved KYC for {updated['businessName']}",
+        admin_id=str(admin.get("uid") or actor),
+        action="provider_kyc_approve",
+        collection="providers",
+        doc_id=provider_id,
+        previous_status=prev_status,
+        new_status="gstin_verified",
+    )
+    return updated
+
+
+@router.post("/{provider_id}/kyc-reject")
+def reject_provider_kyc(
+    provider_id: str,
+    payload: Dict = Body(default={}),
+    admin: Dict = Depends(require_roles(["kyc_officer"])),
+):
+    existing = store.get_doc("providers", provider_id)
+    if not existing:
         raise HTTPException(status_code=404, detail="Provider not found")
-    store.add_audit(f"Admin approved {updated['businessName']} GSTIN")
+    reason = str((payload or {}).get("reason", "")).strip()
+    if not reason:
+        raise HTTPException(status_code=400, detail="Rejection reason is required.")
+    prev_status = str(existing.get("kycStatus", existing.get("status", "pending")))
+    ts = now_iso()
+    actor = str(admin.get("email") or admin.get("uid") or "admin")
+    updated = store.update_doc("providers", provider_id, {
+        "kycStatus": "rejected",
+        "kycRejectedReason": reason[:300],
+        "status": "paused",
+        "updatedAt": ts,
+    })
+    create_and_push_notification(
+        recipient_uid=str(existing.get("ownerUid") or provider_id),
+        target_role="provider",
+        category="product",
+        title="Provider KYC Rejected",
+        body=f"KYC update needed: {reason[:200]}",
+        target_route="/provider-profile",
+        ref_id=provider_id,
+    )
+    store.add_audit(
+        f"{actor} rejected KYC for {updated['businessName']}: {reason[:160]}",
+        admin_id=str(admin.get("uid") or actor),
+        action="provider_kyc_reject",
+        collection="providers",
+        doc_id=provider_id,
+        previous_status=prev_status,
+        new_status="rejected",
+    )
     return updated
 
 

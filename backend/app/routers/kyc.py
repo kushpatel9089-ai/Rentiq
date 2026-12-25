@@ -89,15 +89,22 @@ def get_kyc_signed_urls(uid: str, admin: Dict = Depends(require_roles(["kyc_offi
 def decide_kyc(
     uid: str,
     payload: AdminKycDecisionRequest,
-    _admin: Dict = Depends(require_roles(["kyc_officer"])),
+    admin: Dict = Depends(require_roles(["kyc_officer"])),
 ):
     """Approve or reject user Aadhaar KYC or provider GSTIN KYC and push notification."""
     now = now_iso()
+    actor = str(admin.get("email") or admin.get("uid") or "admin")
+    admin_uid = str(admin.get("uid") or actor)
     if payload.target == "provider":
+        existing_prov = store.get_doc("providers", uid)
+        if not existing_prov:
+            raise HTTPException(status_code=404, detail="Provider not found")
+        prev_status = str(existing_prov.get("kycStatus", existing_prov.get("status", "pending")))
         updates = (
             {
                 "kycStatus": "gstin_verified",
                 "status": "live",
+                "kycRejectedReason": "",
                 "docs": {"gstinCert": True, "panCard": True, "bankProof": True},
                 "controls": {
                     "storefrontLive": True,
@@ -116,8 +123,6 @@ def decide_kyc(
             }
         )
         updated = store.update_doc("providers", uid, {**updates, "kycVerifiedAt": now} if payload.approved else updates)
-        if not updated:
-            raise HTTPException(status_code=404, detail="Provider not found")
         create_and_push_notification(
             recipient_uid=updated.get("ownerUid") or uid,
             target_role="provider",
@@ -131,9 +136,21 @@ def decide_kyc(
             target_route="/provider-profile",
             ref_id=uid,
         )
-        store.add_audit(f"Provider KYC {'approved' if payload.approved else 'rejected'} for {updated.get('businessName', uid)}")
+        store.add_audit(
+            f"{actor} {'approved' if payload.approved else 'rejected'} provider KYC for {updated.get('businessName', uid)}",
+            admin_id=admin_uid,
+            action="provider_kyc_approve" if payload.approved else "provider_kyc_reject",
+            collection="providers",
+            doc_id=uid,
+            previous_status=prev_status,
+            new_status="gstin_verified" if payload.approved else "rejected",
+        )
         return updated
 
+    existing_user = store.get_doc("users", uid)
+    if not existing_user:
+        raise HTTPException(status_code=404, detail="User not found")
+    prev_user_status = str(existing_user.get("kycStatus", "pending"))
     new_status = "verified" if payload.approved else "rejected"
     user_updates = {
         "kycStatus": new_status,
@@ -143,8 +160,6 @@ def decide_kyc(
     if payload.approved:
         user_updates["kycVerifiedAt"] = now
     updated_user = store.update_doc("users", uid, user_updates)
-    if not updated_user:
-        raise HTTPException(status_code=404, detail="User not found")
 
     create_and_push_notification(
         recipient_uid=uid,
@@ -159,7 +174,15 @@ def decide_kyc(
         target_route="/kyc-verification",
         ref_id=uid,
     )
-    store.add_audit(f"User KYC {new_status} for {updated_user.get('name', uid)}")
+    store.add_audit(
+        f"{actor} set user KYC {new_status} for {updated_user.get('name', uid)}",
+        admin_id=admin_uid,
+        action="user_kyc_approve" if payload.approved else "user_kyc_reject",
+        collection="users",
+        doc_id=uid,
+        previous_status=prev_user_status,
+        new_status=new_status,
+    )
     return updated_user
 
 

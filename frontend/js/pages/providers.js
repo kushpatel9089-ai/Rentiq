@@ -10,14 +10,21 @@ import { escapeHtml } from '../utils/format.js';
 
 if (!requireAuth()) throw new Error('Unauthorized');
 
-let currentTab = 'all';
+const _provParams = new URLSearchParams(window.location.search);
+const _allowedProvTabs = new Set(['all', 'kyc_queue', 'top_rated', 'paused', 'frozen']);
+let currentTab = _allowedProvTabs.has(_provParams.get('tab')) ? _provParams.get('tab') : 'all';
 let currentSearch = '';
 let currentPage = 1;
 let providersList = [];
 let categoriesCache = [];
-let selectedId = new URLSearchParams(window.location.search).get('id');
+let selectedId = _provParams.get('id');
 
 renderSidebar('providers');
+if (currentTab !== 'all') {
+  document.querySelectorAll('#providerFilterTabs .pill-tab').forEach((b) => {
+    b.classList.toggle('active', b.dataset.tab === currentTab);
+  });
+}
 renderHeader({
   breadcrumb: 'Admin Panel / Providers Control',
   title: 'Provider Management & KYC Control',
@@ -276,15 +283,18 @@ function renderControlPanel(p) {
     };
   });
 
-  panel.querySelector('#approveProviderKycBtn').onclick = async () => {
+  panel.querySelector('#approveProviderKycBtn').onclick = async (e) => {
+    const btn = e.currentTarget;
+    btn.disabled = true;
     try {
-      const updated = await apiFetch(`/providers/${p.id}/kyc-approve`, { method: 'POST' });
+      const updated = await apiFetch(`/providers/${encodeURIComponent(p.id)}/kyc-approve`, { method: 'POST' });
       Object.assign(p, updated);
-      renderTable();
-      renderControlPanel(p);
+      clearApiCache();
+      await loadProviders();
       showToast(`KYC approved for ${p.businessName}`);
     } catch (err) {
       showToast(err.message, 'error');
+      btn.disabled = false;
     }
   };
 
@@ -305,14 +315,20 @@ function renderControlPanel(p) {
           showToast('Please enter a reason', 'error');
           return false;
         }
-        const updated = await apiFetch(`/providers/${p.id}/controls`, {
-          method: 'PATCH',
-          body: JSON.stringify({ kycStatus: 'rejected', kycRejectedReason: reason, status: 'paused' }),
-        });
-        Object.assign(p, updated);
-        renderTable();
-        renderControlPanel(p);
-        showToast(`${p.businessName} KYC rejected`);
+        try {
+          const updated = await apiFetch(`/providers/${encodeURIComponent(p.id)}/kyc-reject`, {
+            method: 'POST',
+            body: JSON.stringify({ reason }),
+          });
+          Object.assign(p, updated);
+          clearApiCache();
+          await loadProviders();
+          showToast(`${p.businessName} KYC rejected`);
+          return true;
+        } catch (err) {
+          showToast(err.message, 'error');
+          return false;
+        }
       },
     });
   };

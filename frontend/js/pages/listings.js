@@ -10,8 +10,10 @@ import { escapeHtml, formatINR } from '../utils/format.js';
 
 if (!requireAuth()) throw new Error('Unauthorized');
 
-let currentCategory = 'all';
-let currentStatus = 'all';
+const _listParams = new URLSearchParams(window.location.search);
+const _allowedListStatuses = new Set(['all', 'pending_review', 'live']);
+let currentCategory = _listParams.get('category') || 'all';
+let currentStatus = _allowedListStatuses.has(_listParams.get('status')) ? _listParams.get('status') : 'all';
 let currentSearch = '';
 let currentPage = 1;
 const PAGE_LIMIT = DEFAULT_PAGE_SIZE;
@@ -43,6 +45,11 @@ function applyHeroPreview(hero = {}) {
 }
 
 renderSidebar('listings');
+if (currentStatus !== 'all') {
+  document.querySelectorAll('#statusFilterTabs .pill-tab').forEach((b) => {
+    b.classList.toggle('active', b.dataset.status === currentStatus);
+  });
+}
 renderHeader({
   breadcrumb: '04 Listings, Catalog & Pricing Control',
   title: 'Listings & Catalog Moderation',
@@ -183,12 +190,13 @@ function renderProducts() {
     btn.onclick = async () => {
       btn.disabled = true;
       try {
-        try {
-          await apiFetch(`/products/${btn.dataset.id}`, { method: 'PATCH', body: JSON.stringify({ status: 'live', flagReason: '' }) });
-        } catch { /* fallback */ }
-        await syncListingFirestore(btn.dataset.id, { status: 'live', flagReason: '' });
+        await apiFetch(`/admin/products/${encodeURIComponent(btn.dataset.id)}/approve`, {
+          method: 'PATCH',
+          body: JSON.stringify({ approved: true, flagReason: '' }),
+        });
+        clearApiCache();
         showToast('Listing approved & published');
-        loadProducts(true);
+        await loadProducts(true);
       } catch (err) {
         showToast(err.message, 'error');
         btn.disabled = false;
@@ -202,35 +210,50 @@ function renderProducts() {
       if (!prod) return;
       const imgs = [...(prod.images?.length ? prod.images : [prod.imageUrl || '../assets/images/products/macbook.svg'])];
       openModal({
-        title: `Inspect & Edit Gallery — ${prod.title}`,
+        title: `Inspect Listing — ${prod.title}`,
         bodyHtml: `
           <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:10px;" id="modGalleryBox"></div>
           <div style="display:flex;gap:8px;align-items:center;margin-bottom:12px;">
             <input class="form-control" id="modImgUrlAdd" placeholder="Paste image URL (https://...)" style="flex:1;height:32px;font-size:12px;">
             <button type="button" class="btn btn-outline btn-sm" id="modAddUrlBtn">Add URL</button>
           </div>
-          <div style="font-size:12px;margin-bottom:10px;">
-            <strong>Provider:</strong> ${escapeHtml(prod.providerName)} • <strong>Rate:</strong> ${formatINR(prod.pricePerDay)}/day • <strong>Deposit:</strong> ${formatINR(prod.depositAmount)}
+          <div style="background:var(--bg-page);border-radius:10px;padding:10px 12px;margin-bottom:12px;font-size:12px;display:flex;flex-direction:column;gap:4px;">
+            <div><strong>Status:</strong> ${renderStatusBadge(prod.status)} &nbsp; <strong>SKU:</strong> ${escapeHtml(prod.sku || '—')}</div>
+            <div><strong>Provider:</strong> ${escapeHtml(prod.providerName || 'Provider')}${prod.providerEmail ? ` (${escapeHtml(prod.providerEmail)})` : ''}${prod.providerPhone ? ` • ${escapeHtml(prod.providerPhone)}` : ''}</div>
+            <div><strong>Pricing:</strong> ${formatINR(prod.pricePerDay)}/day${prod.pricePerWeek ? ` • ${formatINR(prod.pricePerWeek)}/wk` : ''}${prod.pricePerMonth ? ` • ${formatINR(prod.pricePerMonth)}/mo` : ''} • <strong>Deposit:</strong> ${formatINR(prod.depositAmount)}</div>
+            ${prod.description ? `<div style="margin-top:4px;color:var(--text-secondary);"><strong>Description:</strong> ${escapeHtml(prod.description)}</div>` : ''}
           </div>
           <div class="form-group">
-            <label class="form-label">Moderation Note / Flag Reason (optional)</label>
+            <label class="form-label">Moderation Note / Rejection Reason (required if rejecting)</label>
             <input class="form-control" id="modReasonInput" value="${escapeHtml(prod.flagReason || '')}" placeholder="e.g. Unclear product images or incorrect pricing">
           </div>
+          <div style="display:flex;justify-content:flex-end;margin-top:4px;">
+            <button type="button" class="btn btn-danger-outline btn-sm" id="modRejectInsideBtn">Reject Listing</button>
+          </div>
         `,
-        confirmLabel: 'Approve & Save',
+        confirmLabel: 'Approve & Publish',
         onConfirm: async (modal) => {
-          const patch = {
-            status: 'live',
-            flagReason: modal.querySelector('#modReasonInput').value.trim(),
-            images: imgs,
-            imageUrl: imgs[0] || '../assets/images/products/macbook.svg',
-          };
           try {
-            await apiFetch(`/products/${prod.id}`, { method: 'PATCH', body: JSON.stringify(patch) });
-          } catch { /* fallback */ }
-          await syncListingFirestore(prod.id, patch);
-          showToast('Listing approved & gallery saved');
-          loadProducts(true);
+            const flagReason = modal.querySelector('#modReasonInput').value.trim();
+            await apiFetch(`/products/${encodeURIComponent(prod.id)}`, {
+              method: 'PATCH',
+              body: JSON.stringify({
+                images: imgs,
+                imageUrl: imgs[0] || '../assets/images/products/macbook.svg',
+              }),
+            });
+            await apiFetch(`/admin/products/${encodeURIComponent(prod.id)}/approve`, {
+              method: 'PATCH',
+              body: JSON.stringify({ approved: true, flagReason }),
+            });
+            clearApiCache();
+            showToast('Listing approved & published');
+            await loadProducts(true);
+            return true;
+          } catch (err) {
+            showToast(err.message, 'error');
+            return false;
+          }
         },
       });
 
@@ -267,6 +290,34 @@ function renderProducts() {
             renderModGallery();
           };
         }
+        const rejInside = document.getElementById('modRejectInsideBtn');
+        if (rejInside) {
+          rejInside.onclick = async () => {
+            const reason = (document.getElementById('modReasonInput')?.value || '').trim();
+            if (!reason) {
+              showToast('Please enter a rejection reason first.', 'error');
+              return;
+            }
+            rejInside.disabled = true;
+            try {
+              await apiFetch(`/admin/products/${encodeURIComponent(prod.id)}/approve`, {
+                method: 'PATCH',
+                body: JSON.stringify({ approved: false, flagReason: reason }),
+              });
+              clearApiCache();
+              showToast('Listing rejected');
+              const gm = document.getElementById('globalModal');
+              if (gm) {
+                gm.classList.remove('open');
+                window.dispatchEvent(new CustomEvent('rentiq:modal-closed'));
+              }
+              await loadProducts(true);
+            } catch (err) {
+              showToast(err.message, 'error');
+              rejInside.disabled = false;
+            }
+          };
+        }
       }, 20);
     };
   });
@@ -285,17 +336,24 @@ function renderProducts() {
         confirmLabel: 'Reject / Takedown',
         confirmVariant: 'btn-danger-soft',
         onConfirm: async (modal) => {
-          const reason = modal.querySelector('#rejListingReason').value.trim() || 'Taken down by admin';
-          const patch = { status: 'taken_down', flagReason: reason };
+          const reason = modal.querySelector('#rejListingReason').value.trim();
+          if (!reason) {
+            showToast('Please enter a rejection reason.', 'error');
+            return false;
+          }
           try {
-            await apiFetch(`/products/${btn.dataset.id}`, {
+            await apiFetch(`/admin/products/${encodeURIComponent(btn.dataset.id)}/approve`, {
               method: 'PATCH',
-              body: JSON.stringify(patch),
+              body: JSON.stringify({ approved: false, flagReason: reason }),
             });
-          } catch { /* fallback */ }
-          await syncListingFirestore(btn.dataset.id, patch);
-          showToast('Listing taken down');
-          loadProducts(true);
+            clearApiCache();
+            showToast('Listing rejected & provider notified');
+            await loadProducts(true);
+            return true;
+          } catch (err) {
+            showToast(err.message, 'error');
+            return false;
+          }
         },
       });
     };

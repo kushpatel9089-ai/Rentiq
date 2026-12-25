@@ -1,14 +1,166 @@
 import csv
 import io
-from typing import Dict
+from typing import Any, Dict, List, Optional, Tuple
 from fastapi import APIRouter, Depends, HTTPException, Query
 from fastapi.responses import StreamingResponse
 
+from app.core.firebase import get_db
 from app.core.security import require_roles, verify_admin_token
 from app.models.schemas import FinancialRulesUpdate, TransactionActionRequest
-from app.services.store import filter_by_month, paginate_items, store
+from app.services.store import filter_by_month, now_iso, paginate_items, store
 
 router = APIRouter(prefix="/finance", tags=["Finance & Escrow"])
+
+PENDING_PAYOUT_STATUSES = {"ready", "pending"}
+LOCKED_PAYOUT_STATUSES = {"approved", "approved_processing", "processing", "completed", "released"}
+
+
+def _resolve_payout_source(cols: Dict[str, List[Dict[str, Any]]]) -> Tuple[str, List[Dict[str, Any]]]:
+    """Use payouts collection if present, else transactions of type provider_payout."""
+    payouts = cols.get("payouts") or []
+    if payouts:
+        return "payouts", payouts
+    txs = [t for t in (cols.get("transactions") or []) if t.get("type") == "provider_payout"]
+    return "transactions", txs
+
+
+def _verify_payout_eligibility(
+    item: Dict[str, Any],
+    bookings_by_id: Dict[str, Dict[str, Any]],
+    bookings_by_code: Dict[str, Dict[str, Any]],
+    payments_by_booking: Dict[str, Dict[str, Any]],
+) -> Tuple[bool, str, str, str]:
+    """Return (eligible, block_reason, booking_status, payment_status)."""
+    status = str(item.get("status", "")).lower()
+    if status in LOCKED_PAYOUT_STATUSES:
+        return False, f"Already {status.replace('_', ' ')}", "", ""
+    if status not in PENDING_PAYOUT_STATUSES:
+        return False, f"Status '{status}' is not pending approval", "", ""
+
+    bid = str(item.get("bookingId", "")).strip()
+    ocode = str(item.get("orderCode", "")).strip()
+    booking = bookings_by_id.get(bid) or bookings_by_code.get(ocode)
+    booking_status = str(booking.get("stage", "")).lower() if booking else "unlinked"
+    if booking and booking_status in ("cancelled", "refunded"):
+        return False, f"Booking is {booking_status}", booking_status, ""
+
+    payment = payments_by_booking.get(bid) if bid else None
+    payment_status = str(payment.get("status", "")).lower() if payment else ("verified_via_booking" if booking else "not_found")
+    if payment and payment_status in ("failed", "refunded", "cancelled"):
+        return False, f"Payment status is {payment_status}", booking_status, payment_status
+
+    return True, "", booking_status, payment_status
+
+
+def _build_payout_lookups(cols: Dict[str, List[Dict[str, Any]]]):
+    bookings_by_id = {str(b.get("id", "")).strip(): b for b in (cols.get("bookings") or []) if b.get("id")}
+    bookings_by_code = {str(b.get("orderCode", "")).strip(): b for b in (cols.get("bookings") or []) if b.get("orderCode")}
+    payments_by_booking: Dict[str, Dict[str, Any]] = {}
+    for p in cols.get("payments") or []:
+        bid = str(p.get("bookingId", "")).strip()
+        if bid and bid not in payments_by_booking:
+            payments_by_booking[bid] = p
+    return bookings_by_id, bookings_by_code, payments_by_booking
+
+
+def _approve_payout_doc(
+    collection: str,
+    doc_id: str,
+    admin: Dict[str, Any],
+    action_name: str,
+    bookings_by_id: Dict[str, Dict[str, Any]],
+    bookings_by_code: Dict[str, Dict[str, Any]],
+    payments_by_booking: Dict[str, Dict[str, Any]],
+    note: str = "",
+) -> Tuple[Optional[Dict[str, Any]], str]:
+    """Atomically transition a pending provider payout to approved_processing (never completed)."""
+    actor = str(admin.get("email") or admin.get("uid") or "admin")
+    admin_uid = str(admin.get("uid") or actor)
+    ts = now_iso()
+
+    def _compute_next(current: Dict[str, Any]) -> Tuple[Optional[Dict[str, Any]], str, str]:
+        if collection == "transactions" and current.get("type") != "provider_payout":
+            return None, "Not a provider payout transaction", ""
+        eligible, block_reason, _, _ = _verify_payout_eligibility(
+            current, bookings_by_id, bookings_by_code, payments_by_booking
+        )
+        if not eligible:
+            return None, block_reason, ""
+        prev_status = str(current.get("status", "pending"))
+        history = list(current.get("payoutHistory") or [])
+        history.append({
+            "action": action_name,
+            "previousStatus": prev_status,
+            "newStatus": "approved_processing",
+            "adminId": admin_uid,
+            "adminEmail": actor,
+            "note": note or "Approved for server-side bank/gateway settlement",
+            "timestamp": ts,
+        })
+        updates = {
+            "status": "approved_processing",
+            "settlementStatus": "awaiting_gateway_settlement",
+            "approvedBy": actor,
+            "approvedByUid": admin_uid,
+            "approvedAt": ts,
+            "payoutHistory": history,
+            "updatedAt": ts,
+        }
+        return updates, "", prev_status
+
+    if store.is_demo:
+        existing = store.get_doc(collection, doc_id)
+        if not existing:
+            return None, "Payout record not found"
+        updates, err, prev_status = _compute_next(existing)
+        if err or updates is None:
+            return None, err
+        updated = store.update_doc(collection, doc_id, updates)
+    else:
+        from google.cloud import firestore as fs_mod
+
+        db = get_db()
+        ref = db.collection(collection).document(doc_id)
+        outcome: Dict[str, Any] = {"err": "", "prev": "", "doc": None}
+
+        @fs_mod.transactional
+        def _txn(transaction):
+            snap = ref.get(transaction=transaction)
+            if not snap.exists:
+                outcome["err"] = "Payout record not found"
+                return
+            current = snap.to_dict() or {}
+            current.setdefault("id", snap.id)
+            updates, err, prev_status = _compute_next(current)
+            if err or updates is None:
+                outcome["err"] = err
+                return
+            transaction.update(ref, updates)
+            outcome["prev"] = prev_status
+            outcome["doc"] = {**current, **updates}
+
+        _txn(db.transaction())
+        if outcome["err"]:
+            return None, outcome["err"]
+        store.invalidate_cache(f"col:{collection}")
+        store.invalidate_cache(f"doc:{collection}:{doc_id}")
+        updated = outcome["doc"]
+        prev_status = outcome["prev"]
+
+    if updated:
+        amt = int(updated.get("netAmount", updated.get("amount", 0)) or 0)
+        ref_code = updated.get("refCode") or doc_id
+        store.add_audit(
+            f"{actor} approved payout {ref_code} (₹{amt:,}) for server-side settlement",
+            admin_id=admin_uid,
+            action=action_name,
+            collection=collection,
+            doc_id=doc_id,
+            previous_status=prev_status,
+            new_status="approved_processing",
+            details={"amount": amt, "refCode": ref_code, "settlementStatus": "awaiting_gateway_settlement"},
+        )
+    return updated, ""
 
 
 @router.get("/summary")
@@ -20,24 +172,25 @@ def get_finance_summary(
     rules = settings_doc.get("financialRules", {})
     commission_rate = int(rules.get("defaultCommission", 12))
 
-    cols = store.list_collections_parallel(["transactions", "bookings"])
+    cols = store.list_collections_parallel(["transactions", "bookings", "payouts"])
     txs = filter_by_month(cols["transactions"], month)
     bookings = filter_by_month(cols["bookings"], month)
+    payouts = filter_by_month(cols["payouts"], month)
 
-    escrow_held = sum(int(b.get("escrowAmount", 0)) for b in bookings)
-    gross_booking_total = sum(int(b.get("totalAmount", 0)) for b in bookings)
+    escrow_held = sum(
+        int(b.get("escrowAmount", 0) or 0)
+        for b in bookings
+        if str(b.get("stage", "")).lower() not in ("completed", "cancelled", "returned")
+    )
+    gross_booking_total = sum(int(b.get("totalAmount", 0) or 0) for b in bookings)
     commission_earned = int(gross_booking_total * (commission_rate / 100.0))
 
-    pending_payouts = sum(
-        int(t.get("netAmount", 0))
-        for t in txs
-        if t.get("type") == "provider_payout" and t.get("status") in ("ready", "under_review")
-    )
-    ready_to_release = sum(
-        1 for t in txs if t.get("type") == "provider_payout" and t.get("status") == "ready"
-    )
+    _, payout_source = _resolve_payout_source({"payouts": payouts, "transactions": txs})
+    pending_items = [t for t in payout_source if str(t.get("status", "")).lower() in PENDING_PAYOUT_STATUSES]
+    pending_payouts = sum(int(t.get("netAmount", t.get("amount", 0)) or 0) for t in pending_items)
+    ready_to_release = len(pending_items)
     refunds_queue = sum(
-        int(t.get("netAmount", 0))
+        int(t.get("netAmount", 0) or 0)
         for t in txs
         if t.get("type") == "user_refund" and t.get("status") != "released"
     )
@@ -50,7 +203,7 @@ def get_finance_summary(
             "commissionEarned": commission_earned,
             "commissionGrowth": f"{commission_rate}% system fee" if month == "all" else f"Period: {month}",
             "escrowHeld": escrow_held,
-            "activeHolds": len(bookings),
+            "activeHolds": sum(1 for b in bookings if str(b.get("stage", "")).lower() not in ("completed", "cancelled", "returned")),
             "pendingPayouts": pending_payouts,
             "readyToRelease": ready_to_release,
             "refundsQueue": refunds_queue,
@@ -58,6 +211,52 @@ def get_finance_summary(
         },
         "rules": rules,
         "nextBatch": settings_doc.get("nextBatchSchedule", "Auto-scheduled 15th of month, 10:00 AM IST"),
+    }
+
+
+@router.get("/pending-batch")
+def get_pending_payout_batch(_admin: Dict = Depends(verify_admin_token)):
+    """Return pending provider payouts with payment verification checks and history."""
+    cols = store.list_collections_parallel(["payouts", "transactions", "bookings", "payments"])
+    source_col, source_items = _resolve_payout_source(cols)
+    bookings_by_id, bookings_by_code, payments_by_booking = _build_payout_lookups(cols)
+
+    batch_items = []
+    eligible_total = 0
+    for item in source_items:
+        st = str(item.get("status", "")).lower()
+        if st not in (PENDING_PAYOUT_STATUSES | {"approved_processing"}):
+            continue
+        eligible, block_reason, booking_status, payment_status = _verify_payout_eligibility(
+            item, bookings_by_id, bookings_by_code, payments_by_booking
+        )
+        amt = int(item.get("netAmount", item.get("amount", 0)) or 0)
+        if eligible:
+            eligible_total += amt
+        batch_items.append({
+            "id": item.get("id"),
+            "collection": source_col,
+            "refCode": item.get("refCode") or item.get("id"),
+            "recipientName": item.get("recipientName") or item.get("providerName") or "Provider",
+            "orderCode": item.get("orderCode") or item.get("bookingId") or "—",
+            "amount": amt,
+            "status": item.get("status", "pending"),
+            "settlementStatus": item.get("settlementStatus", ""),
+            "bookingStatus": booking_status,
+            "paymentStatus": payment_status,
+            "eligible": eligible,
+            "blockReason": block_reason,
+            "approvedBy": item.get("approvedBy", ""),
+            "approvedAt": item.get("approvedAt", ""),
+            "payoutHistory": item.get("payoutHistory", []),
+        })
+
+    return {
+        "sourceCollection": source_col,
+        "items": batch_items,
+        "eligibleCount": sum(1 for x in batch_items if x["eligible"]),
+        "eligibleTotal": eligible_total,
+        "gatewayConfigured": False,
     }
 
 
@@ -77,7 +276,9 @@ def list_transactions(
     elif tab == "user_refunds":
         items = [t for t in items if t.get("type") == "user_refund"]
 
-    if status != "all":
+    if status == "pending":
+        items = [t for t in items if str(t.get("status", "")).lower() in ("pending", "ready")]
+    elif status != "all":
         items = [t for t in items if t.get("status") == status]
 
     if search:
@@ -91,36 +292,127 @@ def list_transactions(
     return paginate_items(items, page=page, limit=limit)
 
 
+@router.post("/payouts/{payout_id}/approve")
+def approve_single_payout(
+    payout_id: str,
+    admin: Dict = Depends(require_roles(["finance_ops"])),
+):
+    """Idempotently approve a single provider payout after verifying linked payment/booking."""
+    cols = store.list_collections_parallel(["payouts", "transactions", "bookings", "payments"])
+    source_col = "payouts" if any(p.get("id") == payout_id for p in cols["payouts"]) else "transactions"
+    bookings_by_id, bookings_by_code, payments_by_booking = _build_payout_lookups(cols)
+
+    updated, err = _approve_payout_doc(
+        source_col,
+        payout_id,
+        admin,
+        "payout_approve",
+        bookings_by_id,
+        bookings_by_code,
+        payments_by_booking,
+    )
+    if err:
+        code = 404 if "not found" in err.lower() else 409
+        raise HTTPException(status_code=code, detail=err)
+    return updated
+
+
 @router.post("/transactions/{tx_id}/action")
 def transaction_action(
     tx_id: str,
     payload: TransactionActionRequest,
-    _admin: Dict = Depends(require_roles(["finance_ops"])),
+    admin: Dict = Depends(require_roles(["finance_ops"])),
 ):
     tx = store.get_doc("transactions", tx_id)
     if not tx:
         raise HTTPException(status_code=404, detail="Transaction not found")
+    actor = str(admin.get("email") or admin.get("uid") or "admin")
+    admin_uid = str(admin.get("uid") or actor)
+    prev_status = str(tx.get("status", ""))
+
+    if tx.get("type") == "provider_payout" and payload.action == "release":
+        # Never mark provider payout completed simply on admin click; run verified approval flow.
+        cols = store.list_collections_parallel(["bookings", "payments"])
+        bookings_by_id, bookings_by_code, payments_by_booking = _build_payout_lookups(cols)
+        updated, err = _approve_payout_doc(
+            "transactions",
+            tx_id,
+            admin,
+            "payout_approve",
+            bookings_by_id,
+            bookings_by_code,
+            payments_by_booking,
+            note=payload.note or "",
+        )
+        if err:
+            raise HTTPException(status_code=409, detail=err)
+        return updated
+
     status_map = {
         "release": "released",
         "hold": "held",
         "refund": "released",
         "inspect": "under_review",
     }
-    updated = store.update_doc("transactions", tx_id, {"status": status_map[payload.action]})
-    store.add_audit(f"Escrow ₹{tx['netAmount']:,} {payload.action} ({tx['refCode']})")
+    new_status = status_map[payload.action]
+    updated = store.update_doc("transactions", tx_id, {"status": new_status, "updatedAt": now_iso()})
+    store.add_audit(
+        f"{actor} updated escrow ₹{int(tx.get('netAmount', 0) or 0):,} {payload.action} ({tx.get('refCode', tx_id)})",
+        admin_id=admin_uid,
+        action=f"tx_{payload.action}",
+        collection="transactions",
+        doc_id=tx_id,
+        previous_status=prev_status,
+        new_status=new_status,
+    )
     return updated
 
 
 @router.post("/batch-payout")
-def process_batch_payouts(_admin: Dict = Depends(require_roles(["finance_ops"]))):
-    items = store.list_collection("transactions")
-    released = 0
-    for t in items:
-        if t.get("status") == "ready":
-            store.update_doc("transactions", t["id"], {"status": "released"})
-            released += 1
-    store.add_audit(f"Processed batch payout for {released} ready items")
-    return {"released": released}
+def process_batch_payouts(admin: Dict = Depends(require_roles(["finance_ops"]))):
+    """Approve eligible pending provider payouts atomically without prematurely marking them paid."""
+    cols = store.list_collections_parallel(["payouts", "transactions", "bookings", "payments"])
+    source_col, source_items = _resolve_payout_source(cols)
+    bookings_by_id, bookings_by_code, payments_by_booking = _build_payout_lookups(cols)
+
+    approved = 0
+    skipped = 0
+    total_amount = 0
+    for item in source_items:
+        st = str(item.get("status", "")).lower()
+        if st not in PENDING_PAYOUT_STATUSES:
+            continue
+        updated, err = _approve_payout_doc(
+            source_col,
+            str(item["id"]),
+            admin,
+            "payout_batch_approve",
+            bookings_by_id,
+            bookings_by_code,
+            payments_by_booking,
+        )
+        if updated and not err:
+            approved += 1
+            total_amount += int(updated.get("netAmount", updated.get("amount", 0)) or 0)
+        else:
+            skipped += 1
+
+    actor = str(admin.get("email") or admin.get("uid") or "admin")
+    store.add_audit(
+        f"{actor} submitted payout batch: {approved} approved for processing, {skipped} skipped (₹{total_amount:,})",
+        admin_id=str(admin.get("uid") or actor),
+        action="payout_batch_submit",
+        collection=source_col,
+        new_status="approved_processing",
+        details={"approved": approved, "skipped": skipped, "totalAmount": total_amount},
+    )
+    return {
+        "approved": approved,
+        "released": 0,
+        "skipped": skipped,
+        "totalAmount": total_amount,
+        "settlementStatus": "awaiting_gateway_settlement",
+    }
 
 
 @router.patch("/rules")

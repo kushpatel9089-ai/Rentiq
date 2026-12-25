@@ -957,8 +957,38 @@ class DataStore:
         }
         return self.set_doc("app_config", "public", public_payload, merge=True)
 
-    def add_audit(self, message: str) -> None:
-        entry = {"id": f"log_{uuid.uuid4().hex[:6]}", "message": message, "ago": "just now", "createdAt": now_iso()}
+    def add_audit(
+        self,
+        message: str,
+        *,
+        admin_id: Optional[str] = None,
+        action: Optional[str] = None,
+        collection: Optional[str] = None,
+        doc_id: Optional[str] = None,
+        previous_status: Optional[str] = None,
+        new_status: Optional[str] = None,
+        details: Optional[Dict[str, Any]] = None,
+    ) -> None:
+        entry: Dict[str, Any] = {
+            "id": f"log_{uuid.uuid4().hex[:8]}",
+            "message": message,
+            "ago": "just now",
+            "createdAt": now_iso(),
+        }
+        if admin_id:
+            entry["adminId"] = admin_id
+        if action:
+            entry["action"] = action
+        if collection:
+            entry["collection"] = collection
+        if doc_id:
+            entry["docId"] = doc_id
+        if previous_status is not None:
+            entry["previousStatus"] = previous_status
+        if new_status is not None:
+            entry["newStatus"] = new_status
+        if details:
+            entry["details"] = details
         if self.is_demo:
             self._memory.setdefault("audit_logs", []).insert(0, entry)
         else:

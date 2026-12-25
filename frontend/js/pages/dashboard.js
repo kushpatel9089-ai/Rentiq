@@ -41,11 +41,24 @@ renderHeader({
 
 let chartInstance = null;
 
+function formatCompactINR(val) {
+  const n = Number(val || 0);
+  if (n >= 10000000) return `₹${(n / 10000000).toFixed(1).replace(/\.0$/, '')}Cr`;
+  if (n >= 100000) return `₹${(n / 100000).toFixed(1).replace(/\.0$/, '')}L`;
+  if (n >= 1000) return `₹${(n / 1000).toFixed(1).replace(/\.0$/, '')}k`;
+  return `₹${n}`;
+}
+
 function renderChart(chartData) {
   if (!window.Chart) return;
   const chartBox = document.querySelector('.chart-box');
-  const totalSum = [...(chartData.userRevenue || []), ...(chartData.providerPayouts || []), ...(chartData.escrowHeld || [])]
-    .reduce((a, b) => a + Number(b || 0), 0);
+  const canvas = document.getElementById('revenueChart');
+  if (!canvas) return;
+  const totalSum = [
+    ...(chartData.userRevenue || []),
+    ...(chartData.providerPayouts || []),
+    ...(chartData.escrowHeld || []),
+  ].reduce((a, b) => a + Number(b || 0), 0);
 
   let emptyEl = document.getElementById('chartEmptyState');
   if (totalSum === 0) {
@@ -53,99 +66,145 @@ function renderChart(chartData) {
       chartInstance.destroy();
       chartInstance = null;
     }
+    canvas.style.visibility = 'hidden';
     if (!emptyEl && chartBox) {
       emptyEl = document.createElement('div');
       emptyEl.id = 'chartEmptyState';
       emptyEl.className = 'empty-state';
-      emptyEl.style.paddingTop = '85px';
-      emptyEl.textContent = 'No data yet for this period.';
+      emptyEl.style.cssText = 'position:absolute;inset:0;display:flex;align-items:center;justify-content:center;color:var(--text-muted);font-size:13px;';
+      emptyEl.textContent = 'No booking or revenue data yet for this period.';
       chartBox.appendChild(emptyEl);
     }
-    if (emptyEl) emptyEl.style.display = 'block';
+    if (emptyEl) emptyEl.style.display = 'flex';
     return;
   }
+  canvas.style.visibility = 'visible';
   if (emptyEl) emptyEl.style.display = 'none';
 
-  const ctx = document.getElementById('revenueChart').getContext('2d');
+  const datasets = [
+    {
+      label: 'User Revenue',
+      data: chartData.userRevenue || [],
+      backgroundColor: '#1945E6',
+      hoverBackgroundColor: '#087BFF',
+      borderRadius: 6,
+      borderSkipped: false,
+      maxBarThickness: 22,
+      categoryPercentage: 0.72,
+      barPercentage: 0.86,
+    },
+    {
+      label: 'Provider Payouts',
+      data: chartData.providerPayouts || [],
+      backgroundColor: '#169150',
+      hoverBackgroundColor: '#1EA961',
+      borderRadius: 6,
+      borderSkipped: false,
+      maxBarThickness: 22,
+      categoryPercentage: 0.72,
+      barPercentage: 0.86,
+    },
+    {
+      label: 'Escrow Held',
+      data: chartData.escrowHeld || [],
+      backgroundColor: '#8A2BE1',
+      hoverBackgroundColor: '#A04BFF',
+      borderRadius: 6,
+      borderSkipped: false,
+      maxBarThickness: 22,
+      categoryPercentage: 0.72,
+      barPercentage: 0.86,
+    },
+  ];
+
+  const ctx = canvas.getContext('2d');
   if (chartInstance) {
-    chartInstance.data.labels = chartData.labels;
-    chartInstance.data.datasets[0].data = chartData.userRevenue;
-    chartInstance.data.datasets[1].data = chartData.providerPayouts;
-    chartInstance.data.datasets[2].data = chartData.escrowHeld;
-    chartInstance.data.datasets[3].data = chartData.userRevenue;
-    chartInstance.data.datasets[4].data = chartData.providerPayouts;
+    chartInstance.data.labels = chartData.labels || [];
+    chartInstance.data.datasets.forEach((ds, i) => {
+      ds.data = datasets[i].data;
+    });
     chartInstance.update();
     return;
   }
 
   chartInstance = new window.Chart(ctx, {
+    type: 'bar',
     data: {
-      labels: chartData.labels,
-      datasets: [
-        {
-          type: 'bar',
-          label: 'User Revenue',
-          data: chartData.userRevenue,
-          backgroundColor: '#1945E6',
-          borderRadius: 6,
-          barPercentage: 0.65,
-        },
-        {
-          type: 'bar',
-          label: 'Provider Payouts',
-          data: chartData.providerPayouts,
-          backgroundColor: '#169150',
-          borderRadius: 6,
-          barPercentage: 0.65,
-        },
-        {
-          type: 'bar',
-          label: 'Escrow Held',
-          data: chartData.escrowHeld,
-          backgroundColor: '#8A2BE1',
-          borderRadius: 6,
-          barPercentage: 0.65,
-        },
-        {
-          type: 'line',
-          label: 'Revenue Trend',
-          data: chartData.userRevenue,
-          borderColor: '#0B1F5C',
-          borderWidth: 2,
-          tension: 0.4,
-          pointRadius: 0,
-        },
-        {
-          type: 'line',
-          label: 'Payout Trend',
-          data: chartData.providerPayouts,
-          borderColor: '#82D620',
-          borderWidth: 2,
-          tension: 0.4,
-          pointRadius: 0,
-        },
-      ],
+      labels: chartData.labels || [],
+      datasets,
     },
     options: {
       responsive: true,
       maintainAspectRatio: false,
-      plugins: { legend: { display: false } },
+      interaction: {
+        mode: 'index',
+        intersect: false,
+      },
+      animation: {
+        duration: 420,
+      },
+      plugins: {
+        legend: { display: false },
+        tooltip: {
+          enabled: true,
+          backgroundColor: '#080B35',
+          titleColor: '#FFFFFF',
+          bodyColor: '#F0F0FF',
+          borderColor: 'rgba(8, 123, 255, 0.35)',
+          borderWidth: 1,
+          padding: 11,
+          cornerRadius: 10,
+          displayColors: true,
+          boxPadding: 5,
+          callbacks: {
+            label(context) {
+              return ` ${context.dataset.label}: ${formatINR(context.parsed.y || 0)}`;
+            },
+          },
+        },
+      },
       scales: {
-        x: { grid: { display: false }, border: { display: false } },
+        x: {
+          grid: { display: false },
+          border: { color: '#DDE1EB' },
+          ticks: {
+            color: '#6B6B73',
+            font: { size: 11, weight: '500' },
+            maxRotation: 0,
+            autoSkip: true,
+            maxTicksLimit: 12,
+          },
+        },
         y: {
           beginAtZero: true,
-          grid: { color: '#F1F5F9' },
-          border: { display: false },
-          ticks: { display: false },
+          grid: {
+            color: '#ECEEF5',
+            drawTicks: false,
+          },
+          border: { display: false, dash: [4, 4] },
+          ticks: {
+            color: '#6B6B73',
+            font: { size: 11 },
+            padding: 8,
+            maxTicksLimit: 6,
+            callback(value) {
+              return formatCompactINR(value);
+            },
+          },
         },
       },
     },
   });
 }
 
-async function loadSummary() {
+async function loadSummary({ skipCache = false } = {}) {
+  const chartBox = document.querySelector('.chart-box');
+  if (chartBox) chartBox.style.opacity = '0.6';
   try {
-    const data = await apiFetch(`/dashboard/summary?range=${currentRange}&month=${currentMonth}`);
+    const data = await apiFetch(
+      `/dashboard/summary?range=${currentRange}&month=${currentMonth}`,
+      skipCache ? { skipCache: true } : undefined
+    );
     const k = data.kpis;
     document.getElementById('kpiRevenue').textContent = formatINR(k.totalRevenue);
     document.getElementById('kpiMom').textContent = k.revenueGrowthMom;
@@ -159,17 +218,28 @@ async function loadSummary() {
     renderChart(data.chart);
 
     const actionsEl = document.getElementById('pendingActionsList');
-    actionsEl.innerHTML = data.pendingActions
-      .map(
-        (act) => `
-        <div class="action-row">
-          <span>${escapeHtml(act.label)}</span>
-          <a href="${act.route}" class="btn btn-sm ${act.variant === 'dark' ? 'btn-dark' : 'btn-outline'}">${escapeHtml(act.cta)}</a>
-        </div>`
-      )
-      .join('');
+    const pendingList = data.pendingActions || [];
+    if (!pendingList.length) {
+      actionsEl.innerHTML = `<div class="empty-state" style="padding:18px 8px;">All caught up — no pending admin actions.</div>`;
+    } else {
+      actionsEl.innerHTML = pendingList
+        .map(
+          (act) => `
+          <div class="action-row" data-action-id="${escapeHtml(act.id || '')}">
+            <span>${escapeHtml(act.label)}</span>
+            <a href="${escapeHtml(act.route)}" class="btn btn-sm ${act.variant === 'dark' ? 'btn-dark' : 'btn-outline'}">${escapeHtml(act.cta)}</a>
+          </div>`
+        )
+        .join('');
+    }
   } catch (err) {
+    const actionsEl = document.getElementById('pendingActionsList');
+    if (actionsEl && !actionsEl.children.length) {
+      actionsEl.innerHTML = `<div class="empty-state" style="color:var(--status-rejected-text);padding:16px 8px;">Could not load pending actions.</div>`;
+    }
     showToast(err.message, 'error');
+  } finally {
+    if (chartBox) chartBox.style.opacity = '1';
   }
 }
 
@@ -398,8 +468,12 @@ document.getElementById('dashboardMonthSelect').addEventListener('change', (e) =
 document.getElementById('rangeTabs').addEventListener('click', (e) => {
   const btn = e.target.closest('.pill-tab');
   if (!btn) return;
-  document.querySelectorAll('#rangeTabs .pill-tab').forEach((b) => b.classList.remove('active'));
+  document.querySelectorAll('#rangeTabs .pill-tab').forEach((b) => {
+    b.classList.remove('active');
+    b.setAttribute('aria-pressed', 'false');
+  });
   btn.classList.add('active');
+  btn.setAttribute('aria-pressed', 'true');
   currentRange = btn.dataset.range;
   loadSummary();
 });

@@ -65,6 +65,8 @@ def list_products(
             or int(p.get("stock", 1) if p.get("stock") is not None else 1) <= 0
             or str(p.get("status", "")).lower() in ("paused", "taken_down")
         ]
+    elif status == "pending_review":
+        items = [p for p in items if str(p.get("status", "")).lower() in ("pending_review", "flagged")]
     elif status != "all":
         items = [p for p in items if p.get("status") == status]
     if search:
@@ -143,9 +145,13 @@ def update_product(product_id: str, payload: ProductUpdate, _admin: Dict = Depen
 def approve_or_reject_product(
     product_id: str,
     payload: AdminProductApproveRequest,
-    _admin: Dict = Depends(require_roles(["kyc_officer"])),
+    admin: Dict = Depends(require_roles(["kyc_officer"])),
 ):
     """Approve or reject a pending provider listing and notify the provider via FCM."""
+    existing = store.get_doc("products", product_id)
+    if not existing:
+        raise HTTPException(status_code=404, detail="Product not found")
+    prev_status = str(existing.get("status", "pending_review"))
     status_val = "live" if payload.approved else "taken_down"
     updates: Dict = {
         "status": status_val,
@@ -158,8 +164,7 @@ def approve_or_reject_product(
         updates["flagReason"] = ""
 
     updated = store.update_doc("products", product_id, updates)
-    if not updated:
-        raise HTTPException(status_code=404, detail="Product not found")
+    actor = str(admin.get("email") or admin.get("uid") or "admin")
 
     create_and_push_notification(
         recipient_uid=str(updated.get("providerId", "")),
@@ -174,7 +179,15 @@ def approve_or_reject_product(
         target_route="/listings",
         ref_id=product_id,
     )
-    store.add_audit(f"{'Approved' if payload.approved else 'Rejected'} product '{updated['title']}'")
+    store.add_audit(
+        f"{actor} {'approved' if payload.approved else 'rejected'} product '{updated['title']}'",
+        admin_id=str(admin.get("uid") or actor),
+        action="listing_approve" if payload.approved else "listing_reject",
+        collection="products",
+        doc_id=product_id,
+        previous_status=prev_status,
+        new_status=status_val,
+    )
     return updated
 
 

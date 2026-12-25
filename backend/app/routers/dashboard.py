@@ -18,20 +18,36 @@ def _parse_dt(iso_str: str) -> datetime:
         return datetime.now(IST)
 
 
+def _booking_money(b: Dict[str, Any], commission_pct: float):
+    tot = int(b.get("totalAmount", 0) or 0)
+    esc = int(b.get("escrowAmount", b.get("depositAmount", 0)) or 0)
+    if b.get("providerPayout") is not None:
+        payout = max(0, int(b.get("providerPayout") or 0))
+    elif b.get("platformCommission") is not None:
+        payout = max(0, tot - esc - int(b.get("platformCommission") or 0))
+    else:
+        net_rent = max(0, tot - esc)
+        payout = int(net_rent * (1.0 - commission_pct / 100.0))
+    return tot, payout, esc
+
+
 def _build_dynamic_chart(bookings: List[Dict[str, Any]], rng: str, month: str, commission_pct: float) -> Dict[str, Any]:
-    """Compute chart bars/lines directly from Firestore bookings in IST."""
+    """Compute grouped bar chart buckets directly from Firestore bookings in IST."""
     now = datetime.now(IST)
     if month != "all":
-        labels = ["Week 1", "Week 2", "Week 3", "Week 4"]
-        buckets = [[0, 0, 0] for _ in range(4)]
+        labels = ["Week 1", "Week 2", "Week 3", "Week 4", "Week 5"]
+        buckets = [[0, 0, 0] for _ in range(5)]
         for b in bookings:
             dt = _parse_dt(b.get("createdAt", ""))
-            w = min(3, max(0, (dt.day - 1) // 7))
-            tot = int(b.get("totalAmount", 0))
-            esc = int(b.get("escrowAmount", 0))
+            w = min(4, max(0, (dt.day - 1) // 7))
+            tot, payout, esc = _booking_money(b, commission_pct)
             buckets[w][0] += tot
-            buckets[w][1] += int(tot * (1.0 - commission_pct / 100.0))
+            buckets[w][1] += payout
             buckets[w][2] += esc
+        # Trim empty Week 5 if month has <= 28 days or Week 5 has no entries
+        if sum(buckets[4]) == 0:
+            labels = labels[:4]
+            buckets = buckets[:4]
         return {
             "labels": labels,
             "userRevenue": [x[0] for x in buckets],
@@ -41,15 +57,14 @@ def _build_dynamic_chart(bookings: List[Dict[str, Any]], rng: str, month: str, c
 
     if rng == "7d":
         days = [(now - timedelta(days=i)).date() for i in range(6, -1, -1)]
-        labels = [d.strftime("%a") for d in days]
+        labels = [d.strftime("%d %b") for d in days]
         buckets = {d: [0, 0, 0] for d in days}
         for b in bookings:
             d = _parse_dt(b.get("createdAt", "")).date()
             if d in buckets:
-                tot = int(b.get("totalAmount", 0))
-                esc = int(b.get("escrowAmount", 0))
+                tot, payout, esc = _booking_money(b, commission_pct)
                 buckets[d][0] += tot
-                buckets[d][1] += int(tot * (1.0 - commission_pct / 100.0))
+                buckets[d][1] += payout
                 buckets[d][2] += esc
         return {
             "labels": labels,
@@ -59,39 +74,49 @@ def _build_dynamic_chart(bookings: List[Dict[str, Any]], rng: str, month: str, c
         }
 
     if rng == "1y":
-        labels = ["Q1", "Q2", "Q3", "Q4"]
-        buckets = [[0, 0, 0] for _ in range(4)]
+        # Rolling last 12 months ending current IST month
+        ym_list = []
+        y, m = now.year, now.month
+        for _ in range(12):
+            ym_list.append((y, m))
+            m -= 1
+            if m == 0:
+                m = 12
+                y -= 1
+        ym_list.reverse()
+        labels = [datetime(yr, mo, 1).strftime("%b %y") for yr, mo in ym_list]
+        buckets = {ym: [0, 0, 0] for ym in ym_list}
         for b in bookings:
             dt = _parse_dt(b.get("createdAt", ""))
-            q = (dt.month - 1) // 3
-            tot = int(b.get("totalAmount", 0))
-            esc = int(b.get("escrowAmount", 0))
-            buckets[q][0] += tot
-            buckets[q][1] += int(tot * (1.0 - commission_pct / 100.0))
-            buckets[q][2] += esc
+            key = (dt.year, dt.month)
+            if key in buckets:
+                tot, payout, esc = _booking_money(b, commission_pct)
+                buckets[key][0] += tot
+                buckets[key][1] += payout
+                buckets[key][2] += esc
         return {
             "labels": labels,
-            "userRevenue": [x[0] for x in buckets],
-            "providerPayouts": [x[1] for x in buckets],
-            "escrowHeld": [x[2] for x in buckets],
+            "userRevenue": [buckets[ym][0] for ym in ym_list],
+            "providerPayouts": [buckets[ym][1] for ym in ym_list],
+            "escrowHeld": [buckets[ym][2] for ym in ym_list],
         }
 
-    # Default 30d / 12-month view
-    month_names = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"]
-    buckets = [[0, 0, 0] for _ in range(12)]
+    # Default 30d: exact last 30 calendar days ending today (IST)
+    days = [(now - timedelta(days=i)).date() for i in range(29, -1, -1)]
+    labels = [d.strftime("%d %b") for d in days]
+    buckets = {d: [0, 0, 0] for d in days}
     for b in bookings:
-        dt = _parse_dt(b.get("createdAt", ""))
-        m_idx = dt.month - 1
-        tot = int(b.get("totalAmount", 0))
-        esc = int(b.get("escrowAmount", 0))
-        buckets[m_idx][0] += tot
-        buckets[m_idx][1] += int(tot * (1.0 - commission_pct / 100.0))
-        buckets[m_idx][2] += esc
+        d = _parse_dt(b.get("createdAt", "")).date()
+        if d in buckets:
+            tot, payout, esc = _booking_money(b, commission_pct)
+            buckets[d][0] += tot
+            buckets[d][1] += payout
+            buckets[d][2] += esc
     return {
-        "labels": month_names,
-        "userRevenue": [x[0] for x in buckets],
-        "providerPayouts": [x[1] for x in buckets],
-        "escrowHeld": [x[2] for x in buckets],
+        "labels": labels,
+        "userRevenue": [buckets[d][0] for d in days],
+        "providerPayouts": [buckets[d][1] for d in days],
+        "escrowHeld": [buckets[d][2] for d in days],
     }
 
 
@@ -124,11 +149,15 @@ def get_dashboard_summary(
     )
     active_rentals = sum(1 for b in bookings if b.get("stage") in ("in_use", "out_for_delivery", "qr_verified", "overdue"))
     verified_providers = sum(1 for p in providers if p.get("status") == "live")
-    pending_kyc_providers = sum(1 for p in providers if p.get("kycStatus") in ("kyc_pending", "under_review", "pending"))
-    review_listings = sum(1 for p in products if p.get("status") in ("pending_review", "flagged"))
+    pending_kyc_providers = sum(
+        1 for p in providers
+        if p.get("kycStatus") in ("kyc_pending", "under_review", "pending") or p.get("status") == "pending"
+    )
+    review_listings = sum(1 for p in products if str(p.get("status", "")).lower() in ("pending_review", "flagged"))
     open_disputes = sum(1 for d in disputes if d.get("status") != "resolved")
     payout_source = payouts if payouts else [t for t in txs if t.get("type") == "provider_payout"]
-    payout_batch_total = sum(int(t.get("netAmount", t.get("amount", 0)) or 0) for t in payout_source if t.get("status") in ("ready", "pending"))
+    payout_batch_items = [t for t in payout_source if str(t.get("status", "")).lower() in ("ready", "pending")]
+    payout_batch_total = sum(int(t.get("netAmount", t.get("amount", 0)) or 0) for t in payout_batch_items)
 
     return {
         "kpis": {
@@ -143,10 +172,39 @@ def get_dashboard_summary(
         },
         "chart": _build_dynamic_chart(bookings, range, month, commission_pct),
         "pendingActions": [
-            {"id": "act_kyc", "label": f"{pending_kyc_providers} Provider KYC Applications", "cta": "Review", "route": "providers.html", "variant": "dark"},
-            {"id": "act_flag", "label": f"{review_listings} Listings Under Review", "cta": "Inspect", "route": "listings.html", "variant": "outline"},
-            {"id": "act_disp", "label": f"{open_disputes} Open Disputes", "cta": "Resolve", "route": "disputes.html", "variant": "outline"},
-            {"id": "act_pay", "label": f"₹{payout_batch_total:,} Payout Batch", "cta": "Approve", "route": "finance.html", "variant": "dark"},
+            {
+                "id": "act_kyc",
+                "label": f"{pending_kyc_providers} Provider KYC Applications",
+                "count": pending_kyc_providers,
+                "cta": "Review",
+                "route": "providers.html?tab=kyc_queue",
+                "variant": "dark",
+            },
+            {
+                "id": "act_flag",
+                "label": f"{review_listings} Listings Under Review",
+                "count": review_listings,
+                "cta": "Inspect",
+                "route": "listings.html?status=pending_review",
+                "variant": "outline",
+            },
+            {
+                "id": "act_disp",
+                "label": f"{open_disputes} Open Disputes",
+                "count": open_disputes,
+                "cta": "Resolve",
+                "route": "disputes.html?status=unresolved",
+                "variant": "outline",
+            },
+            {
+                "id": "act_pay",
+                "label": f"₹{payout_batch_total:,} Payout Batch",
+                "count": len(payout_batch_items),
+                "amount": payout_batch_total,
+                "cta": "Approve",
+                "route": "finance.html?tab=provider_payouts&openBatch=1",
+                "variant": "dark",
+            },
         ],
         "badges": {
             "liveOrders": len(bookings),

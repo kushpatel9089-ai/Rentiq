@@ -414,3 +414,103 @@ def test_products_available_and_not_available_filter():
         assert avail_ids.isdisjoint(unavail_ids)
     finally:
         store.delete_doc("products", created["id"])
+
+
+def test_chart_ranges_and_pending_admin_actions_e2e():
+    from app.services.store import store
+
+    # 1. Chart ranges return exact expected bucket counts (7d=7, 30d=30, 1y=12)
+    r7 = client.get("/api/v1/dashboard/summary?range=7d", headers=AUTH_HEADERS)
+    r30 = client.get("/api/v1/dashboard/summary?range=30d", headers=AUTH_HEADERS)
+    r1y = client.get("/api/v1/dashboard/summary?range=1y", headers=AUTH_HEADERS)
+    assert r7.status_code == 200 and len(r7.json()["chart"]["labels"]) == 7
+    assert r30.status_code == 200 and len(r30.json()["chart"]["labels"]) == 30
+    assert r1y.status_code == 200 and len(r1y.json()["chart"]["labels"]) == 12
+
+    actions = {a["id"]: a for a in r30.json()["pendingActions"]}
+    assert "tab=kyc_queue" in actions["act_kyc"]["route"]
+    assert "status=pending_review" in actions["act_flag"]["route"]
+    assert "status=unresolved" in actions["act_disp"]["route"]
+    assert "openBatch=1" in actions["act_pay"]["route"]
+
+    # 2. Provider KYC approve & reject with structured audit logs
+    prv = store.create_doc(
+        "providers",
+        {"businessName": "Audit Test Rentals", "ownerName": "Test Owner", "kycStatus": "kyc_pending", "status": "pending"},
+        doc_id="PRV-TEST-KYC",
+    )
+    try:
+        rej_empty = client.post(f"/api/v1/providers/{prv['id']}/kyc-reject", headers=AUTH_HEADERS, json={"reason": ""})
+        assert rej_empty.status_code == 400
+        rej_ok = client.post(f"/api/v1/providers/{prv['id']}/kyc-reject", headers=AUTH_HEADERS, json={"reason": "Blurry GSTIN"})
+        assert rej_ok.status_code == 200 and rej_ok.json()["kycStatus"] == "rejected"
+        app_ok = client.post(f"/api/v1/providers/{prv['id']}/kyc-approve", headers=AUTH_HEADERS)
+        assert app_ok.status_code == 200 and app_ok.json()["kycStatus"] == "gstin_verified"
+        logs = store._memory.get("audit_logs", [])
+        assert any(l.get("action") == "provider_kyc_approve" and l.get("docId") == prv["id"] and l.get("previousStatus") == "rejected" for l in logs)
+    finally:
+        store.delete_doc("providers", prv["id"])
+
+    # 3. Listing review includes flagged under pending_review and writes audit logs
+    prod = store.create_doc(
+        "products",
+        {"title": "Flagged Review Item", "sku": "FLG-1", "pricePerDay": 250, "depositAmount": 500, "status": "flagged"},
+        doc_id="PRD-TEST-FLAG",
+    )
+    try:
+        lst = client.get("/api/v1/products?status=pending_review&limit=50", headers=AUTH_HEADERS)
+        assert any(p["id"] == prod["id"] for p in lst.json()["items"])
+        ap = client.patch(f"/api/v1/admin/products/{prod['id']}/approve", headers=AUTH_HEADERS, json={"approved": True})
+        assert ap.status_code == 200 and ap.json()["status"] == "live"
+        logs = store._memory.get("audit_logs", [])
+        assert any(l.get("action") == "listing_approve" and l.get("docId") == prod["id"] and l.get("previousStatus") == "flagged" for l in logs)
+    finally:
+        store.delete_doc("products", prod["id"])
+
+    # 4. Dispute unresolved filter + resolve writes resolvedBy/resolvedAt/audit
+    disp = store.create_doc(
+        "disputes",
+        {"orderCode": "#TEST-DISP", "productTitle": "Camera", "userName": "U", "providerName": "P", "reason": "Late", "claimAmount": 500, "escrowHeld": 1000, "status": "investigating"},
+        doc_id="DSP-TEST-1",
+    )
+    try:
+        unres = client.get("/api/v1/disputes?status=unresolved&limit=50", headers=AUTH_HEADERS)
+        assert any(d["id"] == disp["id"] for d in unres.json()["items"])
+        res = client.patch(
+            f"/api/v1/disputes/{disp['id']}/resolve",
+            headers=AUTH_HEADERS,
+            json={"status": "resolved", "resolution": "Partial refund settled.", "refundAmount": 250},
+        )
+        assert res.status_code == 200 and res.json()["status"] == "resolved" and res.json().get("resolvedAt")
+    finally:
+        store.delete_doc("disputes", disp["id"])
+
+    # 5. Payout batch verification, duplicate-approval prevention, and never prematurely completed
+    tx = store.create_doc(
+        "transactions",
+        {
+            "refCode": "TX-PAY-TEST",
+            "type": "provider_payout",
+            "recipientName": "Test Provider",
+            "orderCode": "#TEST-ORD",
+            "netAmount": 1200,
+            "status": "ready",
+        },
+        doc_id="TX-TEST-PAY-1",
+    )
+    try:
+        batch = client.get("/api/v1/finance/pending-batch", headers=AUTH_HEADERS)
+        assert batch.status_code == 200
+        assert any(x["id"] == tx["id"] and x["eligible"] is True for x in batch.json()["items"])
+
+        ap1 = client.post(f"/api/v1/finance/payouts/{tx['id']}/approve", headers=AUTH_HEADERS)
+        assert ap1.status_code == 200
+        assert ap1.json()["status"] == "approved_processing"
+        assert ap1.json()["settlementStatus"] == "awaiting_gateway_settlement"
+        assert len(ap1.json().get("payoutHistory", [])) == 1
+
+        # Second approval attempt MUST be rejected (409)
+        ap2 = client.post(f"/api/v1/finance/payouts/{tx['id']}/approve", headers=AUTH_HEADERS)
+        assert ap2.status_code == 409
+    finally:
+        store.delete_doc("transactions", tx["id"])

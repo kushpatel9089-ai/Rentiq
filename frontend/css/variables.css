@@ -14,14 +14,21 @@
   --brand-lime: #9AFD00;
   --brand-pink: #FF385E;
 
-  /* Login Screen Tokens */
-  --login-left-bg: linear-gradient(155deg, #283C80 0%, #0B1F5C 42%, #041034 100%);
-  --login-right-bg: #F5F6F8;
+  /* Login Screen Tokens (Reference Redesign Palette) */
+  --login-navy: #080B35;
+  --login-deep-blue: #102B8F;
+  --login-electric-blue: #087BFF;
+  --login-purple: #8B20FF;
+  --login-cyan: #00D9FF;
+  --login-white: #FFFFFF;
+  --login-lavender: #F0F0FF;
+  --login-left-bg: linear-gradient(145deg, #080B35 0%, #102B8F 52%, #080B35 100%);
+  --login-right-bg: linear-gradient(160deg, #102B8F 0%, #3F3BC9 48%, #6D4AFF 100%);
   --login-dark-card: rgba(255, 255, 255, 0.08);
   --login-mint-card: #E0F8EA;
   --login-lav-card: #E9D9FD;
-  --login-btn-dark: #1844E8;
-  --login-badge-lav: #E8EEFF;
+  --login-btn-dark: linear-gradient(90deg, #8B20FF 0%, #087BFF 100%);
+  --login-badge-lav: #E5E7FF;
   --login-badge-mint: #E0F8EA;
 
   /* Surfaces & Neutrals (matches AppColors.pageBg / surface / surfaceTile) */
