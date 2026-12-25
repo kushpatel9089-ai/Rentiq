@@ -620,7 +620,19 @@ button {
 .pagination {
   display: inline-flex;
   align-items: center;
+  flex-wrap: wrap;
   gap: 4px;
+}
+
+.page-ellipsis {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 24px;
+  height: 28px;
+  font-size: 12px;
+  color: var(--text-muted);
+  user-select: none;
 }
 
 .page-btn {

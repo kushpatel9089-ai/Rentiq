@@ -1,6 +1,7 @@
 import { apiFetch, getFirebaseAuth, requireAuth } from '../services/api.js';
 import { renderSidebar } from '../components/sidebar.js';
 import { renderHeader } from '../components/header.js';
+import { DEFAULT_PAGE_SIZE, paginateArray, renderPagination } from '../components/pagination.js';
 import { isModalOpen, openModal } from '../components/modal.js';
 import { showToast } from '../components/toast.js';
 import { escapeHtml, formatDateIST } from '../utils/format.js';
@@ -11,6 +12,8 @@ let audience = 'all_users';
 let sessionsUnsub = null;
 let sessionsPollTimer = null;
 let pendingSessionsItems = null;
+let sessionsPage = 1;
+let lastActiveSessions = [];
 
 renderSidebar('settings');
 renderHeader({
@@ -58,13 +61,23 @@ function renderSessionRows(items) {
   const activeItems = items
     .filter((s) => !s.revoked && (!s.expiresAt || Date.parse(s.expiresAt) > now))
     .sort((a, b) => String(b.lastActiveAt || '').localeCompare(String(a.lastActiveAt || '')));
+  lastActiveSessions = activeItems;
 
   if (!activeItems.length) {
     tbody.innerHTML = `<tr><td colspan="6" class="empty-state">No active sessions recorded.</td></tr>`;
+    renderPagination(document.getElementById('sessionsFooter'), {
+      page: 1,
+      totalPages: 1,
+      total: 0,
+      label: 'sessions',
+      onPageChange: () => {},
+    });
     return;
   }
+  const paged = paginateArray(activeItems, sessionsPage, DEFAULT_PAGE_SIZE);
+  sessionsPage = paged.page;
   const currentSid = localStorage.getItem('rentiq_session_id');
-  tbody.innerHTML = activeItems
+  tbody.innerHTML = paged.items
     .map((s) => `
       <tr>
         <td><strong>${escapeHtml(s.email || 'Admin')}</strong> ${s.id === currentSid ? '<span class="badge badge-success">Current</span>' : ''}</td>
@@ -88,6 +101,16 @@ function renderSessionRows(items) {
         showToast(err.message, 'error');
       }
     };
+  });
+  renderPagination(document.getElementById('sessionsFooter'), {
+    page: paged.page,
+    totalPages: paged.totalPages,
+    total: paged.total,
+    label: 'sessions',
+    onPageChange: (next) => {
+      sessionsPage = next;
+      renderSessionRows(lastActiveSessions);
+    },
   });
 }
 

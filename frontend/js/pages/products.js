@@ -1,7 +1,7 @@
 import { apiFetch, clearApiCache, getFirebaseAuth, requireAuth } from '../services/api.js';
 import { renderSidebar } from '../components/sidebar.js';
 import { renderHeader } from '../components/header.js';
-import { renderPagination } from '../components/pagination.js';
+import { DEFAULT_PAGE_SIZE, renderPagination } from '../components/pagination.js';
 import { renderStatusBadge } from '../components/badge.js';
 import { openDocViewer } from '../components/doc-viewer.js';
 import { openImageCropper } from '../components/image_cropper.js';
@@ -512,7 +512,7 @@ function renderTable() {
 async function loadProducts(skipCache = false) {
   try {
     const data = await apiFetch(
-      `/products?category=${encodeURIComponent(currentCategory)}&provider=${encodeURIComponent(currentProvider)}&status=${currentStatus}&sort=${currentSort}&search=${encodeURIComponent(currentSearch)}&page=${currentPage}&limit=10`,
+      `/products?category=${encodeURIComponent(currentCategory)}&provider=${encodeURIComponent(currentProvider)}&status=${currentStatus}&sort=${currentSort}&search=${encodeURIComponent(currentSearch)}&page=${currentPage}&limit=${DEFAULT_PAGE_SIZE}`,
       { skipCache }
     );
     productsList = data.items || [];

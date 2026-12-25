@@ -1,5 +1,6 @@
 import { apiFetch } from '../services/api.js';
 import { openModal } from '../components/modal.js';
+import { DEFAULT_PAGE_SIZE, paginateArray, renderPagination } from '../components/pagination.js';
 import { showToast } from '../components/toast.js';
 import { escapeHtml, formatDateIST, formatINR } from '../utils/format.js';
 
@@ -8,6 +9,8 @@ export function mountWithdrawalsPanel({ mountId }) {
   if (!host) return;
 
   let activeFilter = 'all';
+  let wdPage = 1;
+  let cachedWithdrawals = [];
 
   host.innerHTML = `
     <div class="card" style="margin-top:16px;">
@@ -39,19 +42,21 @@ export function mountWithdrawalsPanel({ mountId }) {
           <tbody id="withdrawalsQueueBody"></tbody>
         </table>
       </div>
+      <div class="table-footer" id="withdrawalsFooter"></div>
     </div>
   `;
 
-  async function loadWithdrawals(force = false) {
+  function renderWithdrawals() {
     const tbody = document.getElementById('withdrawalsQueueBody');
-    try {
-      const res = await apiFetch(`/admin/withdrawals?status=${encodeURIComponent(activeFilter)}`, force ? { noCache: true } : undefined);
-      const items = res.items || [];
-      if (!items.length) {
-        tbody.innerHTML = '<tr><td colspan="6" style="color:var(--text-muted);">No withdrawal requests in this status.</td></tr>';
-        return;
-      }
-      tbody.innerHTML = items.map((w) => {
+    const footer = document.getElementById('withdrawalsFooter');
+    if (!cachedWithdrawals.length) {
+      tbody.innerHTML = '<tr><td colspan="6" style="color:var(--text-muted);">No withdrawal requests in this status.</td></tr>';
+      renderPagination(footer, { page: 1, totalPages: 1, total: 0, label: 'withdrawals', onPageChange: () => {} });
+      return;
+    }
+    const paged = paginateArray(cachedWithdrawals, wdPage, DEFAULT_PAGE_SIZE);
+    wdPage = paged.page;
+    tbody.innerHTML = paged.items.map((w) => {
         const badge = w.status === 'completed'
           ? 'badge-success'
           : (w.status === 'failed' ? 'badge-danger' : 'badge-warning');
@@ -69,9 +74,27 @@ export function mountWithdrawalsPanel({ mountId }) {
         `;
       }).join('');
 
-      tbody.querySelectorAll('.wd-proc-btn').forEach((btn) => {
-        btn.onclick = () => openProcessModal(btn.dataset.id, btn.dataset.tx, btn.dataset.utr || '');
-      });
+    tbody.querySelectorAll('.wd-proc-btn').forEach((btn) => {
+      btn.onclick = () => openProcessModal(btn.dataset.id, btn.dataset.tx, btn.dataset.utr || '');
+    });
+    renderPagination(footer, {
+      page: paged.page,
+      totalPages: paged.totalPages,
+      total: paged.total,
+      label: 'withdrawals',
+      onPageChange: (next) => {
+        wdPage = next;
+        renderWithdrawals();
+      },
+    });
+  }
+
+  async function loadWithdrawals(force = false) {
+    const tbody = document.getElementById('withdrawalsQueueBody');
+    try {
+      const res = await apiFetch(`/admin/withdrawals?status=${encodeURIComponent(activeFilter)}`, force ? { noCache: true } : undefined);
+      cachedWithdrawals = res.items || [];
+      renderWithdrawals();
     } catch (err) {
       tbody.innerHTML = `<tr><td colspan="6" style="color:#DC2626;">${escapeHtml(err.message)}</td></tr>`;
     }
@@ -115,6 +138,7 @@ export function mountWithdrawalsPanel({ mountId }) {
       document.querySelectorAll('#wdFilterTabs .pill-tab').forEach((t) => t.classList.remove('active'));
       tab.classList.add('active');
       activeFilter = tab.dataset.st;
+      wdPage = 1;
       loadWithdrawals();
     };
   });

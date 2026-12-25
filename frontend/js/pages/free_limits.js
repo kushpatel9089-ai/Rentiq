@@ -1,10 +1,53 @@
 import { apiFetch, requireAuth } from '../services/api.js';
 import { renderSidebar } from '../components/sidebar.js';
 import { renderHeader } from '../components/header.js';
+import { DEFAULT_PAGE_SIZE, paginateArray, renderPagination } from '../components/pagination.js';
 import { showToast } from '../components/toast.js';
 import { escapeHtml } from '../utils/format.js';
 
 if (!requireAuth()) throw new Error('Unauthorized');
+
+let flaggedAiItems = [];
+let flaggedAiPage = 1;
+
+function renderFlaggedAiTable() {
+  const tbody = document.getElementById('flaggedAiBody');
+  const footer = document.getElementById('flaggedAiFooter');
+  if (!tbody) return;
+  if (!flaggedAiItems.length) {
+    tbody.innerHTML = '<tr><td colspan="4" class="empty-state">No thumbs-down reports yet.</td></tr>';
+    renderPagination(footer, {
+      page: 1,
+      totalPages: 1,
+      total: 0,
+      label: 'reports',
+      onPageChange: () => {},
+    });
+    return;
+  }
+  const paged = paginateArray(flaggedAiItems, flaggedAiPage, DEFAULT_PAGE_SIZE);
+  flaggedAiPage = paged.page;
+  tbody.innerHTML = paged.items
+    .map((f) => `
+      <tr>
+        <td>${escapeHtml(f.sessionId || '')}</td>
+        <td>${escapeHtml(f.messageId || '')}</td>
+        <td>${escapeHtml(f.comment || '—')}</td>
+        <td>${escapeHtml((f.createdAt || '').slice(0, 16).replace('T', ' '))}</td>
+      </tr>
+    `)
+    .join('');
+  renderPagination(footer, {
+    page: paged.page,
+    totalPages: paged.totalPages,
+    total: paged.total,
+    label: 'reports',
+    onPageChange: (next) => {
+      flaggedAiPage = next;
+      renderFlaggedAiTable();
+    },
+  });
+}
 
 renderSidebar('free-limits');
 renderHeader({
@@ -57,20 +100,8 @@ async function loadData() {
     document.getElementById('aiUserMin').value = lim.perUserPerMinute ?? 5;
     document.getElementById('aiPrompt').value = ai.systemPrompt || '';
 
-    const tbody = document.getElementById('flaggedAiBody');
-    const flagged = aiStats.flagged || [];
-    if (!flagged.length) {
-      tbody.innerHTML = '<tr><td colspan="4" class="empty-state">No thumbs-down reports yet.</td></tr>';
-    } else {
-      tbody.innerHTML = flagged.map((f) => `
-        <tr>
-          <td>${escapeHtml(f.sessionId || '')}</td>
-          <td>${escapeHtml(f.messageId || '')}</td>
-          <td>${escapeHtml(f.comment || '—')}</td>
-          <td>${escapeHtml((f.createdAt || '').slice(0, 16).replace('T', ' '))}</td>
-        </tr>
-      `).join('');
-    }
+    flaggedAiItems = aiStats.flagged || [];
+    renderFlaggedAiTable();
   } catch (err) {
     showToast(err.message || 'Failed to load free limits', 'error');
   }

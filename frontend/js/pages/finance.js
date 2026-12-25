@@ -1,7 +1,7 @@
 import { apiFetch, requireAuth } from '../services/api.js';
 import { renderSidebar } from '../components/sidebar.js';
 import { renderHeader } from '../components/header.js';
-import { renderPagination } from '../components/pagination.js';
+import { DEFAULT_PAGE_SIZE, renderPagination } from '../components/pagination.js';
 import { showToast } from '../components/toast.js';
 import { debounce, downloadCsvText, escapeHtml, formatINR, getLastNMonths } from '../utils/format.js';
 
@@ -65,7 +65,7 @@ function actionButtons(tx) {
 async function loadTransactions() {
   try {
     const data = await apiFetch(
-      `/finance/transactions?tab=${currentTab}&status=${currentStatus}&month=${currentMonth}&search=${encodeURIComponent(currentSearch)}&page=${currentPage}&limit=10`
+      `/finance/transactions?tab=${currentTab}&status=${currentStatus}&month=${currentMonth}&search=${encodeURIComponent(currentSearch)}&page=${currentPage}&limit=${DEFAULT_PAGE_SIZE}`
     );
     const tbody = document.getElementById('financeTableBody');
     if (!data.items.length) {

@@ -1,7 +1,7 @@
 import { apiFetch, getFirebaseAuth, requireAuth } from '../services/api.js';
 import { renderSidebar } from '../components/sidebar.js';
 import { renderHeader } from '../components/header.js';
-import { renderPagination } from '../components/pagination.js';
+import { DEFAULT_PAGE_SIZE, renderPagination } from '../components/pagination.js';
 import { renderKycBadge, renderStatusBadge } from '../components/badge.js';
 import { openDocViewer } from '../components/doc-viewer.js';
 import { openModal } from '../components/modal.js';
@@ -566,7 +566,7 @@ function renderTable() {
 async function loadUsers() {
   try {
     const data = await apiFetch(
-      `/users?tab=${currentTab}&sort=${currentSort}&search=${encodeURIComponent(currentSearch)}&page=${currentPage}&limit=10`
+      `/users?tab=${currentTab}&sort=${currentSort}&search=${encodeURIComponent(currentSearch)}&page=${currentPage}&limit=${DEFAULT_PAGE_SIZE}`
     );
     usersList = data.items;
     const k = data.kpis || {};

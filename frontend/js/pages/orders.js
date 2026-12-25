@@ -1,7 +1,7 @@
 import { apiFetch, requireAuth } from '../services/api.js';
 import { renderSidebar } from '../components/sidebar.js';
 import { renderHeader } from '../components/header.js';
-import { renderPagination } from '../components/pagination.js';
+import { DEFAULT_PAGE_SIZE, renderPagination } from '../components/pagination.js';
 import { openModal } from '../components/modal.js';
 import { showToast } from '../components/toast.js';
 import { escapeHtml, formatDateIST, formatINR } from '../utils/format.js';
@@ -352,7 +352,7 @@ function renderTable() {
 async function loadOrders() {
   try {
     const data = await apiFetch(
-      `/bookings?tab=${currentTab}&search=${encodeURIComponent(currentSearch)}&page=${currentPage}&limit=10`
+      `/bookings?tab=${currentTab}&search=${encodeURIComponent(currentSearch)}&page=${currentPage}&limit=${DEFAULT_PAGE_SIZE}`
     );
     ordersList = data.items;
     const k = data.kpis || {};

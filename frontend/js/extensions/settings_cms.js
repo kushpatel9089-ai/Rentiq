@@ -2,6 +2,7 @@ import { apiFetch } from '../services/api.js';
 import { openModal } from '../components/modal.js';
 import { showToast } from '../components/toast.js';
 import { escapeHtml } from '../utils/format.js';
+import { DEFAULT_PAGE_SIZE, paginateArray, renderPagination } from '../components/pagination.js';
 
 export function mountSettingsCms({ mountId }) {
   const host = document.getElementById(mountId);
@@ -49,6 +50,7 @@ export function mountSettingsCms({ mountId }) {
             <tbody id="faqsTableBody"></tbody>
           </table>
         </div>
+        <div class="table-footer" id="faqsFooter"></div>
       </div>
     </section>
 
@@ -100,14 +102,22 @@ export function mountSettingsCms({ mountId }) {
     }
   }
 
+  let faqsPage = 1;
+  let cachedFaqs = [];
+
   function renderFaqs(items) {
+    cachedFaqs = items;
     const tbody = document.getElementById('faqsTableBody');
+    const footer = document.getElementById('faqsFooter');
     if (!items.length) {
       tbody.innerHTML = '<tr><td colspan="2" style="color:var(--text-muted);">No FAQs published yet.</td></tr>';
+      renderPagination(footer, { page: 1, totalPages: 1, total: 0, label: 'FAQs', onPageChange: () => {} });
       return;
     }
     const sorted = [...items].sort((a, b) => String(a.question || '').localeCompare(String(b.question || '')));
-    tbody.innerHTML = sorted.map((f) => `
+    const paged = paginateArray(sorted, faqsPage, DEFAULT_PAGE_SIZE);
+    faqsPage = paged.page;
+    tbody.innerHTML = paged.items.map((f) => `
       <tr>
         <td><strong>${escapeHtml(f.question)}</strong><div class="sub-line">${escapeHtml((f.answer || '').slice(0, 75))}</div></td>
         <td style="text-align:right;">
@@ -119,8 +129,18 @@ export function mountSettingsCms({ mountId }) {
       btn.onclick = async () => {
         await apiFetch(`/admin/faqs/${encodeURIComponent(btn.dataset.id)}`, { method: 'DELETE' });
         showToast('FAQ deleted.', 'success');
-        await loadConfigAndFaqs();
+        await loadConfigAndFaqs(true);
       };
+    });
+    renderPagination(footer, {
+      page: paged.page,
+      totalPages: paged.totalPages,
+      total: paged.total,
+      label: 'FAQs',
+      onPageChange: (next) => {
+        faqsPage = next;
+        renderFaqs(cachedFaqs);
+      },
     });
   }
 

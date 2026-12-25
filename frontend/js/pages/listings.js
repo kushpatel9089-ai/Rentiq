@@ -1,7 +1,7 @@
 import { apiFetch, clearApiCache, getFirebaseAuth, requireAuth } from '../services/api.js';
 import { renderSidebar } from '../components/sidebar.js';
 import { renderHeader } from '../components/header.js';
-import { renderPagination } from '../components/pagination.js';
+import { DEFAULT_PAGE_SIZE, renderPagination } from '../components/pagination.js';
 import { renderStatusBadge } from '../components/badge.js';
 import { openDocViewer } from '../components/doc-viewer.js';
 import { openModal } from '../components/modal.js';
@@ -14,7 +14,7 @@ let currentCategory = 'all';
 let currentStatus = 'all';
 let currentSearch = '';
 let currentPage = 1;
-const PAGE_LIMIT = 12;
+const PAGE_LIMIT = DEFAULT_PAGE_SIZE;
 let productsList = [];
 let categoriesList = [];
 let currentHero = {

@@ -1,7 +1,7 @@
 import { apiFetch, clearApiCache, getFirebaseAuth, requireAuth } from '../services/api.js';
 import { renderSidebar } from '../components/sidebar.js';
 import { renderHeader } from '../components/header.js';
-import { renderPagination } from '../components/pagination.js';
+import { DEFAULT_PAGE_SIZE, renderPagination } from '../components/pagination.js';
 import { renderKycBadge, renderStatusBadge } from '../components/badge.js';
 import { openDocViewer } from '../components/doc-viewer.js';
 import { openModal } from '../components/modal.js';
@@ -526,7 +526,7 @@ function renderTable() {
 async function loadProviders() {
   try {
     const data = await apiFetch(
-      `/providers?tab=${currentTab}&search=${encodeURIComponent(currentSearch)}&page=${currentPage}&limit=10`
+      `/providers?tab=${currentTab}&search=${encodeURIComponent(currentSearch)}&page=${currentPage}&limit=${DEFAULT_PAGE_SIZE}`
     );
     providersList = data.items;
     const k = data.kpis || {};

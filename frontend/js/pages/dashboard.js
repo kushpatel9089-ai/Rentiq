@@ -1,7 +1,7 @@
 import { apiFetch, createRequestController, getFirebaseAuth, requireAuth } from '../services/api.js';
 import { renderSidebar } from '../components/sidebar.js';
 import { renderHeader } from '../components/header.js';
-import { renderPagination } from '../components/pagination.js';
+import { DEFAULT_PAGE_SIZE, paginateArray, renderPagination } from '../components/pagination.js';
 import { openDocViewer } from '../components/doc-viewer.js';
 import { isModalOpen, openModal } from '../components/modal.js';
 import { showToast } from '../components/toast.js';
@@ -280,7 +280,9 @@ function renderFilteredLiveOrders() {
     return true;
   });
 
-  const limit = 10;
+  const limit = DEFAULT_PAGE_SIZE;
+  const maxPage = Math.max(1, Math.ceil(filtered.length / limit));
+  if (currentPage > maxPage) currentPage = maxPage;
   const start = (currentPage - 1) * limit;
   const pageItems = filtered.slice(start, start + limit).map((b) => {
     const stage = String(b.stage || 'requested').toLowerCase();
@@ -307,7 +309,7 @@ async function initRealtimeRecentOrders() {
       if (auth.currentUser) {
         const mod = await import('https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js');
         const db = mod.getFirestore(auth.app);
-        const qRef = mod.query(mod.collection(db, 'bookings'), mod.orderBy('createdAt', 'desc'), mod.limit(10));
+        const qRef = mod.query(mod.collection(db, 'bookings'), mod.orderBy('createdAt', 'desc'), mod.limit(50));
         ordersUnsub = mod.onSnapshot(
           qRef,
           (snap) => {
@@ -361,15 +363,15 @@ async function loadActivity(skipCache = false) {
     ordersLoading = true;
     ordersError = '';
     const data = await apiFetch(
-      `/dashboard/activity?filter=${currentFilter}&month=${currentMonth}&search=${encodeURIComponent(currentSearch)}&page=${currentPage}&limit=10`,
+      `/dashboard/activity?filter=${currentFilter}&month=${currentMonth}&search=${encodeURIComponent(currentSearch)}&page=${currentPage}&limit=${DEFAULT_PAGE_SIZE}`,
       { signal: nextActivitySignal(), skipCache }
     );
     ordersLoading = false;
-    renderRecentOrdersRows(data.items || [], data.total || 0, data.page || 1, data.limit || 10);
+    renderRecentOrdersRows(data.items || [], data.total || 0, data.page || 1, data.limit || DEFAULT_PAGE_SIZE);
   } catch (err) {
     ordersLoading = false;
     ordersError = err.message || 'Unable to load orders.';
-    renderRecentOrdersRows([], 0, 1, 10);
+    renderRecentOrdersRows([], 0, 1, DEFAULT_PAGE_SIZE);
   }
 }
 
@@ -418,6 +420,7 @@ initRealtimeRecentOrders();
 loadCarouselBanners();
 
 let carouselBanners = [];
+let carouselPage = 1;
 
 async function getBannersCollection() {
   const auth = await getFirebaseAuth();
@@ -457,10 +460,20 @@ function renderCarouselTable() {
   if (!tbody) return;
   if (!carouselBanners.length) {
     tbody.innerHTML = `<tr><td colspan="5" class="empty-state">No carousel slides yet. Click "+ Add Slide" to create one.</td></tr>`;
+    renderPagination(document.getElementById('carouselFooter'), {
+      page: 1,
+      totalPages: 1,
+      total: 0,
+      label: 'slides',
+      onPageChange: () => {},
+    });
     return;
   }
 
-  tbody.innerHTML = carouselBanners
+  const paged = paginateArray(carouselBanners, carouselPage, DEFAULT_PAGE_SIZE);
+  carouselPage = paged.page;
+
+  tbody.innerHTML = paged.items
     .map((b) => `
       <tr>
         <td>
@@ -542,6 +555,17 @@ function renderCarouselTable() {
         },
       });
     };
+  });
+
+  renderPagination(document.getElementById('carouselFooter'), {
+    page: paged.page,
+    totalPages: paged.totalPages,
+    total: paged.total,
+    label: 'slides',
+    onPageChange: (next) => {
+      carouselPage = next;
+      renderCarouselTable();
+    },
   });
 }
 

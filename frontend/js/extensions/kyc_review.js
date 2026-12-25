@@ -1,6 +1,7 @@
 import { apiFetch } from '../services/api.js';
 import { openDocViewer } from '../components/doc-viewer.js';
 import { openModal } from '../components/modal.js';
+import { DEFAULT_PAGE_SIZE, paginateArray, renderPagination } from '../components/pagination.js';
 import { showToast } from '../components/toast.js';
 import { escapeHtml, formatDateIST } from '../utils/format.js';
 
@@ -13,6 +14,8 @@ export function mountKycReviewQueue({ mountId, target }) {
     ? 'Provider KYC & Document Review Queue'
     : 'Customer Aadhaar KYC Verification Queue';
   const endpoint = isProvider ? '/providers?tab=all&page=1&limit=50' : '/users?tab=all&page=1&limit=50';
+  let kycPage = 1;
+  let kycRows = [];
 
   host.innerHTML = `
     <div class="card" style="margin-top:16px;">
@@ -38,33 +41,21 @@ export function mountKycReviewQueue({ mountId, target }) {
           <tbody id="kycQueueBody"><tr><td colspan="6" style="color:var(--text-muted);">Loading queue...</td></tr></tbody>
         </table>
       </div>
+      <div class="table-footer" id="kycQueueFooter"></div>
     </div>
   `;
 
-  async function loadQueue(forceRefresh = false) {
+  function renderQueue() {
     const tbody = document.getElementById('kycQueueBody');
-    try {
-      const res = await apiFetch(endpoint, forceRefresh ? { noCache: true } : undefined);
-      const rows = (res.items || []).filter((item) => {
-        const st = String(item.kycStatus || 'not_uploaded').toLowerCase();
-        if (isProvider) {
-          return true; // Show all providers including not_uploaded, kyc_pending, and under_review
-        }
-        return st === 'pending' || st === 'pending_kyc' || st === 'rejected' || st === 'verified' || st === 'gstin_verified';
-      });
-      if (!rows.length) {
-        tbody.innerHTML = '<tr><td colspan="6" style="color:var(--text-muted);">No KYC records found.</td></tr>';
-        return;
-      }
-      const rank = (status) => {
-        const s = String(status || '').toLowerCase();
-        if (s.includes('pending') || s === 'under_review') return 0;
-        if (s === 'not_uploaded' || s === 'not_submitted') return 1;
-        if (s === 'rejected') return 2;
-        return 3;
-      };
-      rows.sort((a, b) => rank(a.kycStatus) - rank(b.kycStatus));
-      tbody.innerHTML = rows.slice(0, 20).map((r) => {
+    const footer = document.getElementById('kycQueueFooter');
+    if (!kycRows.length) {
+      tbody.innerHTML = '<tr><td colspan="6" style="color:var(--text-muted);">No KYC records found.</td></tr>';
+      renderPagination(footer, { page: 1, totalPages: 1, total: 0, label: 'KYC records', onPageChange: () => {} });
+      return;
+    }
+    const paged = paginateArray(kycRows, kycPage, DEFAULT_PAGE_SIZE);
+    kycPage = paged.page;
+    tbody.innerHTML = paged.items.map((r) => {
         const st = String(r.kycStatus || (isProvider ? 'not_uploaded' : 'not_submitted'));
         const badgeClass = (st === 'verified' || st === 'gstin_verified')
           ? 'badge-success'
@@ -91,19 +82,52 @@ export function mountKycReviewQueue({ mountId, target }) {
         `;
       }).join('');
 
-      tbody.querySelectorAll('.kyc-inspect-btn').forEach((btn) => {
-        btn.onclick = () => openKycModal(btn.dataset.id, btn.dataset.name);
+    tbody.querySelectorAll('.kyc-inspect-btn').forEach((btn) => {
+      btn.onclick = () => openKycModal(btn.dataset.id, btn.dataset.name);
+    });
+    tbody.querySelectorAll('.user-logout-btn').forEach((btn) => {
+      btn.onclick = async () => {
+        try {
+          await apiFetch(`/users/${encodeURIComponent(btn.dataset.id)}/force-logout`, { method: 'POST' });
+          showToast('User tokens revoked & logged out.', 'success');
+        } catch (err) {
+          showToast(err.message, 'error');
+        }
+      };
+    });
+    renderPagination(footer, {
+      page: paged.page,
+      totalPages: paged.totalPages,
+      total: paged.total,
+      label: 'KYC records',
+      onPageChange: (next) => {
+        kycPage = next;
+        renderQueue();
+      },
+    });
+  }
+
+  async function loadQueue(forceRefresh = false) {
+    const tbody = document.getElementById('kycQueueBody');
+    try {
+      const res = await apiFetch(endpoint, forceRefresh ? { noCache: true } : undefined);
+      const rows = (res.items || []).filter((item) => {
+        const st = String(item.kycStatus || 'not_uploaded').toLowerCase();
+        if (isProvider) {
+          return true; // Show all providers including not_uploaded, kyc_pending, and under_review
+        }
+        return st === 'pending' || st === 'pending_kyc' || st === 'rejected' || st === 'verified' || st === 'gstin_verified';
       });
-      tbody.querySelectorAll('.user-logout-btn').forEach((btn) => {
-        btn.onclick = async () => {
-          try {
-            await apiFetch(`/users/${encodeURIComponent(btn.dataset.id)}/force-logout`, { method: 'POST' });
-            showToast('User tokens revoked & logged out.', 'success');
-          } catch (err) {
-            showToast(err.message, 'error');
-          }
-        };
-      });
+      const rank = (status) => {
+        const s = String(status || '').toLowerCase();
+        if (s.includes('pending') || s === 'under_review') return 0;
+        if (s === 'not_uploaded' || s === 'not_submitted') return 1;
+        if (s === 'rejected') return 2;
+        return 3;
+      };
+      rows.sort((a, b) => rank(a.kycStatus) - rank(b.kycStatus));
+      kycRows = rows;
+      renderQueue();
     } catch (err) {
       tbody.innerHTML = `<tr><td colspan="6" style="color:#DC2626;">${escapeHtml(err.message)}</td></tr>`;
     }

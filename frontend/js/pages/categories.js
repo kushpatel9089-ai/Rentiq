@@ -1,7 +1,7 @@
 import { apiFetch, clearApiCache, getFirebaseAuth, requireAuth } from '../services/api.js';
 import { renderSidebar } from '../components/sidebar.js';
 import { renderHeader } from '../components/header.js';
-import { renderPagination } from '../components/pagination.js';
+import { DEFAULT_PAGE_SIZE, renderPagination } from '../components/pagination.js';
 import { openDocViewer } from '../components/doc-viewer.js';
 import { openImageCropper } from '../components/image_cropper.js';
 import { openModal } from '../components/modal.js';
@@ -347,7 +347,7 @@ async function loadCategories(skipCache = false) {
       filtered = fetched.filter((c) => c.id === currentCategoryFilter);
     }
 
-    const pageSize = 10;
+    const pageSize = DEFAULT_PAGE_SIZE;
     const totalPages = Math.max(1, Math.ceil(filtered.length / pageSize));
     if (currentPage > totalPages) currentPage = totalPages;
     const start = (currentPage - 1) * pageSize;

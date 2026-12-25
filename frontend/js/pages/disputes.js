@@ -1,6 +1,7 @@
 import { apiFetch, requireAuth } from '../services/api.js';
 import { renderSidebar } from '../components/sidebar.js';
 import { renderHeader } from '../components/header.js';
+import { DEFAULT_PAGE_SIZE, renderPagination } from '../components/pagination.js';
 import { showToast } from '../components/toast.js';
 import { escapeHtml, formatINR } from '../utils/format.js';
 
@@ -8,6 +9,7 @@ if (!requireAuth()) throw new Error('Unauthorized');
 
 let currentStatus = 'all';
 let currentSearch = '';
+let currentPage = 1;
 let disputes = [];
 let selectedId = null;
 
@@ -18,6 +20,7 @@ renderHeader({
   searchPlaceholder: 'Search claim ID, order #RLX, user, provider...',
   onSearch: (q) => {
     currentSearch = q;
+    currentPage = 1;
     loadDisputes();
   },
 });
@@ -118,8 +121,15 @@ function renderTable() {
 
 async function loadDisputes() {
   try {
-    const data = await apiFetch(`/disputes?status=${currentStatus}&search=${encodeURIComponent(currentSearch)}`);
-    disputes = data.items;
+    const data = await apiFetch(
+      `/disputes?status=${currentStatus}&search=${encodeURIComponent(currentSearch)}&page=${currentPage}&limit=${DEFAULT_PAGE_SIZE}`
+    );
+    disputes = data.items || [];
+    const totalPages = Math.max(1, Number(data.totalPages || 1));
+    if (currentPage > totalPages) {
+      currentPage = totalPages;
+      return loadDisputes();
+    }
     const k = data.kpis || {};
     document.getElementById('kpiOpen').textContent = String(k.openCount ?? 0);
     document.getElementById('kpiInvestigating').textContent = String(k.investigatingCount ?? 0);
@@ -130,6 +140,16 @@ async function loadDisputes() {
     }
     renderTable();
     renderPanel(disputes.find((d) => d.id === selectedId));
+    renderPagination(document.getElementById('disputesFooter'), {
+      page: data.page || 1,
+      totalPages,
+      total: data.total || 0,
+      label: 'disputes',
+      onPageChange: (next) => {
+        currentPage = next;
+        loadDisputes();
+      },
+    });
   } catch (err) {
     showToast(err.message, 'error');
   }
@@ -141,6 +161,7 @@ document.getElementById('disputeTabs').addEventListener('click', (e) => {
   document.querySelectorAll('#disputeTabs .pill-tab').forEach((b) => b.classList.remove('active'));
   btn.classList.add('active');
   currentStatus = btn.dataset.status;
+  currentPage = 1;
   loadDisputes();
 });
 

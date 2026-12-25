@@ -1,6 +1,7 @@
 import { apiFetch, clearApiCache, getFirebaseAuth } from '../services/api.js';
 import { openImageCropper } from '../components/image_cropper.js';
 import { openModal } from '../components/modal.js';
+import { DEFAULT_PAGE_SIZE, paginateArray, renderPagination } from '../components/pagination.js';
 import { showToast } from '../components/toast.js';
 import { escapeHtml } from '../utils/format.js';
 
@@ -16,6 +17,10 @@ async function syncBannerFirestore(bannerId, payload) {
 export function mountCmsManagers({ mountId }) {
   const host = document.getElementById(mountId);
   if (!host) return;
+  let bannersPage = 1;
+  let reviewsPage = 1;
+  let cachedBanners = [];
+  let cachedReviews = [];
 
   host.innerHTML = `
     <section class="card" style="margin-top:16px;">
@@ -41,6 +46,7 @@ export function mountCmsManagers({ mountId }) {
           <tbody id="bannersTableBody"></tbody>
         </table>
       </div>
+      <div class="table-footer" id="bannersFooter"></div>
     </section>
 
     <section class="card" style="margin-top:16px;">
@@ -63,6 +69,7 @@ export function mountCmsManagers({ mountId }) {
           <tbody id="reviewsModBody"></tbody>
         </table>
       </div>
+      <div class="table-footer" id="reviewsFooter"></div>
     </section>
   `;
 
@@ -70,21 +77,17 @@ export function mountCmsManagers({ mountId }) {
     await Promise.all([loadBanners(), loadReviews()]);
   }
 
-  async function loadBanners(force = false) {
+  function renderBannersTable() {
     const tbody = document.getElementById('bannersTableBody');
-    try {
-      const res = await apiFetch('/admin/banners', force ? { noCache: true } : undefined);
-      const items = [...(res.items || [])].sort((a, b) => {
-        const aOn = a.active !== false ? 0 : 1;
-        const bOn = b.active !== false ? 0 : 1;
-        if (aOn !== bOn) return aOn - bOn;
-        return String(b.createdAt || '').localeCompare(String(a.createdAt || ''));
-      });
-      if (!items.length) {
-        tbody.innerHTML = '<tr><td colspan="3" style="color:var(--text-muted);">No carousel banners configured.</td></tr>';
-        return;
-      }
-      tbody.innerHTML = items.map((b) => `
+    const footer = document.getElementById('bannersFooter');
+    if (!cachedBanners.length) {
+      tbody.innerHTML = '<tr><td colspan="3" style="color:var(--text-muted);">No carousel banners configured.</td></tr>';
+      renderPagination(footer, { page: 1, totalPages: 1, total: 0, label: 'banners', onPageChange: () => {} });
+      return;
+    }
+    const paged = paginateArray(cachedBanners, bannersPage, DEFAULT_PAGE_SIZE);
+    bannersPage = paged.page;
+    tbody.innerHTML = paged.items.map((b) => `
         <tr>
           <td>
             <div style="display:flex;align-items:center;gap:10px;">
@@ -102,34 +105,58 @@ export function mountCmsManagers({ mountId }) {
           </td>
         </tr>
       `).join('');
-      tbody.querySelectorAll('.edit-banner-btn').forEach((btn) => {
-        btn.onclick = () => {
-          const banner = items.find((x) => x.id === btn.dataset.id);
-          if (banner) openBannerModal(banner);
-        };
+    tbody.querySelectorAll('.edit-banner-btn').forEach((btn) => {
+      btn.onclick = () => {
+        const banner = cachedBanners.find((x) => x.id === btn.dataset.id);
+        if (banner) openBannerModal(banner);
+      };
+    });
+    tbody.querySelectorAll('.del-banner-btn').forEach((btn) => {
+      btn.onclick = async () => {
+        await apiFetch(`/admin/banners/${encodeURIComponent(btn.dataset.id)}`, { method: 'DELETE' });
+        showToast('Banner deleted.', 'success');
+        await loadBanners(true);
+      };
+    });
+    renderPagination(footer, {
+      page: paged.page,
+      totalPages: paged.totalPages,
+      total: paged.total,
+      label: 'banners',
+      onPageChange: (next) => {
+        bannersPage = next;
+        renderBannersTable();
+      },
+    });
+  }
+
+  async function loadBanners(force = false) {
+    const tbody = document.getElementById('bannersTableBody');
+    try {
+      const res = await apiFetch('/admin/banners', force ? { noCache: true } : undefined);
+      cachedBanners = [...(res.items || [])].sort((a, b) => {
+        const aOn = a.active !== false ? 0 : 1;
+        const bOn = b.active !== false ? 0 : 1;
+        if (aOn !== bOn) return aOn - bOn;
+        return String(b.createdAt || '').localeCompare(String(a.createdAt || ''));
       });
-      tbody.querySelectorAll('.del-banner-btn').forEach((btn) => {
-        btn.onclick = async () => {
-          await apiFetch(`/admin/banners/${encodeURIComponent(btn.dataset.id)}`, { method: 'DELETE' });
-          showToast('Banner deleted.', 'success');
-          await loadBanners(true);
-        };
-      });
+      renderBannersTable();
     } catch (err) {
       tbody.innerHTML = `<tr><td colspan="3" style="color:#DC2626;">${escapeHtml(err.message)}</td></tr>`;
     }
   }
 
-  async function loadReviews(force = false) {
+  function renderReviewsTable() {
     const tbody = document.getElementById('reviewsModBody');
-    try {
-      const res = await apiFetch('/admin/reviews', force ? { noCache: true } : undefined);
-      const items = res.items || [];
-      if (!items.length) {
-        tbody.innerHTML = '<tr><td colspan="4" style="color:var(--text-muted);">No reviews submitted yet.</td></tr>';
-        return;
-      }
-      tbody.innerHTML = items.slice(0, 15).map((r) => `
+    const footer = document.getElementById('reviewsFooter');
+    if (!cachedReviews.length) {
+      tbody.innerHTML = '<tr><td colspan="4" style="color:var(--text-muted);">No reviews submitted yet.</td></tr>';
+      renderPagination(footer, { page: 1, totalPages: 1, total: 0, label: 'reviews', onPageChange: () => {} });
+      return;
+    }
+    const paged = paginateArray(cachedReviews, reviewsPage, DEFAULT_PAGE_SIZE);
+    reviewsPage = paged.page;
+    tbody.innerHTML = paged.items.map((r) => `
         <tr>
           <td><strong>${escapeHtml(r.productTitle || 'Product')}</strong><div class="sub-line">${escapeHtml(r.reviewerName)} • "${escapeHtml((r.comment || '').slice(0, 50))}"</div></td>
           <td class="tabular-nums">${escapeHtml(r.rating)} ★</td>
@@ -141,16 +168,34 @@ export function mountCmsManagers({ mountId }) {
           </td>
         </tr>
       `).join('');
-      tbody.querySelectorAll('.rev-toggle-btn').forEach((btn) => {
-        btn.onclick = async () => {
-          await apiFetch(`/admin/reviews/${encodeURIComponent(btn.dataset.id)}`, {
-            method: 'PATCH',
-            body: JSON.stringify({ status: btn.dataset.status }),
-          });
-          showToast(`Review marked ${btn.dataset.status}.`, 'success');
-          await loadReviews();
-        };
-      });
+    tbody.querySelectorAll('.rev-toggle-btn').forEach((btn) => {
+      btn.onclick = async () => {
+        await apiFetch(`/admin/reviews/${encodeURIComponent(btn.dataset.id)}`, {
+          method: 'PATCH',
+          body: JSON.stringify({ status: btn.dataset.status }),
+        });
+        showToast(`Review marked ${btn.dataset.status}.`, 'success');
+        await loadReviews(true);
+      };
+    });
+    renderPagination(footer, {
+      page: paged.page,
+      totalPages: paged.totalPages,
+      total: paged.total,
+      label: 'reviews',
+      onPageChange: (next) => {
+        reviewsPage = next;
+        renderReviewsTable();
+      },
+    });
+  }
+
+  async function loadReviews(force = false) {
+    const tbody = document.getElementById('reviewsModBody');
+    try {
+      const res = await apiFetch('/admin/reviews', force ? { noCache: true } : undefined);
+      cachedReviews = res.items || [];
+      renderReviewsTable();
     } catch (err) {
       tbody.innerHTML = `<tr><td colspan="4" style="color:#DC2626;">${escapeHtml(err.message)}</td></tr>`;
     }
