@@ -1,8 +1,17 @@
-import { apiFetch } from '../services/api.js';
+import { apiFetch, clearApiCache, getFirebaseAuth } from '../services/api.js';
 import { openImageCropper } from '../components/image_cropper.js';
 import { openModal } from '../components/modal.js';
 import { showToast } from '../components/toast.js';
 import { escapeHtml } from '../utils/format.js';
+
+async function syncBannerFirestore(bannerId, payload) {
+  const auth = await getFirebaseAuth();
+  if (!auth) return;
+  const { getFirestore, doc, setDoc } = await import('https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js');
+  const db = getFirestore(auth.app);
+  await setDoc(doc(db, 'banners', bannerId), { ...payload, updatedAt: new Date().toISOString() }, { merge: true });
+  clearApiCache();
+}
 
 export function mountCmsManagers({ mountId }) {
   const host = document.getElementById(mountId);
@@ -77,13 +86,28 @@ export function mountCmsManagers({ mountId }) {
       }
       tbody.innerHTML = items.map((b) => `
         <tr>
-          <td><strong>${escapeHtml(b.title)}</strong><div class="sub-line">${escapeHtml(b.subtitle)}</div></td>
-          <td>${escapeHtml(b.targetCategoryName || 'All')}</td>
-          <td style="text-align:right;">
-            <button type="button" class="btn btn-outline btn-sm del-banner-btn" data-id="${escapeHtml(b.id)}">Delete</button>
+          <td>
+            <div style="display:flex;align-items:center;gap:10px;">
+              <img src="${escapeHtml(b.imageUrl || '')}" alt="" width="64" height="36" style="border-radius:8px;object-fit:cover;border:1px solid var(--border-subtle);background:#0B1F5C;" onerror="this.style.visibility='hidden'">
+              <div>
+                <strong>${escapeHtml(b.title)}</strong>
+                <div class="sub-line">${escapeHtml(b.subtitle)}${b.hideTextOverlay ? ' • Clean Image Mode' : ''}</div>
+              </div>
+            </div>
+          </td>
+          <td>${escapeHtml(b.targetType ? `${b.targetType}: ${b.targetId || b.targetCategoryName || ''}` : (b.targetCategoryName || b.productId || 'All'))}</td>
+          <td style="text-align:right;white-space:nowrap;">
+            <button type="button" class="btn btn-outline btn-sm edit-banner-btn" data-id="${escapeHtml(b.id)}">Edit</button>
+            <button type="button" class="btn btn-danger-outline btn-sm del-banner-btn" data-id="${escapeHtml(b.id)}">Delete</button>
           </td>
         </tr>
       `).join('');
+      tbody.querySelectorAll('.edit-banner-btn').forEach((btn) => {
+        btn.onclick = () => {
+          const banner = items.find((x) => x.id === btn.dataset.id);
+          if (banner) openBannerModal(banner);
+        };
+      });
       tbody.querySelectorAll('.del-banner-btn').forEach((btn) => {
         btn.onclick = async () => {
           await apiFetch(`/admin/banners/${encodeURIComponent(btn.dataset.id)}`, { method: 'DELETE' });
@@ -132,13 +156,19 @@ export function mountCmsManagers({ mountId }) {
     }
   }
 
-  document.getElementById('addBannerBtn').onclick = () => {
+  function openBannerModal(existing = null) {
+    const initialTargetType = existing?.targetType || (existing?.productId ? 'product' : existing?.targetCategoryName ? 'category' : 'sale');
+    const initialTargetVal = existing?.targetId || existing?.productId || existing?.targetCategoryName || existing?.targetUrl || '';
+    const initialAccent = existing?.accentColorHex || existing?.accentColor || '#391D48';
+    const initialHideOverlay = existing ? Boolean(existing.hideTextOverlay) : true;
+    const oldImageUrl = existing?.imageUrl || '';
+
     openModal({
-      title: 'Create Carousel Banner',
-      confirmLabel: 'Save Banner',
+      title: existing ? `Edit Banner — ${existing.title}` : 'Create Carousel Banner',
+      confirmLabel: existing ? 'Save Banner' : 'Create Banner',
       bodyHtml: `
-        <div class="form-group"><label class="form-label">Title</label><input class="form-control" id="bTitle" placeholder="Rent Flagship Gear Today"></div>
-        <div class="form-group" style="margin-top:8px;"><label class="form-label">Subtitle</label><input class="form-control" id="bSub" placeholder="Starting ₹399/day"></div>
+        <div class="form-group"><label class="form-label">Title</label><input class="form-control" id="bTitle" value="${escapeHtml(existing?.title || '')}" placeholder="Mega Sale: iPhone"></div>
+        <div class="form-group" style="margin-top:8px;"><label class="form-label">Subtitle</label><input class="form-control" id="bSub" value="${escapeHtml(existing?.subtitle || '')}" placeholder="Pro Cameras & Titanium"></div>
         <div class="form-group" style="margin-top:8px;">
           <label class="form-label">Banner Image (Upload &amp; Crop or Paste URL)</label>
           <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-bottom:6px;">
@@ -148,54 +178,89 @@ export function mountCmsManagers({ mountId }) {
             </label>
             <button type="button" class="btn btn-outline btn-sm" id="bCropUrlBtn">Crop URL</button>
           </div>
-          <input class="form-control" id="bImg" placeholder="https://...">
+          <input class="form-control" id="bImg" value="${escapeHtml(oldImageUrl)}" placeholder="https://...">
+        </div>
+        <div style="display:flex;gap:12px;align-items:center;margin-top:8px;flex-wrap:wrap;">
+          <label style="display:flex;align-items:center;gap:6px;font-size:12.5px;font-weight:600;cursor:pointer;">
+            <input type="checkbox" id="bHideOverlay" ${initialHideOverlay ? 'checked' : ''}>
+            Hide text overlay (use when banner image already has text/CTA)
+          </label>
+          <label style="display:flex;align-items:center;gap:6px;font-size:12.5px;font-weight:600;">
+            Accent Hex
+            <input class="form-control" id="bAccent" value="${escapeHtml(initialAccent)}" style="width:96px;height:30px;font-size:12px;padding:4px 8px;" placeholder="#391D48">
+          </label>
         </div>
         <div style="margin-top:8px;background:#F5F6F8;border:1px solid #ECEEF2;border-radius:16px;padding:10px;">
           <div style="font-size:11px;font-weight:700;color:#1945E6;margin-bottom:6px;">Live In-Card Banner Preview</div>
-          <div style="position:relative;aspect-ratio:16/7;border-radius:16px;overflow:hidden;background:#0B1F5C;">
-            <img id="bPrevImg" src="" alt="" style="width:100%;height:100%;object-fit:cover;display:none;">
-            <div style="position:absolute;inset:0;background:linear-gradient(90deg,rgba(4,16,52,0.82) 0%,rgba(4,16,52,0.22) 70%);display:flex;flex-direction:column;justify-content:center;padding:14px;">
-              <div id="bPrevTitle" style="color:#fff;font-weight:800;font-size:15px;">Rent Flagship Gear Today</div>
-              <div id="bPrevSub" style="color:rgba(255,255,255,0.88);font-size:11.5px;margin-top:3px;">Starting ₹399/day</div>
+          <div id="bPrevBox" style="position:relative;aspect-ratio:16/7;border-radius:16px;overflow:hidden;background:${escapeHtml(initialAccent)};">
+            <img id="bPrevImg" src="${escapeHtml(oldImageUrl)}" alt="" style="width:100%;height:100%;object-fit:cover;display:${oldImageUrl ? 'block' : 'none'};">
+            <div id="bPrevOverlay" style="position:absolute;inset:0;background:linear-gradient(90deg,rgba(4,16,52,0.82) 0%,rgba(4,16,52,0.22) 70%);display:${initialHideOverlay ? 'none' : 'flex'};flex-direction:column;justify-content:center;padding:14px;">
+              <div id="bPrevTitle" style="color:#fff;font-weight:800;font-size:15px;">${escapeHtml(existing?.title || 'Mega Sale')}</div>
+              <div id="bPrevSub" style="color:rgba(255,255,255,0.88);font-size:11.5px;margin-top:3px;">${escapeHtml(existing?.subtitle || 'Tap to explore')}</div>
             </div>
           </div>
         </div>
         <div class="form-group" style="margin-top:8px;"><label class="form-label">Target Type</label>
           <select class="form-control" id="bTargetType">
-            <option value="category">Category</option>
-            <option value="product">Product</option>
-            <option value="sale">Sale</option>
-            <option value="external">External Link</option>
+            <option value="sale" ${initialTargetType === 'sale' ? 'selected' : ''}>Sale</option>
+            <option value="product" ${initialTargetType === 'product' ? 'selected' : ''}>Product</option>
+            <option value="category" ${initialTargetType === 'category' ? 'selected' : ''}>Category</option>
+            <option value="external" ${initialTargetType === 'external' ? 'selected' : ''}>External Link</option>
           </select>
         </div>
-        <div class="form-group" style="margin-top:8px;"><label class="form-label">Target ID / Category Name / URL</label><input class="form-control" id="bTargetId" placeholder="Cameras or PRD-SONY-A7IV or https://..."></div>
+        <div class="form-group" style="margin-top:8px;"><label class="form-label">Target ID / Category Name / URL</label><input class="form-control" id="bTargetId" value="${escapeHtml(initialTargetVal)}" placeholder="flashSale or seed_gaming_devices_01 or https://..."></div>
       `,
       onConfirm: async (modal) => {
         const title = modal.querySelector('#bTitle').value.trim();
         const imageUrl = modal.querySelector('#bImg').value.trim();
         const targetType = modal.querySelector('#bTargetType').value;
         const targetVal = modal.querySelector('#bTargetId').value.trim();
+        const hideTextOverlay = Boolean(modal.querySelector('#bHideOverlay')?.checked);
+        const accentColorHex = modal.querySelector('#bAccent')?.value.trim() || '#391D48';
         if (!title || !imageUrl) {
           showToast('Title and Image URL are required.', 'error');
           return false;
         }
-        await apiFetch('/admin/banners', {
-          method: 'POST',
-          body: JSON.stringify({
-            title,
-            subtitle: modal.querySelector('#bSub').value.trim(),
-            ctaLabel: 'Rent Now',
-            imageUrl,
-            targetType,
-            targetId: targetType === 'external' ? null : (targetVal || null),
-            targetUrl: targetType === 'external' ? (targetVal || null) : null,
-            targetCategoryName: targetType === 'category' ? (targetVal || null) : null,
-            productId: targetType === 'product' ? (targetVal || null) : null,
-            active: true,
-          }),
-        });
-        showToast('Banner created.', 'success');
-        await loadBanners();
+        const payload = {
+          title,
+          subtitle: modal.querySelector('#bSub').value.trim(),
+          ctaLabel: existing?.ctaLabel || 'Shop Now',
+          imageUrl,
+          previousImageUrl: oldImageUrl && oldImageUrl !== imageUrl ? oldImageUrl : (existing?.previousImageUrl || null),
+          targetType,
+          targetId: targetType === 'external' ? null : (targetVal || null),
+          targetUrl: targetType === 'external' ? (targetVal || null) : null,
+          targetCategoryName: targetType === 'category' ? (targetVal || null) : null,
+          productId: targetType === 'product' ? (targetVal || null) : null,
+          accentColorHex,
+          hideTextOverlay,
+          active: existing ? existing.active !== false : true,
+        };
+        if (existing?.id) {
+          try {
+            await apiFetch(`/admin/banners/${encodeURIComponent(existing.id)}`, {
+              method: 'PATCH',
+              body: JSON.stringify(payload),
+            });
+          } catch {
+            // direct Firestore merge below keeps fields updated
+          }
+          await syncBannerFirestore(existing.id, payload);
+          showToast('Banner updated!', 'success');
+        } else {
+          const created = await apiFetch('/admin/banners', {
+            method: 'POST',
+            body: JSON.stringify(payload),
+          });
+          if (created?.id) {
+            await syncBannerFirestore(created.id, {
+              hideTextOverlay,
+              accentColorHex,
+            });
+          }
+          showToast('Banner created!', 'success');
+        }
+        await loadBanners(true);
         return true;
       },
     });
@@ -203,12 +268,18 @@ export function mountCmsManagers({ mountId }) {
       const bTitle = document.getElementById('bTitle');
       const bSub = document.getElementById('bSub');
       const bImg = document.getElementById('bImg');
+      const bHide = document.getElementById('bHideOverlay');
+      const bAccent = document.getElementById('bAccent');
+      const bPrevBox = document.getElementById('bPrevBox');
+      const bPrevOverlay = document.getElementById('bPrevOverlay');
       const bPrevTitle = document.getElementById('bPrevTitle');
       const bPrevSub = document.getElementById('bPrevSub');
       const bPrevImg = document.getElementById('bPrevImg');
       const syncBannerPrev = () => {
-        if (bPrevTitle) bPrevTitle.textContent = bTitle?.value.trim() || 'Rent Flagship Gear Today';
-        if (bPrevSub) bPrevSub.textContent = bSub?.value.trim() || 'Starting ₹399/day';
+        if (bPrevTitle) bPrevTitle.textContent = bTitle?.value.trim() || 'Mega Sale';
+        if (bPrevSub) bPrevSub.textContent = bSub?.value.trim() || 'Tap to explore';
+        if (bPrevOverlay) bPrevOverlay.style.display = bHide?.checked ? 'none' : 'flex';
+        if (bPrevBox && bAccent?.value.trim()) bPrevBox.style.background = bAccent.value.trim();
         const url = bImg?.value.trim() || '';
         if (bPrevImg) {
           bPrevImg.style.display = url ? 'block' : 'none';
@@ -218,12 +289,14 @@ export function mountCmsManagers({ mountId }) {
       bTitle?.addEventListener('input', syncBannerPrev);
       bSub?.addEventListener('input', syncBannerPrev);
       bImg?.addEventListener('input', syncBannerPrev);
+      bHide?.addEventListener('change', syncBannerPrev);
+      bAccent?.addEventListener('input', syncBannerPrev);
       async function cropAndUploadBanner(src, fname) {
         const cropped = await openImageCropper({
           source: src,
           mode: 'banner',
-          title: bTitle?.value.trim() || 'Rent Flagship Gear Today',
-          subtitle: bSub?.value.trim() || 'Starting ₹399/day',
+          title: bTitle?.value.trim() || 'Mega Sale',
+          subtitle: bSub?.value.trim() || 'Tap to explore',
           fileName: fname || 'banner.jpg',
         });
         if (!cropped && typeof src === 'string') return;
@@ -253,7 +326,9 @@ export function mountCmsManagers({ mountId }) {
         cropAndUploadBanner(u, 'banner.jpg');
       });
     }, 20);
-  };
+  }
+
+  document.getElementById('addBannerBtn').onclick = () => openBannerModal(null);
 
   document.getElementById('cmsRefreshBtn').onclick = loadAll;
   loadAll();

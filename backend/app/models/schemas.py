@@ -403,6 +403,9 @@ class BannerPayload(BaseModel):
     targetType: Optional[str] = Field(default=None, pattern="^(product|category|sale|external)$")
     targetId: Optional[str] = Field(default=None, max_length=200)
     targetUrl: Optional[str] = Field(default=None, max_length=600)
+    accentColorHex: Optional[str] = Field(default=None, max_length=16)
+    hideTextOverlay: bool = False
+    previousImageUrl: Optional[str] = Field(default=None, max_length=600)
     sortOrder: int = Field(default=0, ge=0)
     active: bool = True
 
