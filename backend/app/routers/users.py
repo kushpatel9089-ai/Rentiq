@@ -45,6 +45,10 @@ def list_users(
 
     if sort == "trust":
         items.sort(key=lambda u: int(u.get("trustScore", 0)), reverse=True)
+    elif sort == "name":
+        items.sort(key=lambda u: str(u.get("name", "")).lower())
+    elif sort == "deposit":
+        items.sort(key=lambda u: int(u.get("depositHeld", 0) or 0), reverse=True)
     else:
         items.sort(key=lambda u: str(u.get("createdAt", "")), reverse=True)
 

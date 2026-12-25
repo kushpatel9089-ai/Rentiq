@@ -9,13 +9,72 @@
   <link rel="stylesheet" href="../css/global.css">
   <style>
     .user-cell { display: flex; align-items: center; gap: 10px; }
-    .user-cell img { width: 32px; height: 32px; border-radius: 50%; }
+    .user-cell img { width: 32px; height: 32px; border-radius: 50%; object-fit: cover; flex-shrink: 0; }
     .sub-line { font-size: 11px; color: var(--text-muted); }
-    .trust-bar { width: 58px; height: 5px; border-radius: 99px; background: #E5E7EB; overflow: hidden; margin-top: 4px; }
-    .trust-fill { height: 100%; border-radius: 99px; }
-    .panel-box { border: 1px solid var(--border-subtle); border-radius: var(--radius-md); padding: 12px; margin: 12px 0; }
-    .perm-row { display: flex; align-items: center; justify-content: space-between; padding: 7px 0; font-size: 12.5px; }
-    .stat-row { display: flex; justify-content: space-between; padding: 5px 0; font-size: 12.5px; }
+    .users-split-layout {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) 340px;
+      gap: 18px;
+      align-items: start;
+    }
+    .users-left-col {
+      display: flex;
+      flex-direction: column;
+      gap: 18px;
+      min-width: 0;
+    }
+    .users-left-col > .card {
+      width: 100%;
+    }
+    #userKycQueueMount .card {
+      margin-top: 0 !important;
+    }
+    #userControlPanel {
+      position: sticky;
+      top: 88px;
+    }
+    .sync-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 4px 10px;
+      border-radius: var(--radius-pill);
+      background: var(--accent-mint-soft);
+      color: var(--accent-mint-text);
+      border: 1px solid #B7E5C8;
+      font-size: 11px;
+      font-weight: 600;
+      white-space: nowrap;
+    }
+    .sync-dot {
+      width: 6px;
+      height: 6px;
+      border-radius: 50%;
+      background: var(--accent-mint-strong);
+      flex-shrink: 0;
+    }
+    .panel-box { border: 1px solid var(--border-subtle); border-radius: var(--radius-md); padding: 12px; margin: 10px 0; }
+    .perm-row { display: flex; align-items: center; justify-content: space-between; padding: 6px 0; font-size: 12.5px; }
+    .stat-row { display: flex; justify-content: space-between; padding: 4px 0; font-size: 12.5px; }
+    .kyc-verified-note {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      padding: 7px 10px;
+      border-radius: var(--radius-sm);
+      background: var(--accent-mint-soft);
+      color: var(--accent-mint-text);
+      font-size: 11.5px;
+      font-weight: 600;
+    }
+    @media (max-width: 1180px) {
+      .users-split-layout {
+        grid-template-columns: 1fr;
+      }
+      #userControlPanel {
+        position: static;
+      }
+    }
   </style>
 </head>
 <body>
@@ -34,68 +93,83 @@
           <div class="kpi-card lavender">
             <div class="kpi-label">Pending KYC</div>
             <div class="kpi-value tabular-nums" id="kpiPending">—</div>
+            <div class="kpi-sub">Awaiting review</div>
           </div>
           <div class="kpi-card">
             <div class="kpi-label">Restricted</div>
             <div class="kpi-value tabular-nums" id="kpiRestricted">—</div>
+            <div class="kpi-sub">Suspended accounts</div>
           </div>
           <div class="kpi-card dark">
             <div class="kpi-label">Banned</div>
             <div class="kpi-value tabular-nums" id="kpiBanned">—</div>
+            <div class="kpi-sub">Permanently blocked</div>
           </div>
         </section>
 
-        <section class="split-layout">
-          <div class="card">
-            <div class="card-header">
-              <div class="pill-tabs" id="userFilterTabs">
-                <button type="button" class="pill-tab active" data-tab="all">All Users</button>
-                <button type="button" class="pill-tab" data-tab="active">Active</button>
-                <button type="button" class="pill-tab" data-tab="kyc_pending">KYC Pending</button>
-                <button type="button" class="pill-tab" data-tab="suspended">Suspended</button>
-                <button type="button" class="pill-tab" data-tab="high_value">High Value</button>
+        <section class="users-split-layout">
+          <div class="users-left-col">
+            <div class="card">
+              <div class="card-header" style="flex-wrap:wrap;gap:10px;">
+                <div class="pill-tabs" id="userFilterTabs">
+                  <button type="button" class="pill-tab active" data-tab="all">All Users</button>
+                  <button type="button" class="pill-tab" data-tab="active">Active</button>
+                  <button type="button" class="pill-tab" data-tab="kyc_pending">KYC Pending</button>
+                  <button type="button" class="pill-tab" data-tab="suspended">Suspended</button>
+                  <button type="button" class="pill-tab" data-tab="high_value">High Value</button>
+                </div>
+                <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+                  <span class="sync-pill" id="usersLastUpdated" title="Auto-syncs via Firestore listener &amp; 5-second refresh">
+                    <span class="sync-dot"></span>
+                    <span id="usersLastUpdatedText">Last Updated: —</span>
+                  </span>
+                  <select class="form-control" id="userSortSelect" style="width:140px;height:32px;font-size:12px;">
+                    <option value="recent">Recent Joined</option>
+                    <option value="name">Name (A–Z)</option>
+                    <option value="deposit">Deposit High–Low</option>
+                  </select>
+                </div>
               </div>
-              <select class="form-control" id="userSortSelect" style="width:140px;height:32px;font-size:12px;">
-                <option value="recent">Recent Joined</option>
-              </select>
+
+              <div class="table-wrap">
+                <table class="data-table">
+                  <thead>
+                    <tr>
+                      <th>User Name</th>
+                      <th>Email</th>
+                      <th>Mobile Number</th>
+                      <th>KYC Status</th>
+                      <th>Active Rentals</th>
+                      <th>Deposit Held</th>
+                      <th>Account Status</th>
+                      <th>Actions</th>
+                    </tr>
+                  </thead>
+                  <tbody id="usersTableBody"></tbody>
+                </table>
+              </div>
+
+              <div class="table-footer">
+                <span id="usersShowingLabel">Loading users...</span>
+                <div class="pagination"></div>
+              </div>
             </div>
 
-            <div class="table-wrap">
-              <table class="data-table">
-                <thead>
-                  <tr>
-                    <th>User</th>
-                    <th>Mobile &amp; City</th>
-                    <th>KYC Status</th>
-                    <th>Active Rentals</th>
-                    <th>Deposit Held</th>
-                    <th>Status</th>
-                    <th>Actions</th>
-                  </tr>
-                </thead>
-                <tbody id="usersTableBody"></tbody>
-              </table>
-            </div>
-
-            <div class="table-footer">
-              <span id="usersShowingLabel">Loading users...</span>
-              <div class="pagination"></div>
-            </div>
+            <div id="userKycQueueMount"></div>
           </div>
 
-          <!-- Right User Control Panel -->
+          <!-- Sticky Right User Control Panel -->
           <aside class="card" id="userControlPanel">
-            <div style="color:var(--text-muted); font-size:12.5px;">Select a user to inspect controls.</div>
+            <div class="empty-state" style="padding:18px 8px;">Select a user to inspect controls.</div>
           </aside>
         </section>
-        <div id="userKycQueueMount"></div>
       </main>
     </div>
   </div>
 
-  <script type="module" src="../js/pages/users.js"></script>
+  <script type="module" src="../js/pages/users.js?v=20261226"></script>
   <script type="module">
-    import { mountKycReviewQueue } from '../js/extensions/kyc_review.js';
+    import { mountKycReviewQueue } from '../js/extensions/kyc_review.js?v=20261226';
     mountKycReviewQueue({ mountId: 'userKycQueueMount', target: 'user' });
   </script>
 </body>

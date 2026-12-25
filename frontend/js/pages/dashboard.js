@@ -197,9 +197,14 @@ function renderChart(chartData) {
   });
 }
 
-async function loadSummary({ skipCache = false } = {}) {
+let summarySyncTimer = null;
+let isSummarySyncing = false;
+
+async function loadSummary({ skipCache = false, silent = false } = {}) {
+  if (isSummarySyncing) return;
+  isSummarySyncing = true;
   const chartBox = document.querySelector('.chart-box');
-  if (chartBox) chartBox.style.opacity = '0.6';
+  if (chartBox && !silent) chartBox.style.opacity = '0.6';
   try {
     const data = await apiFetch(
       `/dashboard/summary?range=${currentRange}&month=${currentMonth}`,
@@ -232,14 +237,26 @@ async function loadSummary({ skipCache = false } = {}) {
         )
         .join('');
     }
+    const lastEl = document.getElementById('dashLastUpdatedText');
+    if (lastEl) {
+      const nowStr = new Date().toLocaleTimeString('en-IN', {
+        timeZone: 'Asia/Kolkata',
+        hour: '2-digit',
+        minute: '2-digit',
+        second: '2-digit',
+        hour12: true,
+      });
+      lastEl.textContent = `Last Updated: ${nowStr} IST`;
+    }
   } catch (err) {
     const actionsEl = document.getElementById('pendingActionsList');
     if (actionsEl && !actionsEl.children.length) {
       actionsEl.innerHTML = `<div class="empty-state" style="color:var(--status-rejected-text);padding:16px 8px;">Could not load pending actions.</div>`;
     }
-    showToast(err.message, 'error');
+    if (!silent) showToast(err.message, 'error');
   } finally {
     if (chartBox) chartBox.style.opacity = '1';
+    isSummarySyncing = false;
   }
 }
 
@@ -456,6 +473,7 @@ window.addEventListener('rentiq:modal-closed', () => {
 window.addEventListener('pagehide', () => {
   if (ordersUnsub) ordersUnsub();
   if (ordersPollTimer) clearInterval(ordersPollTimer);
+  if (summarySyncTimer) clearInterval(summarySyncTimer);
 });
 
 document.getElementById('dashboardMonthSelect').addEventListener('change', (e) => {
@@ -492,6 +510,11 @@ loadSummary();
 loadActivity();
 initRealtimeRecentOrders();
 loadCarouselBanners();
+summarySyncTimer = setInterval(() => {
+  if (document.visibilityState === 'visible' && !isModalOpen()) {
+    loadSummary({ silent: true });
+  }
+}, 5000);
 
 let carouselBanners = [];
 let carouselPage = 1;

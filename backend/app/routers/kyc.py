@@ -16,46 +16,81 @@ router = APIRouter(tags=["KYC Verification"])
 
 @router.post("/kyc/submit")
 def submit_user_kyc(payload: KycSubmitRequest, user: Dict = Depends(verify_user_token)):
-    """Record user KYC submission with masked Aadhaar last-4 and private Storage paths only."""
+    """Record one-time user KYC submission with mandatory document paths and history."""
     uid = user["uid"]
+    front_path = str(payload.frontStoragePath or "").strip()
+    selfie_path = str(payload.selfieStoragePath or "").strip()
     expected_prefix = f"kyc/{uid}/"
-    if not payload.frontStoragePath.startswith(expected_prefix) or not payload.selfieStoragePath.startswith(expected_prefix):
+    if not front_path or not selfie_path:
+        raise HTTPException(
+            status_code=400,
+            detail="Both Aadhaar front photo and selfie photo are required.",
+        )
+    if not front_path.startswith(expected_prefix) or not selfie_path.startswith(expected_prefix):
         raise HTTPException(
             status_code=400,
             detail="KYC files must be uploaded under your own private kyc/{uid}/ path.",
         )
 
     existing_user = store.get_doc("users", uid) or {}
-    if str(existing_user.get("kycStatus", "")).lower() == "verified":
+    existing_status = str(existing_user.get("kycStatus", "")).strip().lower()
+    if existing_status == "verified":
         raise HTTPException(
             status_code=403,
             detail="Your KYC is already verified and locked. Contact support to request re-verification.",
         )
+    if existing_status in ("pending", "pending_kyc", "under_review") or bool(existing_user.get("kycSubmittedOnce")):
+        raise HTTPException(
+            status_code=409,
+            detail="KYC verification can only be submitted once per account. Contact support if you need assistance.",
+        )
 
     now = now_iso()
+    history = list(existing_user.get("kycHistory") or [])
+    history.append(
+        {
+            "action": "submitted",
+            "status": "pending",
+            "aadhaarLast4": payload.aadhaarLast4,
+            "frontStoragePath": front_path,
+            "selfieStoragePath": selfie_path,
+            "timestamp": now,
+        }
+    )
     updated = store.update_doc(
         "users",
         uid,
         {
             "aadhaarLast4": payload.aadhaarLast4,
             "kycPaths": {
-                "front": payload.frontStoragePath,
-                "selfie": payload.selfieStoragePath,
+                "front": front_path,
+                "selfie": selfie_path,
             },
             "kycStatus": "pending",
-            "kycSubmittedAt": now,
+            "kycSubmittedOnce": True,
+            "kycSubmittedAt": existing_user.get("kycSubmittedAt") or now,
             "kycRejectedReason": "",
+            "kycHistory": history,
             "updatedAt": now,
         },
     )
     if not updated:
         raise HTTPException(status_code=404, detail="User profile not found")
 
-    store.add_audit(f"User {updated.get('name', uid)} submitted Aadhaar KYC (••••{payload.aadhaarLast4})")
+    store.add_audit(
+        f"User {updated.get('name', uid)} submitted one-time Aadhaar KYC (••••{payload.aadhaarLast4})",
+        admin_id=uid,
+        action="user_kyc_submit",
+        collection="users",
+        doc_id=uid,
+        previous_status=existing_status or "not_submitted",
+        new_status="pending",
+    )
     return {
         "kycStatus": "pending",
+        "kycSubmittedOnce": True,
         "aadhaarLast4": payload.aadhaarLast4,
-        "submittedAt": now,
+        "submittedAt": existing_user.get("kycSubmittedAt") or now,
     }
 
 
@@ -151,10 +186,27 @@ def decide_kyc(
     if not existing_user:
         raise HTTPException(status_code=404, detail="User not found")
     prev_user_status = str(existing_user.get("kycStatus", "pending"))
+    if prev_user_status.lower() == "verified":
+        raise HTTPException(
+            status_code=409,
+            detail="User KYC is already verified and permanently locked.",
+        )
     new_status = "verified" if payload.approved else "rejected"
+    history = list(existing_user.get("kycHistory") or [])
+    history.append(
+        {
+            "action": "approved" if payload.approved else "rejected",
+            "status": new_status,
+            "adminId": admin_uid,
+            "adminEmail": actor,
+            "reason": "" if payload.approved else (payload.reason or "Verification unsuccessful"),
+            "timestamp": now,
+        }
+    )
     user_updates = {
         "kycStatus": new_status,
         "kycRejectedReason": "" if payload.approved else (payload.reason or "Verification unsuccessful"),
+        "kycHistory": history,
         "updatedAt": now,
     }
     if payload.approved:

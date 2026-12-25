@@ -514,3 +514,94 @@ def test_chart_ranges_and_pending_admin_actions_e2e():
         assert ap2.status_code == 409
     finally:
         store.delete_doc("transactions", tx["id"])
+
+
+def test_one_time_kyc_mandatory_images_and_user_sort():
+    from app.services.store import store
+
+    # Sorting options work cleanly
+    r_name = client.get("/api/v1/users?sort=name&limit=5", headers=AUTH_HEADERS)
+    r_dep = client.get("/api/v1/users?sort=deposit&limit=5", headers=AUTH_HEADERS)
+    assert r_name.status_code == 200 and r_dep.status_code == 200
+    names = [u["name"].lower() for u in r_name.json()["items"]]
+    assert names == sorted(names)
+
+    # One-time KYC enforcement & mandatory images
+    user_id = "USR-90412"
+    user_headers = {"Authorization": "Bearer demo-user-token"}
+    orig_user = dict(store.get_doc("users", user_id) or {})
+    try:
+        store.update_doc(
+            "users",
+            user_id,
+            {"kycStatus": "not_submitted", "kycSubmittedOnce": False, "kycHistory": [], "kycSubmittedAt": ""},
+        )
+        # Missing/whitespace storage path rejected
+        bad = client.post(
+            "/api/v1/kyc/submit",
+            headers=user_headers,
+            json={
+                "aadhaarLast4": "1234",
+                "frontStoragePath": "   ",
+                "selfieStoragePath": f"kyc/{user_id}/selfie.jpg",
+            },
+        )
+        assert bad.status_code in (400, 422)
+
+        # First valid submission succeeds and writes history + flag
+        ok1 = client.post(
+            "/api/v1/kyc/submit",
+            headers=user_headers,
+            json={
+                "aadhaarLast4": "1234",
+                "frontStoragePath": f"kyc/{user_id}/front.jpg",
+                "selfieStoragePath": f"kyc/{user_id}/selfie.jpg",
+            },
+        )
+        assert ok1.status_code == 200
+        assert ok1.json()["kycSubmittedOnce"] is True
+        doc_after = store.get_doc("users", user_id)
+        assert len(doc_after.get("kycHistory", [])) == 1
+
+        # Second submission while pending MUST return 409
+        dup = client.post(
+            "/api/v1/kyc/submit",
+            headers=user_headers,
+            json={
+                "aadhaarLast4": "5678",
+                "frontStoragePath": f"kyc/{user_id}/front2.jpg",
+                "selfieStoragePath": f"kyc/{user_id}/selfie2.jpg",
+            },
+        )
+        assert dup.status_code == 409
+
+        # Admin approves -> verified & permanently locked
+        apr = client.patch(
+            f"/api/v1/admin/kyc/{user_id}",
+            headers=AUTH_HEADERS,
+            json={"target": "user", "approved": True},
+        )
+        assert apr.status_code == 200 and apr.json()["kycStatus"] == "verified"
+        assert len(apr.json().get("kycHistory", [])) == 2
+
+        # Re-submitting after verified returns 403
+        resub = client.post(
+            "/api/v1/kyc/submit",
+            headers=user_headers,
+            json={
+                "aadhaarLast4": "9999",
+                "frontStoragePath": f"kyc/{user_id}/front3.jpg",
+                "selfieStoragePath": f"kyc/{user_id}/selfie3.jpg",
+            },
+        )
+        assert resub.status_code == 403
+
+        # Re-deciding already verified KYC returns 409
+        redec = client.patch(
+            f"/api/v1/admin/kyc/{user_id}",
+            headers=AUTH_HEADERS,
+            json={"target": "user", "approved": False, "reason": "Try override"},
+        )
+        assert redec.status_code == 409
+    finally:
+        store.set_doc("users", user_id, orig_user, merge=False)

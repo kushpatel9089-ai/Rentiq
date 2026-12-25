@@ -75,7 +75,10 @@ export function mountKycReviewQueue({ mountId, target }) {
             <td><span class="badge ${badgeClass}">${escapeHtml(st)}</span></td>
             <td>${escapeHtml(formatDateIST(r.kycSubmittedAt || r.updatedAt || r.createdAt))}</td>
             <td style="text-align:right;white-space:nowrap;">
-              <button type="button" class="btn btn-dark btn-sm kyc-inspect-btn" data-id="${escapeHtml(r.id)}" data-name="${escapeHtml(name)}">Review KYC</button>
+              ${(st === 'verified' || st === 'gstin_verified')
+                ? `<button type="button" class="btn btn-outline btn-sm kyc-inspect-btn" data-id="${escapeHtml(r.id)}" data-name="${escapeHtml(name)}" data-locked="1">View KYC</button>`
+                : `<button type="button" class="btn btn-dark btn-sm kyc-inspect-btn" data-id="${escapeHtml(r.id)}" data-name="${escapeHtml(name)}" data-locked="0">Review KYC</button>`
+              }
               ${!isProvider ? `<button type="button" class="btn btn-outline btn-sm user-logout-btn" data-id="${escapeHtml(r.id)}" style="margin-left:6px;">Force Logout</button>` : ''}
             </td>
           </tr>
@@ -83,7 +86,7 @@ export function mountKycReviewQueue({ mountId, target }) {
       }).join('');
 
     tbody.querySelectorAll('.kyc-inspect-btn').forEach((btn) => {
-      btn.onclick = () => openKycModal(btn.dataset.id, btn.dataset.name);
+      btn.onclick = () => openKycModal(btn.dataset.id, btn.dataset.name, btn.dataset.locked === '1');
     });
     tbody.querySelectorAll('.user-logout-btn').forEach((btn) => {
       btn.onclick = async () => {
@@ -133,7 +136,7 @@ export function mountKycReviewQueue({ mountId, target }) {
     }
   }
 
-  async function openKycModal(uid, name) {
+  async function openKycModal(uid, name, isLocked = false) {
     let docs = {};
     try {
       docs = await apiFetch(`/admin/kyc/${encodeURIComponent(uid)}/docs`, { noCache: true });
@@ -144,53 +147,67 @@ export function mountKycReviewQueue({ mountId, target }) {
       : `
         <div style="font-size:12.5px;margin-bottom:10px;">
           <strong>Aadhaar Last 4 Digits:</strong> ${escapeHtml(docs.aadhaarLast4 || 'Not provided')}
-          <div class="sub-line">Click "Aadhaar Front" below to inspect the full card image.</div>
         </div>
         <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:12px;">
           <div>
             <div class="sub-line" style="margin-bottom:4px;">Aadhaar Front Image</div>
-            ${docs.frontUrl ? `<img src="${escapeHtml(docs.frontUrl)}" data-title="${escapeHtml(name)} — Aadhaar Front" data-url="${escapeHtml(docs.frontUrl)}" class="kyc-zoom-img" alt="Aadhaar Front" style="width:100%;height:130px;object-fit:cover;border-radius:8px;border:1px solid var(--border-subtle);cursor:pointer;">` : '<div style="padding:20px;border:1px dashed var(--border-subtle);border-radius:8px;font-size:11px;color:var(--text-muted);">No image uploaded</div>'}
+            ${docs.frontUrl ? `<img src="${escapeHtml(docs.frontUrl)}" data-title="${escapeHtml(name)} — Aadhaar Front" data-url="${escapeHtml(docs.frontUrl)}" class="kyc-zoom-img" alt="Aadhaar Front" style="width:100%;height:130px;object-fit:cover;border-radius:8px;border:1px solid var(--border-subtle);cursor:pointer;">` : '<div style="padding:20px;border:1px dashed var(--border-subtle);border-radius:8px;font-size:11px;color:var(--text-muted);">Required image missing</div>'}
           </div>
           <div>
             <div class="sub-line" style="margin-bottom:4px;">Selfie Photo</div>
-            ${docs.selfieUrl ? `<img src="${escapeHtml(docs.selfieUrl)}" data-title="${escapeHtml(name)} — Selfie" data-url="${escapeHtml(docs.selfieUrl)}" class="kyc-zoom-img" alt="Selfie" style="width:100%;height:130px;object-fit:cover;border-radius:8px;border:1px solid var(--border-subtle);cursor:pointer;">` : '<div style="padding:20px;border:1px dashed var(--border-subtle);border-radius:8px;font-size:11px;color:var(--text-muted);">No selfie uploaded</div>'}
+            ${docs.selfieUrl ? `<img src="${escapeHtml(docs.selfieUrl)}" data-title="${escapeHtml(name)} — Selfie" data-url="${escapeHtml(docs.selfieUrl)}" class="kyc-zoom-img" alt="Selfie" style="width:100%;height:130px;object-fit:cover;border-radius:8px;border:1px solid var(--border-subtle);cursor:pointer;">` : '<div style="padding:20px;border:1px dashed var(--border-subtle);border-radius:8px;font-size:11px;color:var(--text-muted);">Required image missing</div>'}
           </div>
         </div>
       `;
 
-    openModal({
-      title: `KYC Decision — ${escapeHtml(name)}`,
-      confirmLabel: 'Approve KYC',
-      bodyHtml: `
-        ${docsHtml}
-        <div class="form-group">
-          <label class="form-label">Decision</label>
-          <select class="form-control" id="kycDecisionSelect">
-            <option value="approve">Approve &amp; Verify</option>
-            <option value="reject">Reject Submission</option>
-          </select>
-        </div>
-        <div class="form-group" style="margin-top:8px;">
-          <label class="form-label">Reason / Notes (required if rejecting)</label>
-          <input class="form-control" id="kycReasonInput" placeholder="e.g. Blurry Aadhaar photo or mismatch">
-        </div>
-      `,
-      onConfirm: async (modal) => {
-        const approved = modal.querySelector('#kycDecisionSelect').value === 'approve';
-        const reason = modal.querySelector('#kycReasonInput').value.trim();
-        if (!approved && !reason) {
-          showToast('Please enter a rejection reason.', 'error');
-          return false;
-        }
-        await apiFetch(`/admin/kyc/${encodeURIComponent(uid)}`, {
-          method: 'PATCH',
-          body: JSON.stringify({ target, approved, reason }),
-        });
-        showToast(approved ? 'KYC approved & notification sent.' : 'KYC rejected.', 'success');
-        await loadQueue(true);
-        return true;
-      },
-    });
+    if (isLocked) {
+      openModal({
+        title: `KYC Verified — ${escapeHtml(name)}`,
+        confirmLabel: 'Close',
+        bodyHtml: `
+          ${docsHtml}
+          <div style="padding:9px 12px;border-radius:8px;background:var(--accent-mint-soft);color:var(--accent-mint-text);font-size:12px;font-weight:600;">
+            ✓ Verified &amp; Locked — One-time KYC verification is complete and cannot be resubmitted.
+          </div>
+        `,
+        onConfirm: async () => true,
+      });
+    } else {
+      openModal({
+        title: `KYC Decision — ${escapeHtml(name)}`,
+        confirmLabel: 'Confirm Decision',
+        bodyHtml: `
+          ${docsHtml}
+          <div class="form-group">
+            <label class="form-label">Decision</label>
+            <select class="form-control" id="kycDecisionSelect">
+              <option value="approve">Approve &amp; Verify</option>
+              <option value="reject">Reject Submission</option>
+            </select>
+          </div>
+          <div class="form-group" style="margin-top:8px;">
+            <label class="form-label">Reason / Notes (required if rejecting)</label>
+            <input class="form-control" id="kycReasonInput" placeholder="e.g. Blurry Aadhaar photo or mismatch">
+          </div>
+        `,
+        onConfirm: async (modal) => {
+          const approved = modal.querySelector('#kycDecisionSelect').value === 'approve';
+          const reason = modal.querySelector('#kycReasonInput').value.trim();
+          if (!approved && !reason) {
+            showToast('Please enter a rejection reason.', 'error');
+            return false;
+          }
+          await apiFetch(`/admin/kyc/${encodeURIComponent(uid)}`, {
+            method: 'PATCH',
+            body: JSON.stringify({ target, approved, reason }),
+          });
+          showToast(approved ? 'KYC verified & locked.' : 'KYC rejected.', 'success');
+          await loadQueue(true);
+          window.dispatchEvent(new CustomEvent('rentiq:users-updated'));
+          return true;
+        },
+      });
+    }
 
     setTimeout(() => {
       document.querySelectorAll('.kyc-zoom-img').forEach((im) => {
@@ -200,5 +217,8 @@ export function mountKycReviewQueue({ mountId, target }) {
   }
 
   document.getElementById('kycRefreshBtn').onclick = () => loadQueue(true);
+  const onExternalUpdate = () => loadQueue(false);
+  window.addEventListener('rentiq:users-updated', onExternalUpdate);
+  window.addEventListener('pagehide', () => window.removeEventListener('rentiq:users-updated', onExternalUpdate));
   loadQueue(false);
 }

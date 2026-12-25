@@ -195,17 +195,28 @@ class _KycVerificationScreenState extends ConsumerState<KycVerificationScreen> {
 
   Future<void> _submitKyc() async {
     final kyc = ref.read(kycProvider);
-    if (kyc.isSubmitting) return;
+    final isLocked = kyc.status == KycVerificationStatus.verified ||
+        kyc.status == KycVerificationStatus.pending;
+    if (kyc.isSubmitting || isLocked) return;
     if (!(_formKey.currentState?.validate() ?? false)) return;
-    if (kyc.aadhaarFrontBytes == null) {
+    if (kyc.aadhaarFrontBytes == null || kyc.aadhaarFrontBytes!.isEmpty) {
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Please upload Aadhaar card front photo.')),
+        const SnackBar(
+          content: Text('Aadhaar card front photo is mandatory.'),
+        ),
       );
       return;
     }
-    if (kyc.selfieBytes == null) {
+    if (kyc.selfieBytes == null || kyc.selfieBytes!.isEmpty) {
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Please capture a Selfie photo.')),
+        const SnackBar(content: Text('Selfie photo is mandatory.')),
+      );
+      return;
+    }
+    if (kyc.aadhaarFrontBytes!.length > 5 * 1024 * 1024 ||
+        kyc.selfieBytes!.length > 5 * 1024 * 1024) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Each image must be smaller than 5 MB.')),
       );
       return;
     }
@@ -230,6 +241,8 @@ class _KycVerificationScreenState extends ConsumerState<KycVerificationScreen> {
   Widget build(BuildContext context) {
     final kyc = ref.watch(kycProvider);
     final isLockedVerified = kyc.status == KycVerificationStatus.verified;
+    final isLockedPending = kyc.status == KycVerificationStatus.pending;
+    final isLocked = isLockedVerified || isLockedPending;
     final StatusBadgeTone statusTone = switch (kyc.status) {
       KycVerificationStatus.verified => StatusBadgeTone.mint,
       KycVerificationStatus.pending => StatusBadgeTone.lavender,
@@ -334,6 +347,40 @@ class _KycVerificationScreenState extends ConsumerState<KycVerificationScreen> {
                             ),
                             const SizedBox(height: 12),
                           ],
+                          if (isLockedPending) ...[
+                            Container(
+                              width: double.infinity,
+                              padding: const EdgeInsets.all(14),
+                              decoration: BoxDecoration(
+                                color: AppColors.primaryBlue
+                                    .withValues(alpha: 0.08),
+                                borderRadius: BorderRadius.circular(16),
+                                border: Border.all(
+                                  color: AppColors.primaryBlue
+                                      .withValues(alpha: 0.35),
+                                ),
+                              ),
+                              child: Row(
+                                children: [
+                                  const Icon(
+                                    Icons.hourglass_top_rounded,
+                                    color: AppColors.primaryBlue,
+                                    size: 20,
+                                  ),
+                                  const SizedBox(width: 10),
+                                  Expanded(
+                                    child: Text(
+                                      'KYC Submitted — Verification is under review. Duplicate submissions are disabled.',
+                                      style: AppTypography.bodySmall(
+                                        color: AppColors.primaryBlue,
+                                      ).copyWith(fontWeight: FontWeight.w700),
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                            const SizedBox(height: 12),
+                          ],
                           const SizedBox(height: 6),
                           // ITEM 1: Aadhaar Card
                           Text(
@@ -344,8 +391,8 @@ class _KycVerificationScreenState extends ConsumerState<KycVerificationScreen> {
                           TextFormField(
                             controller: _aadhaarCtrl,
                             focusNode: _aadhaarFocus,
-                            enabled: !isLockedVerified,
-                            readOnly: isLockedVerified,
+                            enabled: !isLocked,
+                            readOnly: isLocked,
                             keyboardType: TextInputType.number,
                             inputFormatters: _isMasked
                                 ? null
@@ -418,12 +465,14 @@ class _KycVerificationScreenState extends ConsumerState<KycVerificationScreen> {
                             title: 'Aadhaar Front Photo',
                             subtitle: isLockedVerified
                                 ? 'Verified & locked'
-                                : 'Tap to upload via Camera or Gallery',
+                                : isLockedPending
+                                    ? 'Submitted & locked during review'
+                                    : 'Required • Tap to upload via Camera or Gallery',
                             bytes: kyc.aadhaarFrontBytes,
-                            onTap: isLockedVerified
+                            onTap: isLocked
                                 ? () {}
                                 : _showAadhaarSourceSheet,
-                            onRemove: (!isLockedVerified &&
+                            onRemove: (!isLocked &&
                                     kyc.aadhaarFrontBytes != null)
                                 ? () => ref
                                     .read(kycProvider.notifier)
@@ -441,12 +490,14 @@ class _KycVerificationScreenState extends ConsumerState<KycVerificationScreen> {
                             title: 'Capture Selfie',
                             subtitle: isLockedVerified
                                 ? 'Verified & locked'
-                                : 'Take photo (camera) or choose from gallery',
+                                : isLockedPending
+                                    ? 'Submitted & locked during review'
+                                    : 'Required • Take photo or choose from gallery',
                             bytes: kyc.selfieBytes,
                             icon: Icons.face_retouching_natural_outlined,
-                            onTap: isLockedVerified ? () {} : _captureSelfie,
+                            onTap: isLocked ? () {} : _captureSelfie,
                             onRemove:
-                                (!isLockedVerified && kyc.selfieBytes != null)
+                                (!isLocked && kyc.selfieBytes != null)
                                     ? () => ref
                                         .read(kycProvider.notifier)
                                         .clearSelfie()
@@ -502,9 +553,14 @@ class _KycVerificationScreenState extends ConsumerState<KycVerificationScreen> {
                           ),
                         )
                       : PrimaryPillButton(
-                          label: kyc.isSubmitting ? 'Uploading...' : 'Submit',
+                          label: isLockedPending
+                              ? 'Submitted • Under Review'
+                              : kyc.isSubmitting
+                                  ? 'Uploading...'
+                                  : 'Submit',
                           isLoading: kyc.isSubmitting,
-                          onPressed: kyc.isSubmitting ? null : _submitKyc,
+                          onPressed:
+                              (kyc.isSubmitting || isLockedPending) ? null : _submitKyc,
                         ),
                 ),
               ],

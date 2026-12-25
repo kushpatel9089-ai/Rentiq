@@ -1,21 +1,39 @@
-import { apiFetch, getFirebaseAuth, requireAuth } from '../services/api.js';
+import { apiFetch, clearApiCache, getFirebaseAuth, requireAuth } from '../services/api.js';
 import { renderSidebar } from '../components/sidebar.js';
 import { renderHeader } from '../components/header.js';
 import { DEFAULT_PAGE_SIZE, renderPagination } from '../components/pagination.js';
 import { renderKycBadge, renderStatusBadge } from '../components/badge.js';
 import { openDocViewer } from '../components/doc-viewer.js';
-import { openModal } from '../components/modal.js';
+import { isModalOpen, openModal } from '../components/modal.js';
 import { showToast } from '../components/toast.js';
 import { downloadCsvText, escapeHtml, formatDateIST, formatINR } from '../utils/format.js';
 
 if (!requireAuth()) throw new Error('Unauthorized');
 
+const AUTO_REFRESH_MS = 5000;
 let currentTab = 'all';
 let currentSearch = '';
 let currentSort = 'recent';
 let currentPage = 1;
 let usersList = [];
 let selectedUserId = null;
+let isSyncingUsers = false;
+let usersSyncTimer = null;
+let usersUnsub = null;
+const lastKycDocsCache = new Map();
+
+function markUsersUpdated() {
+  const el = document.getElementById('usersLastUpdatedText');
+  if (!el) return;
+  const nowStr = new Date().toLocaleTimeString('en-IN', {
+    timeZone: 'Asia/Kolkata',
+    hour: '2-digit',
+    minute: '2-digit',
+    second: '2-digit',
+    hour12: true,
+  });
+  el.textContent = `Last Updated: ${nowStr} IST`;
+}
 
 renderSidebar('users');
 renderHeader({
@@ -115,26 +133,29 @@ function openEditUserModal(user) {
 function renderControlPanel(user) {
   const panel = document.getElementById('userControlPanel');
   if (!user) {
-    panel.innerHTML = `<div class="empty-state">Select a user to inspect controls.</div>`;
+    panel.innerHTML = `<div class="empty-state" style="padding:18px 8px;">Select a user to inspect controls.</div>`;
     return;
   }
   const perms = user.permissions || {};
   const isSuspendedOrBanned = user.status === 'suspended' || user.status === 'banned';
+  const kycNorm = String(user.kycStatus || 'not_submitted').toLowerCase();
+  const isKycVerified = kycNorm === 'verified' || kycNorm === 'gstin_verified';
+  const kycHistoryCount = Array.isArray(user.kycHistory) ? user.kycHistory.length : 0;
 
   panel.innerHTML = `
-    <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:8px;margin-bottom:12px;">
-      <div>
-        <div class="card-title">User Control Panel — ${escapeHtml(user.name)}</div>
-        <div class="sub-line">ID: ${escapeHtml(user.id)}</div>
+    <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:8px;margin-bottom:10px;">
+      <div style="min-width:0;">
+        <div class="card-title">User Control Panel</div>
+        <div class="sub-line" style="word-break:break-all;">ID: ${escapeHtml(user.id)}</div>
       </div>
       <button type="button" class="btn btn-outline btn-sm" id="editUserBtn">Edit</button>
     </div>
-    <div style="display:flex;align-items:center;gap:12px;margin-bottom:12px;">
-      <img src="${escapeHtml(user.avatar || '../assets/images/avatars/farhan.svg')}" alt="" width="44" height="44" style="border-radius:50%;" onerror="this.src='../assets/images/avatars/farhan.svg'">
-      <div>
+    <div style="display:flex;align-items:center;gap:12px;margin-bottom:10px;">
+      <img src="${escapeHtml(user.avatar || '../assets/images/avatars/farhan.svg')}" alt="" width="44" height="44" style="border-radius:50%;object-fit:cover;flex-shrink:0;" onerror="this.src='../assets/images/avatars/farhan.svg'">
+      <div style="min-width:0;">
         <div style="font-weight:700;font-size:14px;">${escapeHtml(user.name)}</div>
-        <div class="sub-line">${escapeHtml(user.email)}</div>
-        <div class="sub-line">${escapeHtml(user.phone)}</div>
+        <div class="sub-line" style="word-break:break-all;">${escapeHtml(user.email || '—')}</div>
+        <div class="sub-line">${escapeHtml(user.phone || '—')}</div>
         <div style="margin-top:4px;display:flex;gap:6px;flex-wrap:wrap;">
           ${renderKycBadge(user.kycStatus, user.status)}
           ${renderStatusBadge(user.status)}
@@ -145,15 +166,19 @@ function renderControlPanel(user) {
     ${isSuspendedOrBanned && user.statusReason ? `<div class="sub-line" style="margin-bottom:8px;color:var(--status-rejected-text);">Reason: ${escapeHtml(user.statusReason)}</div>` : ''}
 
     <div class="panel-box">
-      <div style="font-weight:600;margin-bottom:6px;display:flex;justify-content:space-between;align-items:center;">
+      <div style="font-weight:600;margin-bottom:8px;display:flex;justify-content:space-between;align-items:center;gap:6px;">
         <span>KYC Verification &amp; Docs</span>
         ${renderKycBadge(user.kycStatus, user.status)}
       </div>
       <div id="userKycDocsBox" class="sub-line" style="margin-bottom:8px;">Loading KYC documents...</div>
-      <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;">
-        <button type="button" class="btn btn-dark btn-sm" id="approveKycBtn">✓ Approve KYC</button>
-        <button type="button" class="btn btn-outline btn-sm" id="flagKycBtn">✕ Reject KYC</button>
-      </div>
+      ${isKycVerified
+        ? `<div class="kyc-verified-note">✓ Verified &amp; Locked (one-time KYC complete)</div>`
+        : `<div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;">
+            <button type="button" class="btn btn-dark btn-sm" id="approveKycBtn">✓ Approve KYC</button>
+            <button type="button" class="btn btn-outline btn-sm" id="flagKycBtn">✕ Reject KYC</button>
+          </div>`
+      }
+      ${kycHistoryCount > 0 ? `<div class="sub-line" style="margin-top:6px;">Submission history: ${kycHistoryCount} record${kycHistoryCount === 1 ? '' : 's'}</div>` : ''}
     </div>
 
     <div class="panel-box">
@@ -166,13 +191,11 @@ function renderControlPanel(user) {
 
     <div class="stat-row"><span style="color:var(--text-muted);">Active Rentals:</span><strong>${user.activeRentalsCount || 0}</strong></div>
 
-    <div style="margin-top:12px;font-weight:600;font-size:12.5px;">Granular Permissions</div>
-    <div class="perm-row"><span>Allow New Bookings</span><label class="toggle"><input type="checkbox" data-perm="allowBookings" ${perms.allowBookings ? 'checked' : ''}><span class="toggle-slider"></span></label></div>
+    <div style="margin-top:10px;font-weight:600;font-size:12.5px;">Granular Permissions</div>
     <div class="perm-row"><span>Instant Checkout</span><label class="toggle"><input type="checkbox" data-perm="instantCheckout" ${perms.instantCheckout ? 'checked' : ''}><span class="toggle-slider"></span></label></div>
-    <div class="perm-row"><span>Promo Eligibility</span><label class="toggle"><input type="checkbox" data-perm="promoEligible" ${perms.promoEligible ? 'checked' : ''}><span class="toggle-slider"></span></label></div>
     <div class="perm-row"><span>Chat Access</span><label class="toggle"><input type="checkbox" data-perm="chatAccess" ${perms.chatAccess ? 'checked' : ''}><span class="toggle-slider"></span></label></div>
 
-    <div style="display:flex;flex-direction:column;gap:8px;margin-top:14px;">
+    <div style="display:flex;flex-direction:column;gap:8px;margin-top:12px;">
       <a href="orders.html" class="btn btn-dark btn-block">View Full Rental History →</a>
       <button type="button" class="btn btn-outline btn-block" id="resetOtpBtn">Force Logout / Revoke Session</button>
       ${isSuspendedOrBanned
@@ -185,126 +208,152 @@ function renderControlPanel(user) {
 
   panel.querySelector('#editUserBtn').onclick = () => openEditUserModal(user);
 
-  // Load KYC documents from backend
+  const renderKycDocsHtml = (box, docs, loadErrMsg = '') => {
+    const last4 = docs?.aadhaarLast4 || user.aadhaarLast4 || '';
+    const maskedAadhaar = last4 ? `XXXX-XXXX-${last4}` : (user.kycDocId || 'Not uploaded');
+    const frontUrl = docs?.frontUrl || docs?.aadhaarFront || '';
+    const selfieUrl = docs?.selfieUrl || docs?.selfie || '';
+    const backUrl = docs?.backUrl || '';
+
+    const approveBtn = panel.querySelector('#approveKycBtn');
+    if (approveBtn && !isKycVerified && !frontUrl && !selfieUrl) {
+      approveBtn.disabled = true;
+      approveBtn.title = 'Mandatory KYC images have not been uploaded yet.';
+    } else if (approveBtn && !isKycVerified) {
+      approveBtn.disabled = false;
+      approveBtn.title = '';
+    }
+
+    const renderThumb = (label, url) => {
+      if (url && String(url).startsWith('http')) {
+        return `
+          <button type="button" class="doc-thumb-btn" data-title="${escapeHtml(label)}" data-url="${escapeHtml(url)}" style="display:block;width:100%;border:1px solid var(--border-subtle);border-radius:8px;overflow:hidden;text-align:center;background:var(--bg-page);padding:0;cursor:pointer;">
+            <img src="${escapeHtml(url)}" alt="${escapeHtml(label)}" loading="lazy" style="width:100%;height:78px;object-fit:cover;display:block;">
+            <div style="font-size:10.5px;font-weight:600;padding:5px;color:var(--text-primary);">${escapeHtml(label)}</div>
+          </button>
+        `;
+      }
+      return `
+        <div style="border:1px dashed var(--border-subtle);border-radius:8px;padding:14px 6px;text-align:center;background:var(--bg-input);color:var(--text-muted);font-size:10.5px;">
+          <div style="font-weight:600;color:var(--text-secondary);margin-bottom:2px;">${escapeHtml(label)}</div>
+          <div>Required</div>
+        </div>
+      `;
+    };
+
+    box.innerHTML = `
+      <div style="margin-bottom:8px;">
+        <div style="display:flex;align-items:center;gap:6px;">
+          <strong>Aadhaar Last 4:</strong>
+          <span class="tabular-nums" id="aadhaarText">${escapeHtml(maskedAadhaar)}</span>
+        </div>
+        ${user.kycSubmittedAt ? `<div><strong>Submitted:</strong> ${escapeHtml(formatDateIST(user.kycSubmittedAt))}</div>` : ''}
+        ${user.kycRejectedReason ? `<div style="color:var(--status-rejected-text);"><strong>Reason:</strong> ${escapeHtml(user.kycRejectedReason)}</div>` : ''}
+        ${loadErrMsg ? `<div style="color:var(--status-rejected-text);margin-top:4px;">${escapeHtml(loadErrMsg)}</div>` : ''}
+      </div>
+      <div style="display:grid;grid-template-columns:${backUrl ? '1fr 1fr 1fr' : '1fr 1fr'};gap:8px;">
+        ${renderThumb('Aadhaar Front', frontUrl)}
+        ${backUrl ? renderThumb('Aadhaar Back', backUrl) : ''}
+        ${renderThumb('Selfie', selfieUrl)}
+      </div>
+    `;
+
+    box.querySelectorAll('.doc-thumb-btn').forEach((btn) => {
+      btn.onclick = () => openDocViewer({ title: `${user.name} — ${btn.dataset.title}`, url: btn.dataset.url });
+    });
+  };
+
   (async () => {
     const box = panel.querySelector('#userKycDocsBox');
     if (!box) return;
+    const cached = lastKycDocsCache.get(user.id);
+    if (cached && Date.now() - cached.ts < 60000) {
+      renderKycDocsHtml(box, cached.docs);
+      return;
+    }
     let loadErrMsg = '';
     try {
       let data = null;
       try {
-        data = await apiFetch(`/admin/kyc/${user.id}/docs`, { skipCache: true });
+        data = await apiFetch(`/admin/kyc/${user.id}/docs`, { skipCache: false });
       } catch (primaryErr) {
         try {
-          data = await apiFetch(`/users/${user.id}/kyc-docs`, { skipCache: true });
+          data = await apiFetch(`/users/${user.id}/kyc-docs`, { skipCache: false });
         } catch (fallbackErr) {
           loadErrMsg = fallbackErr?.message || primaryErr?.message || 'Unable to load KYC documents.';
           throw fallbackErr;
         }
       }
       const docs = data?.docs || data || {};
-      const last4 = docs.aadhaarLast4 || user.aadhaarLast4 || '';
-      const maskedAadhaar = last4 ? `XXXX-XXXX-${last4}` : (user.kycDocId || 'Not uploaded');
-      const frontUrl = docs.frontUrl || docs.aadhaarFront || '';
-      const selfieUrl = docs.selfieUrl || docs.selfie || '';
-      const backUrl = docs.backUrl || '';
-
-      const renderThumb = (label, url) => {
-        if (url && String(url).startsWith('http')) {
-          return `
-            <button type="button" class="doc-thumb-btn" data-title="${escapeHtml(label)}" data-url="${escapeHtml(url)}" style="display:block;width:100%;border:1px solid var(--border-subtle);border-radius:8px;overflow:hidden;text-align:center;background:var(--bg-page);padding:0;">
-              <img src="${escapeHtml(url)}" alt="${escapeHtml(label)}" loading="lazy" style="width:100%;height:74px;object-fit:cover;display:block;">
-              <div style="font-size:10.5px;font-weight:600;padding:4px;color:var(--text-primary);">View ${escapeHtml(label)}</div>
-            </button>
-          `;
-        }
-        return `
-          <div style="border:1px dashed var(--border-subtle);border-radius:8px;padding:12px 6px;text-align:center;background:var(--bg-input);color:var(--text-muted);font-size:10.5px;">
-            <div style="font-weight:600;color:var(--text-secondary);margin-bottom:2px;">${escapeHtml(label)}</div>
-            <div>Not uploaded</div>
-          </div>
-        `;
-      };
-
-      box.innerHTML = `
-        <div style="margin-bottom:8px;">
-          <div style="display:flex;align-items:center;gap:6px;">
-            <strong>Aadhaar Last 4:</strong>
-            <span class="tabular-nums" id="aadhaarText">${escapeHtml(maskedAadhaar)}</span>
-          </div>
-          ${last4 ? `<div class="sub-line" style="margin-top:2px;">Only last 4 digits are stored for privacy compliance. Click "View Aadhaar Front" below to inspect the card image.</div>` : ''}
-          ${user.kycSubmittedAt ? `<div><strong>Submitted:</strong> ${escapeHtml(formatDateIST(user.kycSubmittedAt))}</div>` : ''}
-          ${user.kycRejectedReason ? `<div style="color:var(--status-rejected-text);"><strong>Reason:</strong> ${escapeHtml(user.kycRejectedReason)}</div>` : ''}
-        </div>
-        <div style="display:grid;grid-template-columns:${backUrl ? '1fr 1fr 1fr' : '1fr 1fr'};gap:8px;">
-          ${renderThumb('Aadhaar Front', frontUrl)}
-          ${backUrl ? renderThumb('Aadhaar Back', backUrl) : ''}
-          ${renderThumb('Selfie', selfieUrl)}
-        </div>
-      `;
-
-      box.querySelectorAll('.doc-thumb-btn').forEach((btn) => {
-        btn.onclick = () => openDocViewer({ title: `${user.name} — ${btn.dataset.title}`, url: btn.dataset.url });
-      });
+      lastKycDocsCache.set(user.id, { ts: Date.now(), docs });
+      renderKycDocsHtml(box, docs);
     } catch (err) {
-      const fallbackLast4 = user.aadhaarLast4 || '';
-      const maskedFallback = fallbackLast4 ? `XXXX-XXXX-${fallbackLast4}` : (user.kycDocId || 'Not uploaded');
-      const detailMsg = loadErrMsg || err?.message || 'Unable to load KYC documents.';
-      box.innerHTML = `
-        <div style="margin-bottom:6px;"><strong>Aadhaar Last 4:</strong> <span class="tabular-nums">${escapeHtml(maskedFallback)}</span></div>
-        <div class="sub-line" style="color:var(--status-rejected-text);">Could not load KYC documents: ${escapeHtml(detailMsg)}</div>
-      `;
+      renderKycDocsHtml(box, null, loadErrMsg || err?.message || 'Unable to load KYC documents.');
     }
   })();
 
-  panel.querySelector('#approveKycBtn').onclick = async () => {
-    try {
-      const updated = await apiFetch(`/admin/kyc/${user.id}`, {
-        method: 'PATCH',
-        body: JSON.stringify({ target: 'user', approved: true }),
-      });
-      Object.assign(user, updated || { kycStatus: 'verified' }, { kycStatus: 'verified' });
-      renderTable();
-      renderControlPanel(user);
-      showToast(`KYC approved for ${user.name}`);
-    } catch (err) {
-      showToast(err.message, 'error');
-    }
-  };
+  const approveKycBtn = panel.querySelector('#approveKycBtn');
+  if (approveKycBtn) {
+    approveKycBtn.onclick = async () => {
+      approveKycBtn.disabled = true;
+      try {
+        const updated = await apiFetch(`/admin/kyc/${user.id}`, {
+          method: 'PATCH',
+          body: JSON.stringify({ target: 'user', approved: true }),
+        });
+        Object.assign(user, updated || { kycStatus: 'verified' }, { kycStatus: 'verified' });
+        lastKycDocsCache.delete(user.id);
+        clearApiCache();
+        renderTable();
+        renderControlPanel(user);
+        window.dispatchEvent(new CustomEvent('rentiq:users-updated'));
+        showToast(`KYC verified & locked for ${user.name}`);
+      } catch (err) {
+        showToast(err.message, 'error');
+        approveKycBtn.disabled = false;
+      }
+    };
+  }
 
-  panel.querySelector('#flagKycBtn').onclick = () => {
-    openModal({
-      title: `Reject KYC — ${user.name}`,
-      bodyHtml: `
-        <div class="form-group">
-          <label class="form-label">Rejection Reason *</label>
-          <input class="form-control" id="kycRejReason" placeholder="e.g. Blurry Aadhaar photo or face mismatch" required>
-        </div>
-      `,
-      confirmLabel: 'Reject KYC',
-      confirmVariant: 'btn-danger-soft',
-      onConfirm: async (modal) => {
-        const reason = modal.querySelector('#kycRejReason').value.trim();
-        if (!reason) {
-          showToast('Please enter a rejection reason', 'error');
-          return false;
-        }
-        try {
-          const updated = await apiFetch(`/admin/kyc/${user.id}`, {
-            method: 'PATCH',
-            body: JSON.stringify({ target: 'user', approved: false, reason }),
-          });
-          Object.assign(user, updated || { kycStatus: 'rejected' }, { kycStatus: 'rejected', kycRejectedReason: reason });
-          renderTable();
-          renderControlPanel(user);
-          showToast(`KYC rejected for ${user.name}`);
-        } catch (err) {
-          showToast(err.message, 'error');
-          return false;
-        }
-      },
-    });
-  };
+  const flagKycBtn = panel.querySelector('#flagKycBtn');
+  if (flagKycBtn) {
+    flagKycBtn.onclick = () => {
+      openModal({
+        title: `Reject KYC — ${user.name}`,
+        bodyHtml: `
+          <div class="form-group">
+            <label class="form-label">Rejection Reason *</label>
+            <input class="form-control" id="kycRejReason" placeholder="e.g. Blurry Aadhaar photo or face mismatch" required>
+          </div>
+        `,
+        confirmLabel: 'Reject KYC',
+        confirmVariant: 'btn-danger-soft',
+        onConfirm: async (modal) => {
+          const reason = modal.querySelector('#kycRejReason').value.trim();
+          if (!reason) {
+            showToast('Please enter a rejection reason', 'error');
+            return false;
+          }
+          try {
+            const updated = await apiFetch(`/admin/kyc/${user.id}`, {
+              method: 'PATCH',
+              body: JSON.stringify({ target: 'user', approved: false, reason }),
+            });
+            Object.assign(user, updated || { kycStatus: 'rejected' }, { kycStatus: 'rejected', kycRejectedReason: reason });
+            lastKycDocsCache.delete(user.id);
+            clearApiCache();
+            renderTable();
+            renderControlPanel(user);
+            window.dispatchEvent(new CustomEvent('rentiq:users-updated'));
+            showToast(`KYC rejected for ${user.name}`);
+          } catch (err) {
+            showToast(err.message, 'error');
+            return false;
+          }
+        },
+      });
+    };
+  }
 
   panel.querySelectorAll('input[data-perm]').forEach((input) => {
     input.addEventListener('change', async () => {
@@ -519,27 +568,25 @@ function renderControlPanel(user) {
 function renderTable() {
   const tbody = document.getElementById('usersTableBody');
   if (!usersList.length) {
-    tbody.innerHTML = `<tr><td colspan="7" class="empty-state">No users match your filter.</td></tr>`;
+    tbody.innerHTML = `<tr><td colspan="8" class="empty-state">No users match your filter.</td></tr>`;
     return;
   }
   tbody.innerHTML = usersList
     .map((u) => {
       const selected = u.id === selectedUserId ? 'selected-mint' : '';
       return `
-        <tr class="${selected}" data-id="${u.id}">
+        <tr class="${selected}" data-id="${escapeHtml(u.id)}" style="cursor:pointer;">
           <td>
             <div class="user-cell">
               <img src="${escapeHtml(u.avatar || '../assets/images/avatars/farhan.svg')}" alt="" loading="lazy" onerror="this.src='../assets/images/avatars/farhan.svg'">
               <div>
-                <strong>${escapeHtml(u.name)}</strong>
-                <div class="sub-line">${escapeHtml(u.email)}</div>
+                <strong>${escapeHtml(u.name || 'User')}</strong>
+                <div class="sub-line">${escapeHtml(u.city || '')}</div>
               </div>
             </div>
           </td>
-          <td>
-            <div>${escapeHtml(u.phone)}</div>
-            <div class="sub-line">${escapeHtml(u.city)}</div>
-          </td>
+          <td style="font-size:12px;">${escapeHtml(u.email || '—')}</td>
+          <td>${escapeHtml(u.phone || '—')}</td>
           <td>${renderKycBadge(u.kycStatus, u.status)}</td>
           <td>
             <strong>${u.activeRentalsCount || 0} Active</strong>
@@ -547,7 +594,7 @@ function renderTable() {
           </td>
           <td class="tabular-nums">${formatINR(u.depositHeld)}</td>
           <td>${renderStatusBadge(u.status)}</td>
-          <td><strong style="font-size:12px;">View</strong> &nbsp;···</td>
+          <td><strong style="font-size:12px;color:var(--brand-primary);">View</strong></td>
         </tr>
       `;
     })
@@ -563,12 +610,16 @@ function renderTable() {
   });
 }
 
-async function loadUsers() {
+async function loadUsers({ silent = false, skipCache = false } = {}) {
+  if (isSyncingUsers) return;
+  if (silent && isModalOpen()) return;
+  isSyncingUsers = true;
   try {
     const data = await apiFetch(
-      `/users?tab=${currentTab}&sort=${currentSort}&search=${encodeURIComponent(currentSearch)}&page=${currentPage}&limit=${DEFAULT_PAGE_SIZE}`
+      `/users?tab=${currentTab}&sort=${currentSort}&search=${encodeURIComponent(currentSearch)}&page=${currentPage}&limit=${DEFAULT_PAGE_SIZE}`,
+      skipCache ? { skipCache: true } : undefined
     );
-    usersList = data.items;
+    usersList = data.items || [];
     const k = data.kpis || {};
     document.getElementById('kpiVerified').textContent = Number(k.verifiedKyc ?? 0).toLocaleString('en-IN');
     document.getElementById('kpiPending').textContent = Number(k.pendingKyc ?? 0).toLocaleString('en-IN');
@@ -583,7 +634,9 @@ async function loadUsers() {
       selectedUserId = usersList[0]?.id || null;
     }
     renderTable();
-    renderControlPanel(usersList.find((u) => u.id === selectedUserId));
+    if (!silent || !isModalOpen()) {
+      renderControlPanel(usersList.find((u) => u.id === selectedUserId));
+    }
 
     renderPagination(document.querySelector('.table-footer'), {
       page: data.page || 1,
@@ -595,10 +648,65 @@ async function loadUsers() {
         loadUsers();
       },
     });
+    markUsersUpdated();
   } catch (err) {
-    showToast(err.message, 'error');
+    if (!silent) showToast(err.message, 'error');
+  } finally {
+    isSyncingUsers = false;
   }
 }
+
+async function initRealtimeUsersSync() {
+  try {
+    const auth = await getFirebaseAuth();
+    if (auth) {
+      await auth.authStateReady();
+      if (auth.currentUser) {
+        const mod = await import('https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js');
+        const db = mod.getFirestore(auth.app);
+        const qRef = mod.query(mod.collection(db, 'users'), mod.limit(50));
+        let firstSnap = true;
+        usersUnsub = mod.onSnapshot(
+          qRef,
+          () => {
+            if (firstSnap) {
+              firstSnap = false;
+              markUsersUpdated();
+              return;
+            }
+            if (isModalOpen()) return;
+            lastKycDocsCache.clear();
+            clearApiCache();
+            loadUsers({ silent: true, skipCache: true });
+            window.dispatchEvent(new CustomEvent('rentiq:users-updated'));
+          },
+          () => {
+            // 5s polling fallback keeps UI updated
+          }
+        );
+      }
+    }
+  } catch {
+    // 5s polling fallback keeps UI updated
+  }
+
+  usersSyncTimer = setInterval(() => {
+    if (document.visibilityState === 'visible' && !isModalOpen()) {
+      loadUsers({ silent: true });
+    }
+  }, AUTO_REFRESH_MS);
+}
+
+window.addEventListener('pagehide', () => {
+  if (usersUnsub) {
+    usersUnsub();
+    usersUnsub = null;
+  }
+  if (usersSyncTimer) {
+    clearInterval(usersSyncTimer);
+    usersSyncTimer = null;
+  }
+});
 
 document.getElementById('userSortSelect').addEventListener('change', (e) => {
   currentSort = e.target.value;
@@ -660,3 +768,4 @@ document.getElementById('addUserBtn').addEventListener('click', () => {
 });
 
 loadUsers();
+initRealtimeUsersSync();
