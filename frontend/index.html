@@ -26,13 +26,12 @@
       grid-template-columns: 60% 40%;
       overflow-x: hidden;
       background:
-        radial-gradient(ellipse 68% 60% at 72% 18%, rgba(139, 32, 255, 0.30) 0%, rgba(8, 11, 53, 0) 70%),
-        radial-gradient(ellipse 62% 55% at 15% 88%, rgba(8, 123, 255, 0.28) 0%, rgba(8, 11, 53, 0) 68%),
-        radial-gradient(ellipse 50% 46% at 92% 85%, rgba(0, 217, 255, 0.24) 0%, rgba(8, 11, 53, 0) 72%),
-        linear-gradient(135deg, var(--login-navy) 0%, #0A1458 46%, var(--login-deep-blue) 100%);
+        radial-gradient(ellipse 68% 60% at 70% 16%, rgba(139, 32, 255, 0.28) 0%, rgba(8, 11, 53, 0) 70%),
+        radial-gradient(ellipse 62% 55% at 15% 88%, rgba(8, 123, 255, 0.26) 0%, rgba(8, 11, 53, 0) 68%),
+        radial-gradient(ellipse 50% 46% at 92% 85%, rgba(0, 217, 255, 0.22) 0%, rgba(8, 11, 53, 0) 72%),
+        linear-gradient(135deg, var(--login-navy) 0%, #0A1458 48%, var(--login-deep-blue) 100%);
     }
 
-    /* Subtle dot-grid accent in corners */
     .login-shell::before {
       content: "";
       position: absolute;
@@ -45,39 +44,21 @@
       z-index: 0;
     }
 
-    /* Left 60% — Branding & Hero */
+    /* Left 60% — Clean 3-row flex layout (zero overlap, zero cropping) */
     .login-left {
       position: relative;
       z-index: 1;
       display: flex;
       flex-direction: column;
       justify-content: space-between;
-      padding: clamp(20px, 3vh, 36px) clamp(24px, 3.6vw, 52px);
+      gap: clamp(12px, 2vh, 20px);
+      padding: clamp(20px, 3vh, 34px) clamp(24px, 3.2vw, 48px);
       color: var(--login-white);
-      overflow: hidden;
       min-height: 100dvh;
-    }
-
-    .login-hero-bg {
-      position: absolute;
-      right: -4%;
-      bottom: 4%;
-      width: min(82%, 780px);
-      height: auto;
-      max-height: 76dvh;
-      object-fit: contain;
-      object-position: center bottom;
-      pointer-events: none;
-      opacity: 0.96;
-      filter: drop-shadow(0 28px 60px rgba(0, 217, 255, 0.16));
-      mask-image: radial-gradient(ellipse 68% 66% at 52% 52%, #000 58%, transparent 100%);
-      -webkit-mask-image: radial-gradient(ellipse 68% 66% at 52% 52%, #000 58%, transparent 100%);
-      z-index: 0;
+      min-width: 0;
     }
 
     .login-topbar {
-      position: relative;
-      z-index: 2;
       display: flex;
       align-items: center;
       justify-content: space-between;
@@ -136,20 +117,26 @@
       white-space: nowrap;
     }
 
+    /* Middle showcase: copy left, uncropped centered 3D artwork right */
+    .hero-showcase {
+      display: grid;
+      grid-template-columns: minmax(220px, 40%) minmax(0, 60%);
+      gap: clamp(12px, 1.8vw, 24px);
+      align-items: center;
+      flex: 1;
+      min-height: 0;
+    }
+
     .hero-main {
-      position: relative;
-      z-index: 2;
-      max-width: 440px;
-      margin: auto 0;
-      padding: clamp(16px, 2.5vh, 28px) 0;
+      min-width: 0;
     }
 
     .hero-title {
-      font-size: clamp(32px, 3.6vw, 52px);
+      font-size: clamp(30px, 3.3vw, 48px);
       font-weight: 800;
       line-height: 1.06;
       letter-spacing: -0.03em;
-      margin: 0 0 14px;
+      margin: 0 0 12px;
       color: var(--login-white);
     }
 
@@ -162,11 +149,11 @@
     }
 
     .hero-subtitle {
-      font-size: clamp(14px, 1.15vw, 17px);
-      line-height: 1.5;
+      font-size: clamp(13.5px, 1.1vw, 16px);
+      line-height: 1.48;
       color: rgba(240, 240, 255, 0.84);
-      margin: 0 0 clamp(18px, 2.6vh, 30px);
-      max-width: 340px;
+      margin: 0 0 clamp(16px, 2.4vh, 26px);
+      max-width: 310px;
     }
 
     .hero-features {
@@ -175,25 +162,25 @@
       padding: 0;
       display: flex;
       flex-direction: column;
-      gap: clamp(10px, 1.4vh, 14px);
+      gap: clamp(9px, 1.3vh, 13px);
     }
 
     .hero-feature {
       display: flex;
       align-items: center;
-      gap: 12px;
-      font-size: 13.5px;
+      gap: 11px;
+      font-size: 13px;
       font-weight: 600;
       color: rgba(255, 255, 255, 0.94);
     }
 
     .hero-feature-icon {
-      width: 34px;
-      height: 34px;
+      width: 32px;
+      height: 32px;
       border-radius: 50%;
       background: linear-gradient(135deg, rgba(139, 32, 255, 0.35), rgba(8, 123, 255, 0.45));
       border: 1px solid rgba(0, 217, 255, 0.35);
-      box-shadow: 0 0 16px rgba(8, 123, 255, 0.35);
+      box-shadow: 0 0 14px rgba(8, 123, 255, 0.32);
       display: inline-flex;
       align-items: center;
       justify-content: center;
@@ -201,27 +188,48 @@
       flex-shrink: 0;
     }
 
+    .hero-visual-stage {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      width: 100%;
+      min-width: 0;
+      padding: 4px;
+    }
+
+    .login-hero-artwork {
+      display: block;
+      width: 100%;
+      max-width: 560px;
+      height: auto;
+      max-height: 58dvh;
+      object-fit: contain;
+      object-position: center;
+      margin: 0 auto;
+      mix-blend-mode: lighten;
+      mask-image: radial-gradient(ellipse 50% 50% at 50% 50%, #000 76%, transparent 100%);
+      -webkit-mask-image: radial-gradient(ellipse 50% 50% at 50% 50%, #000 76%, transparent 100%);
+      filter: drop-shadow(0 18px 36px rgba(0, 217, 255, 0.14));
+    }
+
     .hero-footer-quote {
-      position: relative;
-      z-index: 2;
       display: inline-flex;
       flex-direction: column;
       align-items: flex-start;
-      gap: 4px;
+      gap: 3px;
     }
 
     .hero-footer-line {
-      font-size: clamp(20px, 1.9vw, 28px);
+      font-size: clamp(19px, 1.8vw, 26px);
       font-weight: 700;
       font-style: italic;
       line-height: 1.15;
       letter-spacing: -0.02em;
       color: rgba(255, 255, 255, 0.94);
-      text-shadow: 0 2px 18px rgba(8, 11, 53, 0.6);
     }
 
     .hero-accent-bar {
-      width: 148px;
+      width: 142px;
       height: 3px;
       border-radius: var(--radius-pill);
       background: linear-gradient(90deg, var(--login-purple), var(--login-cyan));
@@ -243,7 +251,7 @@
     .login-card-stage {
       position: relative;
       width: 100%;
-      max-width: 630px;
+      max-width: 540px;
       padding-top: 30px;
     }
 
@@ -267,19 +275,19 @@
     .login-card {
       position: relative;
       width: 100%;
-      background: linear-gradient(180deg, rgba(255, 255, 255, 0.96) 0%, rgba(240, 240, 255, 0.96) 100%);
+      background: linear-gradient(180deg, rgba(255, 255, 255, 0.97) 0%, rgba(240, 240, 255, 0.97) 100%);
       backdrop-filter: blur(22px);
       -webkit-backdrop-filter: blur(22px);
       border: 1px solid rgba(255, 255, 255, 0.85);
       border-radius: 30px;
       box-shadow: 0 28px 64px rgba(8, 11, 53, 0.46), 0 0 0 1px rgba(139, 32, 255, 0.12);
-      padding: clamp(46px, 5.2vh, 56px) clamp(24px, 3vw, 42px) clamp(20px, 2.6vh, 28px);
+      padding: clamp(46px, 5.4vh, 58px) clamp(24px, 3vw, 42px) clamp(22px, 2.8vh, 30px);
       color: var(--login-navy);
     }
 
     .card-center-head {
       text-align: center;
-      margin-bottom: clamp(14px, 2vh, 22px);
+      margin-bottom: clamp(16px, 2.2vh, 24px);
     }
 
     .restricted-pill {
@@ -318,7 +326,7 @@
     }
 
     .login-card .form-group {
-      margin-bottom: clamp(10px, 1.5vh, 15px);
+      margin-bottom: clamp(12px, 1.8vh, 18px);
     }
 
     .login-card .form-label {
@@ -359,7 +367,7 @@
 
     .input-wrap .form-control {
       width: 100%;
-      height: clamp(44px, 5.4vh, 48px);
+      height: clamp(46px, 5.6vh, 50px);
       padding: 0 42px;
       font-size: 14px;
       border-radius: 14px;
@@ -396,57 +404,9 @@
       background: var(--login-lavender);
     }
 
-    .form-meta-row {
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      gap: 12px;
-      margin: 8px 0 clamp(10px, 1.5vh, 14px);
-      font-size: 12.5px;
-    }
-
-    .remember-label {
-      display: inline-flex;
-      align-items: center;
-      gap: 8px;
-      cursor: pointer;
-      color: var(--login-navy);
-      font-weight: 600;
-      user-select: none;
-    }
-
-    .remember-label input[type="checkbox"] {
-      width: 16px;
-      height: 16px;
-      accent-color: var(--login-electric-blue);
-      cursor: pointer;
-      border-radius: 4px;
-    }
-
-    .forgot-link {
-      background: transparent;
-      border: 0;
-      padding: 4px 2px;
-      font-size: 12.5px;
-      font-weight: 700;
-      color: var(--login-purple);
-      cursor: pointer;
-      text-decoration: none;
-    }
-
-    .forgot-link:hover {
-      color: var(--login-electric-blue);
-      text-decoration: underline;
-    }
-
-    .forgot-link:disabled {
-      opacity: 0.6;
-      cursor: not-allowed;
-    }
-
     .twofa-pill-wrap {
       text-align: center;
-      margin: 0 0 clamp(12px, 1.6vh, 16px);
+      margin: clamp(14px, 2vh, 18px) 0 clamp(14px, 1.8vh, 18px);
     }
 
     .twofa-pill {
@@ -464,7 +424,7 @@
 
     .signin-btn {
       width: 100%;
-      height: clamp(46px, 5.6vh, 52px);
+      height: clamp(46px, 5.8vh, 52px);
       border: 0;
       border-radius: 14px;
       background: linear-gradient(90deg, var(--login-purple) 0%, var(--login-electric-blue) 100%);
@@ -496,15 +456,15 @@
       text-align: center;
       font-size: 11.5px;
       color: var(--text-muted);
-      margin-top: 12px;
+      margin-top: 14px;
     }
 
     .trust-badges {
       display: grid;
       grid-template-columns: repeat(3, 1fr);
       gap: 8px;
-      margin-top: clamp(12px, 1.8vh, 18px);
-      padding-top: clamp(12px, 1.6vh, 16px);
+      margin-top: clamp(14px, 2vh, 20px);
+      padding-top: clamp(12px, 1.8vh, 16px);
       border-top: 1px solid rgba(16, 43, 143, 0.1);
     }
 
@@ -512,7 +472,7 @@
       display: flex;
       align-items: center;
       justify-content: center;
-      gap: 6px;
+      gap: 5px;
       padding: 7px 6px;
       border-radius: 12px;
       background: var(--login-white);
@@ -553,58 +513,50 @@
       border: 1px solid #86EFAC;
     }
 
-    /* Tablet */
-    @media (max-width: 1120px) {
-      .login-shell {
-        grid-template-columns: 52% 48%;
+    /* Compact laptop / Tablet landscape */
+    @media (max-width: 1220px) {
+      .hero-showcase {
+        grid-template-columns: 1fr;
+        gap: 14px;
       }
-      .login-hero-bg {
-        width: 96%;
-        right: -6%;
+      .login-hero-artwork {
+        max-width: 440px;
+        max-height: 36dvh;
+      }
+      .hero-features {
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+        gap: 8px 14px;
       }
       .trust-badges {
         grid-template-columns: 1fr;
       }
     }
 
-    /* Stacked Mobile / Small Tablet */
+    /* Tablet portrait & Mobile */
     @media (max-width: 860px) {
       .login-shell {
         grid-template-columns: 1fr;
-        min-height: 100dvh;
       }
       .login-left {
         min-height: auto;
-        padding: 20px 20px 18px;
-      }
-      .login-hero-bg {
-        position: relative;
-        right: auto;
-        bottom: auto;
-        width: 100%;
-        max-height: 220px;
-        margin-top: 10px;
-      }
-      .hero-main {
-        margin: 14px 0 8px;
-        padding: 0;
-        max-width: 100%;
-      }
-      .hero-features {
-        display: grid;
-        grid-template-columns: 1fr 1fr;
-        gap: 8px;
+        padding: 20px 20px 14px;
+        gap: 14px;
       }
       .hero-nav-tagline,
       .hero-footer-quote {
         display: none;
+      }
+      .login-hero-artwork {
+        max-width: 380px;
+        max-height: 260px;
       }
       .login-right {
         min-height: auto;
         padding: 8px 16px 28px;
       }
       .login-card-stage {
-        max-width: 520px;
+        max-width: 500px;
       }
       .trust-badges {
         grid-template-columns: repeat(3, 1fr);
@@ -627,15 +579,12 @@
       .trust-badges {
         grid-template-columns: 1fr;
       }
-      .form-meta-row {
-        flex-wrap: wrap;
-      }
     }
   </style>
 </head>
 <body>
   <div class="login-shell">
-    <!-- Left 60% — Branding & 3D Tech Hero -->
+    <!-- Left 60% — Branding & Centered Uncropped 3D Hero -->
     <section class="login-left" aria-label="Rentiq Control Center">
       <div class="login-topbar">
         <div class="brand-cluster">
@@ -650,54 +599,58 @@
         <div class="hero-nav-tagline">Rent • Manage • Grow</div>
       </div>
 
-      <div class="hero-main">
-        <h1 class="hero-title">
-          Rent Smart.
-          <span class="hero-title-gradient">Live Better.</span>
-        </h1>
-        <p class="hero-subtitle">Unified Control Over Users, Providers &amp; Escrow.</p>
+      <div class="hero-showcase">
+        <div class="hero-main">
+          <h1 class="hero-title">
+            Rent Smart.
+            <span class="hero-title-gradient">Live Better.</span>
+          </h1>
+          <p class="hero-subtitle">Unified Control Over Users, Providers &amp; Escrow.</p>
 
-        <ul class="hero-features">
-          <li class="hero-feature">
-            <span class="hero-feature-icon" aria-hidden="true">
-              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/><path d="m9 12 2 2 4-4"/>
-              </svg>
-            </span>
-            <span>Secure &amp; Trusted</span>
-          </li>
-          <li class="hero-feature">
-            <span class="hero-feature-icon" aria-hidden="true">
-              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                <path d="M3 3v18h18"/><rect x="7" y="12" width="3" height="6" rx="1"/><rect x="12" y="8" width="3" height="10" rx="1"/><rect x="17" y="5" width="3" height="13" rx="1"/>
-              </svg>
-            </span>
-            <span>Real-Time Analytics</span>
-          </li>
-          <li class="hero-feature">
-            <span class="hero-feature-icon" aria-hidden="true">
-              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                <path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/>
-              </svg>
-            </span>
-            <span>Manage Users &amp; Providers</span>
-          </li>
-          <li class="hero-feature">
-            <span class="hero-feature-icon" aria-hidden="true">
-              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                <polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/>
-              </svg>
-            </span>
-            <span>Fast &amp; Reliable</span>
-          </li>
-        </ul>
+          <ul class="hero-features">
+            <li class="hero-feature">
+              <span class="hero-feature-icon" aria-hidden="true">
+                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                  <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/><path d="m9 12 2 2 4-4"/>
+                </svg>
+              </span>
+              <span>Secure &amp; Trusted</span>
+            </li>
+            <li class="hero-feature">
+              <span class="hero-feature-icon" aria-hidden="true">
+                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                  <path d="M3 3v18h18"/><rect x="7" y="12" width="3" height="6" rx="1"/><rect x="12" y="8" width="3" height="10" rx="1"/><rect x="17" y="5" width="3" height="13" rx="1"/>
+                </svg>
+              </span>
+              <span>Real-Time Analytics</span>
+            </li>
+            <li class="hero-feature">
+              <span class="hero-feature-icon" aria-hidden="true">
+                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                  <path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/>
+                </svg>
+              </span>
+              <span>Manage Users &amp; Providers</span>
+            </li>
+            <li class="hero-feature">
+              <span class="hero-feature-icon" aria-hidden="true">
+                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                  <polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/>
+                </svg>
+              </span>
+              <span>Fast &amp; Reliable</span>
+            </li>
+          </ul>
+        </div>
+
+        <div class="hero-visual-stage">
+          <img
+            class="login-hero-artwork"
+            src="assets/images/rentiq-login-hero.jpg"
+            alt="3D illustration of laptop, smartphone, smartwatch, DSLR camera, and wireless earbuds on a glowing circular neon platform with a digital world map"
+          >
+        </div>
       </div>
-
-      <img
-        class="login-hero-bg"
-        src="assets/images/login-tech-hero.jpg"
-        alt="3D showcase of rental devices including laptop, smartphone, smartwatch, camera, and wireless earbuds on a glowing circular platform"
-      >
 
       <div class="hero-footer-quote">
         <div class="hero-footer-line">Smarter Control.</div>
@@ -780,14 +733,6 @@
               </div>
             </div>
 
-            <div class="form-meta-row">
-              <label class="remember-label" for="rememberDevice">
-                <input type="checkbox" id="rememberDevice">
-                <span>Remember this device</span>
-              </label>
-              <button type="button" class="forgot-link" id="forgotPasswordBtn">Forgot Password?</button>
-            </div>
-
             <div class="twofa-pill-wrap">
               <span class="twofa-pill">
                 <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3">
@@ -836,21 +781,12 @@
     const banner = document.getElementById('loginBanner');
     const emailInput = document.getElementById('emailInput');
     const passwordInput = document.getElementById('passwordInput');
-    const rememberBox = document.getElementById('rememberDevice');
-    const forgotBtn = document.getElementById('forgotPasswordBtn');
     const togglePassBtn = document.getElementById('togglePassBtn');
     const eyeIcon = document.getElementById('eyeIcon');
 
-    const REMEMBER_FLAG_KEY = 'rentiq_remember_device';
-    const REMEMBER_EMAIL_KEY = 'rentiq_remember_email';
-
-    // Restore Remember-this-device preference (email convenience only; never stores passwords).
-    const wasRemembered = localStorage.getItem(REMEMBER_FLAG_KEY) === '1';
-    if (wasRemembered) {
-      rememberBox.checked = true;
-      const savedEmail = localStorage.getItem(REMEMBER_EMAIL_KEY) || '';
-      if (savedEmail) emailInput.value = savedEmail;
-    }
+    // Clear legacy remember-device keys so sessions remain strictly per browser session.
+    localStorage.removeItem('rentiq_remember_device');
+    localStorage.removeItem('rentiq_remember_email');
 
     const showBanner = (msg, type = 'error') => {
       banner.textContent = msg;
@@ -969,36 +905,6 @@
         : '<path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/>';
     };
 
-    forgotBtn.onclick = async () => {
-      const email = emailInput.value.trim();
-      if (!email || !isValidEmail(email)) {
-        showBanner('Enter your valid Admin Email address above, then click Forgot Password.', 'error');
-        emailInput.focus();
-        return;
-      }
-      forgotBtn.disabled = true;
-      forgotBtn.textContent = 'Sending link...';
-      try {
-        const auth = await getFirebaseAuth();
-        if (!auth) {
-          throw new Error('Password reset requires live Firebase Authentication.');
-        }
-        const { sendPasswordResetEmail } = await import('https://www.gstatic.com/firebasejs/10.14.1/firebase-auth.js');
-        await sendPasswordResetEmail(auth, email);
-        showBanner(`If an admin account exists for ${email}, a password reset link has been sent.`, 'success');
-      } catch (err) {
-        const code = String(err?.code || '');
-        if (code === 'auth/user-not-found') {
-          showBanner(`If an admin account exists for ${email}, a password reset link has been sent.`, 'success');
-        } else {
-          showBanner(friendlyAuthError(err), 'error');
-        }
-      } finally {
-        forgotBtn.disabled = false;
-        forgotBtn.textContent = 'Forgot Password?';
-      }
-    };
-
     // Pre-warm Render free-tier backend on page load so cold starts complete sooner.
     const healthUrl = `${APP_CONFIG.apiBaseUrl.replace(/\/api\/v1\/?$/, '')}/health`;
     fetch(healthUrl, { mode: 'cors' }).catch(() => {});
@@ -1092,30 +998,17 @@
       btn.textContent = 'Verifying...';
 
       try {
-        const remember = Boolean(rememberBox.checked);
         const auth = await getFirebaseAuth();
         if (auth) {
-          const {
-            signInWithEmailAndPassword,
-            setPersistence,
-            browserLocalPersistence,
-            browserSessionPersistence,
-          } = await import('https://www.gstatic.com/firebasejs/10.14.1/firebase-auth.js');
-          // Local persistence keeps Firebase auth across browser restarts when checked,
-          // while server-side 12h TTL & 30m idle timeout remain enforced.
-          await setPersistence(auth, remember ? browserLocalPersistence : browserSessionPersistence);
+          const { signInWithEmailAndPassword, setPersistence, browserSessionPersistence } =
+            await import('https://www.gstatic.com/firebasejs/10.14.1/firebase-auth.js');
+          // Strictly per browser session (plus server-side 12h TTL & 30m idle timeout).
+          await setPersistence(auth, browserSessionPersistence);
           const cred = await signInWithEmailAndPassword(auth, email, password);
           const idToken = await cred.user.getIdToken();
           const { admin, sessionMeta } = await verifyWithBackend(idToken, (n, total) => {
             btn.textContent = `Waking server (${n}/${total})...`;
           });
-          if (remember) {
-            localStorage.setItem(REMEMBER_FLAG_KEY, '1');
-            localStorage.setItem(REMEMBER_EMAIL_KEY, email);
-          } else {
-            localStorage.removeItem(REMEMBER_FLAG_KEY);
-            localStorage.removeItem(REMEMBER_EMAIL_KEY);
-          }
           setSession(idToken, admin, sessionMeta);
         } else {
           const { admin, sessionMeta } = await verifyWithBackend('demo-admin-token');
