@@ -427,88 +427,91 @@ class _BannerSlideCard extends StatelessWidget {
                   child: HighQualityImage(
                     source: slide.imageUrl,
                     fit: BoxFit.cover,
+                    backgroundColor: deeper,
                   ),
                 ),
-              DecoratedBox(
-                decoration: BoxDecoration(
-                  gradient: LinearGradient(
-                    begin: Alignment.centerLeft,
-                    end: Alignment.centerRight,
-                    colors: [
-                      deeper.withValues(alpha: 0.90),
-                      accent.withValues(alpha: 0.65),
-                      accent.withValues(alpha: 0.25),
-                    ],
-                  ),
-                ),
-              ),
-              Padding(
-                padding: const EdgeInsets.all(15),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  mainAxisAlignment: MainAxisAlignment.center,
-                  children: [
-                    Flexible(
-                      child: Text(
-                        slide.title,
-                        maxLines: 2,
-                        overflow: TextOverflow.ellipsis,
-                        style: AppTypography.headlineLarge(
-                          color: AppColors.textOnDark,
-                        ).copyWith(fontSize: 20, height: 1.15),
-                      ),
+              if (!slide.hideTextOverlay) ...[
+                DecoratedBox(
+                  decoration: BoxDecoration(
+                    gradient: LinearGradient(
+                      begin: Alignment.centerLeft,
+                      end: Alignment.centerRight,
+                      colors: [
+                        deeper.withValues(alpha: 0.90),
+                        accent.withValues(alpha: 0.65),
+                        accent.withValues(alpha: 0.25),
+                      ],
                     ),
-                    if (slide.subtitle.isNotEmpty) ...[
-                      const SizedBox(height: 5),
+                  ),
+                ),
+                Padding(
+                  padding: const EdgeInsets.all(15),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    children: [
                       Flexible(
                         child: Text(
-                          slide.subtitle,
+                          slide.title,
                           maxLines: 2,
                           overflow: TextOverflow.ellipsis,
-                          style: AppTypography.bodySmall(
-                            color: AppColors.textOnDark.withValues(alpha: 0.9),
+                          style: AppTypography.headlineLarge(
+                            color: AppColors.textOnDark,
+                          ).copyWith(fontSize: 20, height: 1.15),
+                        ),
+                      ),
+                      if (slide.subtitle.isNotEmpty) ...[
+                        const SizedBox(height: 5),
+                        Flexible(
+                          child: Text(
+                            slide.subtitle,
+                            maxLines: 2,
+                            overflow: TextOverflow.ellipsis,
+                            style: AppTypography.bodySmall(
+                              color: AppColors.textOnDark.withValues(alpha: 0.9),
+                            ),
                           ),
+                        ),
+                      ],
+                      const SizedBox(height: 10),
+                      Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 12,
+                          vertical: 6,
+                        ),
+                        decoration: const BoxDecoration(
+                          color: AppColors.promiseIconLime,
+                          borderRadius: AppRadius.brPill,
+                        ),
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Flexible(
+                              child: Text(
+                                slide.ctaLabel ??
+                                    (slide.pricePerDayLabel.isNotEmpty
+                                        ? slide.pricePerDayLabel
+                                        : 'Explore now'),
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: AppTypography.caption(
+                                  color: AppColors.promiseNavyEnd,
+                                ).copyWith(fontWeight: FontWeight.w800),
+                              ),
+                            ),
+                            const SizedBox(width: 5),
+                            const Icon(
+                              Icons.arrow_forward_rounded,
+                              size: 14,
+                              color: AppColors.promiseNavyEnd,
+                            ),
+                          ],
                         ),
                       ),
                     ],
-                    const SizedBox(height: 10),
-                    Container(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 12,
-                        vertical: 6,
-                      ),
-                      decoration: const BoxDecoration(
-                        color: AppColors.promiseIconLime,
-                        borderRadius: AppRadius.brPill,
-                      ),
-                      child: Row(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          Flexible(
-                            child: Text(
-                              slide.ctaLabel ??
-                                  (slide.pricePerDayLabel.isNotEmpty
-                                      ? slide.pricePerDayLabel
-                                      : 'Explore now'),
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: AppTypography.caption(
-                                color: AppColors.promiseNavyEnd,
-                              ).copyWith(fontWeight: FontWeight.w800),
-                            ),
-                          ),
-                          const SizedBox(width: 5),
-                          const Icon(
-                            Icons.arrow_forward_rounded,
-                            size: 14,
-                            color: AppColors.promiseNavyEnd,
-                          ),
-                        ],
-                      ),
-                    ),
-                  ],
+                  ),
                 ),
-              ),
+              ],
             ],
           ),
         ),

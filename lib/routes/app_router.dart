@@ -13,6 +13,7 @@ import '../features/account/presentation/screens/notification_settings_screen.da
 import '../features/account/presentation/screens/notifications_screen.dart';
 import '../features/account/presentation/screens/payment_methods_screen.dart';
 import '../features/account/presentation/screens/profile_settings_screen.dart';
+import '../features/ai/presentation/screens/ai_chat_screen.dart';
 import '../features/auth/domain/auth_state.dart';
 import '../features/auth/presentation/providers/auth_provider.dart';
 import '../features/auth/presentation/screens/login_screen.dart';
@@ -69,6 +70,7 @@ abstract final class AppRoutes {
 
   // Customer (User) routes
   static const String home = '/home';
+  static const String aiChat = '/ai-chat';
   static const String categories = '/categories';
   static const String deals = '/deals/:type';
   static const String search = '/search';
@@ -140,6 +142,7 @@ abstract final class AppRoutes {
     rentalDuration,
     invoice,
     myTickets,
+    aiChat,
   ];
 }
 
@@ -518,6 +521,10 @@ final GoRouter appRouter = GoRouter(
     GoRoute(
       path: AppRoutes.categories,
       builder: (context, state) => const CategoriesScreen(),
+    ),
+    GoRoute(
+      path: AppRoutes.aiChat,
+      builder: (context, state) => const AiChatScreen(),
     ),
     GoRoute(
       path: AppRoutes.deals,

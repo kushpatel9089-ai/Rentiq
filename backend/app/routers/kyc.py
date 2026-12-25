@@ -25,6 +25,13 @@ def submit_user_kyc(payload: KycSubmitRequest, user: Dict = Depends(verify_user_
             detail="KYC files must be uploaded under your own private kyc/{uid}/ path.",
         )
 
+    existing_user = store.get_doc("users", uid) or {}
+    if str(existing_user.get("kycStatus", "")).lower() == "verified":
+        raise HTTPException(
+            status_code=403,
+            detail="Your KYC is already verified and locked. Contact support to request re-verification.",
+        )
+
     now = now_iso()
     updated = store.update_doc(
         "users",
@@ -108,7 +115,7 @@ def decide_kyc(
                 "updatedAt": now,
             }
         )
-        updated = store.update_doc("providers", uid, updates)
+        updated = store.update_doc("providers", uid, {**updates, "kycVerifiedAt": now} if payload.approved else updates)
         if not updated:
             raise HTTPException(status_code=404, detail="Provider not found")
         create_and_push_notification(
@@ -128,15 +135,14 @@ def decide_kyc(
         return updated
 
     new_status = "verified" if payload.approved else "rejected"
-    updated_user = store.update_doc(
-        "users",
-        uid,
-        {
-            "kycStatus": new_status,
-            "kycRejectedReason": "" if payload.approved else (payload.reason or "Verification unsuccessful"),
-            "updatedAt": now,
-        },
-    )
+    user_updates = {
+        "kycStatus": new_status,
+        "kycRejectedReason": "" if payload.approved else (payload.reason or "Verification unsuccessful"),
+        "updatedAt": now,
+    }
+    if payload.approved:
+        user_updates["kycVerifiedAt"] = now
+    updated_user = store.update_doc("users", uid, user_updates)
     if not updated_user:
         raise HTTPException(status_code=404, detail="User not found")
 
@@ -155,3 +161,25 @@ def decide_kyc(
     )
     store.add_audit(f"User KYC {new_status} for {updated_user.get('name', uid)}")
     return updated_user
+
+
+@router.post("/kyc/request-change")
+def request_kyc_reverification(body: Dict[str, str], user: Dict = Depends(verify_user_token)):
+    """Allow a verified user/provider to open a support ticket requesting KYC detail change."""
+    uid = str(user["uid"])
+    reason = str(body.get("reason") or "Requesting KYC re-verification").strip()[:1000]
+    now = now_iso()
+    ticket = store.create_doc(
+        "support_tickets",
+        {
+            "userId": uid,
+            "subject": "KYC Re-verification Request",
+            "message": reason,
+            "category": "kyc_change",
+            "status": "open",
+            "createdAt": now,
+            "updatedAt": now,
+        },
+    )
+    store.add_audit(f"User {uid} requested KYC re-verification (ticket {ticket.get('id', '')})")
+    return {"ticketId": ticket.get("id", ""), "status": "open"}

@@ -1,10 +1,11 @@
 import 'dart:async';
 
+import 'package:flutter_map/flutter_map.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:intl/intl.dart';
+import 'package:latlong2/latlong.dart';
 import 'package:material_ui/material_ui.dart';
-import '../../../../core/constants/app_assets.dart';
 import '../../../../core/constants/app_spacing.dart';
 import '../../../../core/services/api_client.dart';
 import '../../../../core/theme/app_colors.dart';
@@ -12,8 +13,8 @@ import '../../../../core/theme/app_typography.dart';
 import '../../../../core/utils/currency_formatter.dart';
 import '../../../../core/utils/responsive.dart';
 import '../../../../core/widgets/app_header_bar.dart';
-import '../../../../core/widgets/high_quality_image.dart';
 import '../../../../core/widgets/circle_icon_button.dart';
+import '../../../../core/widgets/rentiq_free_map.dart';
 import '../../../../core/widgets/rentiq_loader.dart';
 import '../../../../core/widgets/state_views.dart';
 import '../../../../core/widgets/status_timeline.dart';
@@ -295,20 +296,85 @@ class _DeliveryTrackingScreenState
                         child: Column(
                           children: [
                             Container(
-                              height: 186,
+                              height: 210,
                               width: double.infinity,
                               decoration: BoxDecoration(
-                                color: AppColors.surfaceSubtle,
+                                color: AppColors.surface,
                                 borderRadius: BorderRadius.circular(18),
-                                border: Border.all(color: AppColors.border),
+                                border: Border.all(
+                                  color: AppColors.policyCardBorder,
+                                  width: 1.4,
+                                ),
                               ),
                               clipBehavior: Clip.antiAlias,
                               child: Stack(
                                 children: [
                                   Positioned.fill(
-                                    child: HighQualityImage(
-                                      source: AppAssets.trackingMap,
-                                      fit: BoxFit.cover,
+                                    child: Builder(
+                                      builder: (_) {
+                                        final origin =
+                                            const LatLng(19.0760, 72.8777);
+                                        final dest =
+                                            const LatLng(19.1197, 72.8464);
+                                        final poly = [origin, dest];
+                                        final progress =
+                                            computeEstimatedRouteProgress(
+                                          confirmedAt: booking.startDate,
+                                          etaAt: booking.endDate,
+                                          isCancelled: booking.isCancelled,
+                                        );
+                                        final estPoint =
+                                            interpolatePolyline(poly, progress);
+                                        return RentiqFreeMap(
+                                          center: estPoint,
+                                          zoom: 12,
+                                          showEstimatedBadge: true,
+                                          polylinePoints: poly,
+                                          markers: [
+                                            Marker(
+                                              point: origin,
+                                              width: 28,
+                                              height: 28,
+                                              child: const Icon(
+                                                Icons.storefront_rounded,
+                                                color: AppColors.accentPurple,
+                                                size: 24,
+                                              ),
+                                            ),
+                                            Marker(
+                                              point: dest,
+                                              width: 30,
+                                              height: 30,
+                                              child: const Icon(
+                                                Icons.home_rounded,
+                                                color: AppColors.walletBadgeAccent,
+                                                size: 26,
+                                              ),
+                                            ),
+                                            if (!booking.isCancelled)
+                                              Marker(
+                                                point: estPoint,
+                                                width: 32,
+                                                height: 32,
+                                                child: Container(
+                                                  decoration: BoxDecoration(
+                                                    color: AppColors.primaryBlue,
+                                                    shape: BoxShape.circle,
+                                                    border: Border.all(
+                                                      color: AppColors.surface,
+                                                      width: 2.5,
+                                                    ),
+                                                  ),
+                                                  child: const Icon(
+                                                    Icons.local_shipping_rounded,
+                                                    color: AppColors.surface,
+                                                    size: 16,
+                                                  ),
+                                                ),
+                                              ),
+                                          ],
+                                        );
+                                      },
                                     ),
                                   ),
                                   if (booking.status ==

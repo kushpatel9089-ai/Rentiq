@@ -55,6 +55,26 @@ service cloud.firestore {
       allow read, write: if false;
     }
 
+    // Free-tier quota tracking & API response cache (server/admin only)
+    match /quota/{docId} {
+      allow read: if isAdmin();
+      allow write: if false;
+    }
+
+    match /api_cache/{docId} {
+      allow read, write: if false;
+    }
+
+    match /ai_feedback_reports/{docId} {
+      allow read, write: if isAdmin();
+    }
+
+    // Owner-scoped AI chat history (written strictly by Render API)
+    match /aiChats/{uid}/{document=**} {
+      allow read: if isOwner(uid) || isAdmin();
+      allow write: if false;
+    }
+
     // Admin-only collections
     match /admins/{docId} {
       allow read, write: if isAdmin();
@@ -140,12 +160,16 @@ service cloud.firestore {
         isOwner(uid)
         && isNotSuspended()
         && !request.resource.data.diff(resource.data).affectedKeys().hasAny([
-          'email', 'kycStatus', 'kycSubmittedAt', 'kycRejectedReason', 'kycPaths', 'kycDocs',
+          'email', 'kycStatus', 'kycSubmittedAt', 'kycVerifiedAt', 'kycRejectedReason', 'kycPaths', 'kycDocs',
           'aadhaarLast4', 'aadhaarFront', 'panCard', 'selfie', 'kycDocId',
           'trustScore', 'depositHeld', 'permissions', 'status',
           'statusReason', 'actedBy', 'actedAt', 'forceLogoutAt',
           'activeRentalsCount', 'activeRentalItems', 'role'
         ])
+        && !(resource.data.get('kycStatus', '') == 'verified'
+          && request.resource.data.diff(resource.data).affectedKeys().hasAny([
+            'name', 'fullName', 'displayName', 'dateOfBirth'
+          ]))
       );
       allow delete: if isAdmin();
 

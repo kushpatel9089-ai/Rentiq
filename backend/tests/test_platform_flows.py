@@ -246,6 +246,20 @@ def test_role_enforcement_and_razorpay_verify_and_kyc():
     )
     assert bad_kyc.status_code == 400
 
+    # Verified user KYC is locked and rejects re-submission (403)
+    locked_kyc = client.post(
+        "/api/v1/kyc/submit",
+        headers=USER_HEADERS,
+        json={
+            "aadhaarLast4": "9012",
+            "frontStoragePath": "kyc/USR-90412/front.jpg",
+            "selfieStoragePath": "kyc/USR-90412/selfie.jpg",
+        },
+    )
+    assert locked_kyc.status_code == 403
+
+    # Non-verified user can submit KYC (stores last 4 only)
+    store.update_doc("users", "USR-90412", {"kycStatus": "not_submitted"})
     ok_kyc = client.post(
         "/api/v1/kyc/submit",
         headers=USER_HEADERS,

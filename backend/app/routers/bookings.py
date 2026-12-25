@@ -18,6 +18,11 @@ from app.models.schemas import (
     BookingQuoteRequest,
     BookingStageUpdate,
 )
+from app.services.delivery_service import (
+    compute_delivery_estimate,
+    compute_route,
+    mask_pickup_location,
+)
 from app.services.invoice_service import get_or_create_invoice
 from app.services.notifications_service import create_and_push_notification
 from app.services.pricing_service import (
@@ -256,13 +261,69 @@ def create_booking(payload: BookingCreateRequest, user: Dict = Depends(verify_us
         location_label = str(addr.get("area") or addr.get("city") or user_doc.get("city") or "India")
         now_dt = datetime.now(timezone.utc)
         delay_mins = choose_delivery_delay_minutes(booking_id)
+
+        # Additive distance-based deliveryEstimate when both pickup & drop pins exist
+        delivery_estimate = None
+        delivery_fee = int(quote["deliveryFee"])
+        total_amount = int(quote["totalAmount"])
+        p_loc = product.get("pickupLocation")
+        if not (isinstance(p_loc, dict) and p_loc.get("lat") is not None):
+            prov_doc = store.get_doc("providers", provider_id) or {}
+            p_loc = prov_doc.get("pickupLocation")
+        if (
+            isinstance(p_loc, dict)
+            and p_loc.get("lat") is not None
+            and p_loc.get("lng") is not None
+            and addr.get("lat") is not None
+            and addr.get("lng") is not None
+        ):
+            route = compute_route(
+                float(p_loc["lat"]),
+                float(p_loc["lng"]),
+                float(addr["lat"]),
+                float(addr["lng"]),
+            )
+            delivery_estimate = compute_delivery_estimate(
+                distance_km=route["distanceKm"],
+                route_duration_min=route["durationMin"],
+                route_polyline=route["routePolyline"],
+                source=route["source"],
+                confirmed_at=now_dt,
+                rental_start_iso=payload.startDate,
+                rental_subtotal=int(quote["subtotal"]),
+            )
+            if not delivery_estimate["serviceable"]:
+                raise HTTPException(
+                    status_code=400,
+                    detail=f"Delivery not available to this location (max {int(delivery_estimate['maxKm'])} km).",
+                )
+            if delivery_estimate["startDateConflict"]:
+                raise HTTPException(
+                    status_code=409,
+                    detail="Estimated delivery is later than your rental start date. Please choose a later start date.",
+                )
+            delivery_estimate["pickupAreaApprox"] = mask_pickup_location(
+                float(p_loc["lat"]), float(p_loc["lng"])
+            )
+            delivery_fee = int(delivery_estimate["deliveryFee"])
+            total_amount = int(quote["subtotal"]) + int(quote["escrowAmount"]) + delivery_fee
+
         status_timeline = {"confirmed": now_dt.isoformat()} if instant else {"requested": now_dt.isoformat()}
-        schedule = compute_target_schedule(
-            confirmed_at=now_dt,
-            rental_start_iso=payload.startDate,
-            delivery_delay_minutes=delay_mins,
-            fast_test_mode=bool(get_settings().tracking_fast_test_mode),
-        )
+        if delivery_estimate and isinstance(delivery_estimate.get("stageTimestamps"), dict):
+            st = delivery_estimate["stageTimestamps"]
+            schedule = {
+                "confirmed": now_dt,
+                "quality_check": datetime.fromisoformat(st["quality_check"]),
+                "out_for_delivery": datetime.fromisoformat(st["out_for_delivery"]),
+                "delivered": datetime.fromisoformat(st["delivered"]),
+            }
+        else:
+            schedule = compute_target_schedule(
+                confirmed_at=now_dt,
+                rental_start_iso=payload.startDate,
+                delivery_delay_minutes=delay_mins,
+                fast_test_mode=bool(get_settings().tracking_fast_test_mode),
+            )
         return {
             "id": booking_id,
             "orderCode": order_code,
@@ -288,12 +349,17 @@ def create_booking(payload: BookingCreateRequest, user: Dict = Depends(verify_us
             "subtotal": quote["subtotal"],
             "baseSubtotal": quote["baseRent"],
             "taxAmount": quote["taxAmount"],
-            "deliveryFee": quote["deliveryFee"],
+            "deliveryFee": delivery_fee,
             "discountAmount": quote["discountAmount"],
             "promoCode": quote["promoCode"],
             "escrowAmount": quote["escrowAmount"],
-            "totalAmount": quote["totalAmount"],
-            "priceBreakdown": quote["priceBreakdown"],
+            "totalAmount": total_amount,
+            "priceBreakdown": {
+                **quote["priceBreakdown"],
+                "delivery": delivery_fee,
+                "total": total_amount,
+            },
+            "deliveryEstimate": delivery_estimate,
             "netRentalPayout": quote["netRentalPayout"],
             "platformCommission": quote["platformCommission"],
             "stage": stage,

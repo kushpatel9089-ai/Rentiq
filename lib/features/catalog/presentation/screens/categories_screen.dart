@@ -317,12 +317,8 @@ class _CategoriesScreenState extends ConsumerState<CategoriesScreen> {
                     child: FloatingRentiqNav(
                       currentIndex: 1,
                       onTap: _onNavTap,
-                      onSearchTap: () {
-                        ref
-                            .read(searchFilterProvider.notifier)
-                            .applyCategoryRoute(null);
-                        context.push(AppRoutes.search);
-                      },
+                      onSearchTap: () => context.push(AppRoutes.aiChat),
+                      searchSemanticLabel: 'Rentiq AI assistant',
                       items: const [
                         FloatingNavItem(
                           label: 'Home',

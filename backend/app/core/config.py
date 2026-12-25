@@ -45,6 +45,13 @@ class Settings(BaseSettings):
     razorpay_key_secret: str = ""
     razorpay_webhook_secret: str = ""
 
+    # Free-tier external APIs (never required — automatic fallbacks keep app working at ₹0)
+    ors_api_key: str = ""
+    gemini_api_key: str = ""
+    nominatim_user_agent: str = "RentiqApp/1.0 (support@rentiq.in)"
+    nominatim_base_url: str = "https://nominatim.openstreetmap.org"
+    ors_base_url: str = "https://api.openrouteservice.org"
+
     # Server-driven tracking & rental rules
     tracking_fast_test_mode: bool = False
     cron_secret: str = ""

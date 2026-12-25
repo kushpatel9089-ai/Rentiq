@@ -205,12 +205,24 @@ def evaluate_tracking_transition(
     if not delay_mins:
         delay_mins = choose_delivery_delay_minutes(str(booking.get("id", "RLX-0000")))
 
-    schedule = compute_target_schedule(
-        confirmed_at=confirmed_dt,
-        rental_start_iso=booking.get("startDateIso"),
-        delivery_delay_minutes=int(delay_mins),
-        fast_test_mode=fast_test_mode,
-    )
+    # Prefer distance-based planned timestamps stored in deliveryEstimate when present
+    # (keeps older bookings on their legacy fixed schedule with zero breaking change).
+    de = booking.get("deliveryEstimate") or {}
+    planned_st = de.get("stageTimestamps") if isinstance(de, dict) else None
+    if isinstance(planned_st, dict) and planned_st.get("delivered") and not fast_test_mode:
+        schedule = {
+            "confirmed": _parse_iso(planned_st.get("confirmed")) or confirmed_dt,
+            "quality_check": _parse_iso(planned_st.get("quality_check")) or (confirmed_dt + timedelta(hours=2)),
+            "out_for_delivery": _parse_iso(planned_st.get("out_for_delivery")) or (confirmed_dt + timedelta(days=2)),
+            "delivered": _parse_iso(planned_st.get("delivered")) or (confirmed_dt + timedelta(days=2, hours=4)),
+        }
+    else:
+        schedule = compute_target_schedule(
+            confirmed_at=confirmed_dt,
+            rental_start_iso=booking.get("startDateIso"),
+            delivery_delay_minutes=int(delay_mins),
+            fast_test_mode=fast_test_mode,
+        )
 
     timeline_list = list(booking.get("timeline") or [])
     current_rank = STAGE_RANK.get(stage, 0)

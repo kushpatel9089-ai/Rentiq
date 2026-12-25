@@ -4,6 +4,7 @@ import 'package:go_router/go_router.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:material_ui/material_ui.dart';
 import '../../../../core/constants/app_spacing.dart';
+import '../../../../core/services/api_client.dart';
 import '../../../../core/theme/app_colors.dart';
 import '../../../../core/theme/app_typography.dart';
 import '../../../../core/utils/responsive.dart';
@@ -228,6 +229,7 @@ class _KycVerificationScreenState extends ConsumerState<KycVerificationScreen> {
   @override
   Widget build(BuildContext context) {
     final kyc = ref.watch(kycProvider);
+    final isLockedVerified = kyc.status == KycVerificationStatus.verified;
     final StatusBadgeTone statusTone = switch (kyc.status) {
       KycVerificationStatus.verified => StatusBadgeTone.mint,
       KycVerificationStatus.pending => StatusBadgeTone.lavender,
@@ -299,7 +301,40 @@ class _KycVerificationScreenState extends ConsumerState<KycVerificationScreen> {
                               ],
                             ),
                           ),
-                          const SizedBox(height: 18),
+                          if (isLockedVerified) ...[
+                            Container(
+                              width: double.infinity,
+                              padding: const EdgeInsets.all(14),
+                              decoration: BoxDecoration(
+                                color: AppColors.walletBadgeFill,
+                                borderRadius: BorderRadius.circular(16),
+                                border: Border.all(
+                                  color: AppColors.walletBadgeAccent
+                                      .withValues(alpha: 0.45),
+                                ),
+                              ),
+                              child: Row(
+                                children: [
+                                  const Icon(
+                                    Icons.lock_rounded,
+                                    color: AppColors.walletBadgeAccent,
+                                    size: 20,
+                                  ),
+                                  const SizedBox(width: 10),
+                                  Expanded(
+                                    child: Text(
+                                      'Verified & Locked — Your identity documents cannot be edited for security.',
+                                      style: AppTypography.bodySmall(
+                                        color: AppColors.walletBadgeAccent,
+                                      ).copyWith(fontWeight: FontWeight.w700),
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                            const SizedBox(height: 12),
+                          ],
+                          const SizedBox(height: 6),
                           // ITEM 1: Aadhaar Card
                           Text(
                             '1. Aadhaar Card',
@@ -309,6 +344,8 @@ class _KycVerificationScreenState extends ConsumerState<KycVerificationScreen> {
                           TextFormField(
                             controller: _aadhaarCtrl,
                             focusNode: _aadhaarFocus,
+                            enabled: !isLockedVerified,
+                            readOnly: isLockedVerified,
                             keyboardType: TextInputType.number,
                             inputFormatters: _isMasked
                                 ? null
@@ -379,10 +416,15 @@ class _KycVerificationScreenState extends ConsumerState<KycVerificationScreen> {
                           const SizedBox(height: 12),
                           _PhotoUploadTile(
                             title: 'Aadhaar Front Photo',
-                            subtitle: 'Tap to upload via Camera or Gallery',
+                            subtitle: isLockedVerified
+                                ? 'Verified & locked'
+                                : 'Tap to upload via Camera or Gallery',
                             bytes: kyc.aadhaarFrontBytes,
-                            onTap: _showAadhaarSourceSheet,
-                            onRemove: kyc.aadhaarFrontBytes != null
+                            onTap: isLockedVerified
+                                ? () {}
+                                : _showAadhaarSourceSheet,
+                            onRemove: (!isLockedVerified &&
+                                    kyc.aadhaarFrontBytes != null)
                                 ? () => ref
                                     .read(kycProvider.notifier)
                                     .clearAadhaarFront()
@@ -397,14 +439,18 @@ class _KycVerificationScreenState extends ConsumerState<KycVerificationScreen> {
                           const SizedBox(height: 10),
                           _PhotoUploadTile(
                             title: 'Capture Selfie',
-                            subtitle: 'Take photo (camera) or choose from gallery',
+                            subtitle: isLockedVerified
+                                ? 'Verified & locked'
+                                : 'Take photo (camera) or choose from gallery',
                             bytes: kyc.selfieBytes,
                             icon: Icons.face_retouching_natural_outlined,
-                            onTap: _captureSelfie,
-                            onRemove: kyc.selfieBytes != null
-                                ? () =>
-                                    ref.read(kycProvider.notifier).clearSelfie()
-                                : null,
+                            onTap: isLockedVerified ? () {} : _captureSelfie,
+                            onRemove:
+                                (!isLockedVerified && kyc.selfieBytes != null)
+                                    ? () => ref
+                                        .read(kycProvider.notifier)
+                                        .clearSelfie()
+                                    : null,
                           ),
                         ],
                       ),
@@ -418,11 +464,48 @@ class _KycVerificationScreenState extends ConsumerState<KycVerificationScreen> {
                     AppSpacing.screenHorizontal,
                     16,
                   ),
-                  child: PrimaryPillButton(
-                    label: kyc.isSubmitting ? 'Uploading...' : 'Submit',
-                    isLoading: kyc.isSubmitting,
-                    onPressed: kyc.isSubmitting ? null : _submitKyc,
-                  ),
+                  child: isLockedVerified
+                      ? OutlinedButton.icon(
+                          style: OutlinedButton.styleFrom(
+                            minimumSize: const Size.fromHeight(48),
+                            shape: const StadiumBorder(),
+                            side: const BorderSide(
+                              color: AppColors.primaryBlue,
+                            ),
+                            foregroundColor: AppColors.primaryBlue,
+                          ),
+                          onPressed: () async {
+                            try {
+                              await ref.read(apiClientProvider).post(
+                                '/kyc/request-change',
+                                body: {
+                                  'reason':
+                                      'Requesting re-verification to update KYC details',
+                                },
+                              );
+                              if (!context.mounted) return;
+                              ScaffoldMessenger.of(context).showSnackBar(
+                                const SnackBar(
+                                  content: Text(
+                                    'Support ticket created for KYC re-verification.',
+                                  ),
+                                ),
+                              );
+                            } catch (_) {
+                              if (!context.mounted) return;
+                              context.push(AppRoutes.support);
+                            }
+                          },
+                          icon: const Icon(Icons.support_agent_rounded),
+                          label: const Text(
+                            'Need to change details? Contact support',
+                          ),
+                        )
+                      : PrimaryPillButton(
+                          label: kyc.isSubmitting ? 'Uploading...' : 'Submit',
+                          isLoading: kyc.isSubmitting,
+                          onPressed: kyc.isSubmitting ? null : _submitKyc,
+                        ),
                 ),
               ],
             ),

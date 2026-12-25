@@ -1,0 +1,105 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Rentiq Admin — Free Limits &amp; AI</title>
+  <link rel="icon" type="image/png" href="../assets/logo/favicon.png">
+  <link rel="stylesheet" href="../css/variables.css">
+  <link rel="stylesheet" href="../css/global.css">
+</head>
+<body>
+  <div class="app-shell">
+    <div id="sidebarMount"></div>
+    <div class="main-wrapper">
+      <div id="headerMount"></div>
+      <main class="page-content">
+        <div id="alert80Banner" style="display:none;background:#FEF2F2;border:1px solid #FCA5A5;color:#B91C1C;border-radius:16px;padding:12px 16px;margin-bottom:16px;font-weight:700;">
+          ⚠️ One or more free-tier services reached 80% of today's quota. Automatic free fallback is active.
+        </div>
+
+        <section class="kpi-grid">
+          <div class="kpi-card">
+            <div class="kpi-label">Routing (OpenRouteService)</div>
+            <div class="kpi-value tabular-nums" id="orsUsage">0 / 2000</div>
+            <div class="kpi-sub" id="orsStatus">ORS Active</div>
+          </div>
+          <div class="kpi-card">
+            <div class="kpi-label">Geocoding (Nominatim)</div>
+            <div class="kpi-value tabular-nums" id="nomUsage">0 / 2000</div>
+            <div class="kpi-sub">1 req/sec global throttle</div>
+          </div>
+          <div class="kpi-card lavender">
+            <div class="kpi-label">AI Assistant (Gemini Free)</div>
+            <div class="kpi-value tabular-nums" id="aiUsage">0 / 500</div>
+            <div class="kpi-sub" id="aiStatus">Ready</div>
+          </div>
+          <div class="kpi-card mint">
+            <div class="kpi-label">Cache Hit Rate</div>
+            <div class="kpi-value tabular-nums" id="cacheRate">0%</div>
+            <div class="kpi-sub">Saves free daily quotas</div>
+          </div>
+        </section>
+
+        <section class="split-layout" style="margin-top:16px;">
+          <div class="card">
+            <div class="card-header">
+              <div>
+                <h2 class="card-title">Delivery &amp; Map Rules (app_config.delivery)</h2>
+                <div class="card-subtitle">Controls distance-based ETA, fee threshold &amp; kill switches</div>
+              </div>
+              <button type="button" class="btn btn-dark btn-sm" id="saveDeliveryBtn">Save Rules</button>
+            </div>
+            <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;">
+              <div class="form-group"><label class="form-label">Max Delivery Distance (km)</label><input class="form-control" id="dMaxKm" type="number" value="500"></div>
+              <div class="form-group"><label class="form-label">Free Delivery Above (₹)</label><input class="form-control" id="dFreeAbove" type="number" value="1200"></div>
+              <div class="form-group"><label class="form-label">Flat Fee Below Threshold (₹)</label><input class="form-control" id="dFlatFee" type="number" value="99"></div>
+              <div class="form-group"><label class="form-label">ORS Daily Limit</label><input class="form-control" id="dOrsLimit" type="number" value="2000"></div>
+              <div class="form-group"><label class="form-label">Urban Speed (km/h)</label><input class="form-control" id="dUrbanSpeed" type="number" value="25"></div>
+              <div class="form-group"><label class="form-label">Intercity Speed (km/h)</label><input class="form-control" id="dInterSpeed" type="number" value="40"></div>
+            </div>
+            <div style="display:flex;gap:18px;margin-top:12px;flex-wrap:wrap;">
+              <label style="display:flex;align-items:center;gap:6px;font-weight:600;font-size:13px;"><input type="checkbox" id="swRouting" checked> Routing Enabled</label>
+              <label style="display:flex;align-items:center;gap:6px;font-weight:600;font-size:13px;"><input type="checkbox" id="swGeo" checked> Geocoding Enabled</label>
+            </div>
+          </div>
+
+          <div class="card">
+            <div class="card-header">
+              <div>
+                <h2 class="card-title">Rentiq AI Assistant (app_config.ai)</h2>
+                <div class="card-subtitle">Free-tier Gemini model, kill switch &amp; prompt</div>
+              </div>
+              <button type="button" class="btn btn-dark btn-sm" id="saveAiBtn">Save AI Config</button>
+            </div>
+            <label style="display:flex;align-items:center;gap:8px;font-weight:700;font-size:13px;margin-bottom:10px;"><input type="checkbox" id="swAi" checked> AI Assistant Enabled (Kill Switch)</label>
+            <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;">
+              <div class="form-group"><label class="form-label">Model Name</label><input class="form-control" id="aiModel" value="gemini-2.0-flash"></div>
+              <div class="form-group"><label class="form-label">Global Daily Limit</label><input class="form-control" id="aiDailyLimit" type="number" value="500"></div>
+              <div class="form-group"><label class="form-label">Per-User Daily</label><input class="form-control" id="aiUserDaily" type="number" value="15"></div>
+              <div class="form-group"><label class="form-label">Per-User / Min</label><input class="form-control" id="aiUserMin" type="number" value="5"></div>
+            </div>
+            <div class="form-group" style="margin-top:10px;"><label class="form-label">System Prompt</label><textarea class="form-control" id="aiPrompt" rows="3"></textarea></div>
+          </div>
+        </section>
+
+        <section class="card" style="margin-top:16px;">
+          <div class="card-header">
+            <div>
+              <h2 class="card-title">Flagged / Thumbs-Down AI Responses</h2>
+              <div class="card-subtitle">Only conversations explicitly rated down by users</div>
+            </div>
+          </div>
+          <div class="table-wrap">
+            <table class="data-table">
+              <thead><tr><th>Session</th><th>Message</th><th>Comment</th><th>Time</th></tr></thead>
+              <tbody id="flaggedAiBody"></tbody>
+            </table>
+          </div>
+        </section>
+      </main>
+    </div>
+  </div>
+  <script type="module" src="../js/pages/free_limits.js"></script>
+</body>
+</html>

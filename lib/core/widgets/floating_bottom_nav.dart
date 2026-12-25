@@ -1,4 +1,6 @@
+import 'package:flutter_svg/flutter_svg.dart';
 import 'package:material_ui/material_ui.dart';
+import '../constants/app_assets.dart';
 import '../constants/app_spacing.dart';
 import '../theme/app_colors.dart';
 import '../theme/app_radius.dart';
@@ -30,7 +32,7 @@ class FloatingRentiqNav extends StatelessWidget {
     required this.onTap,
     required this.onSearchTap,
     this.activeColor = AppColors.navActiveBlue,
-    this.searchSemanticLabel = 'Search rentals',
+    this.searchSemanticLabel = 'Rentiq AI assistant',
   });
 
   final List<FloatingNavItem> items;
@@ -180,11 +182,11 @@ class FloatingRentiqNav extends StatelessWidget {
                   child: InkWell(
                     customBorder: const CircleBorder(),
                     onTap: onSearchTap,
-                    child: const Center(
-                      child: Icon(
-                        Icons.search_rounded,
-                        size: 26,
-                        color: AppColors.textPrimary,
+                    child: Center(
+                      child: SvgPicture.asset(
+                        AppAssets.aiSparkleSvg,
+                        width: 28,
+                        height: 28,
                       ),
                     ),
                   ),

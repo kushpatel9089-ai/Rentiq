@@ -13,12 +13,14 @@ from slowapi.util import get_remote_address
 from app.core.config import get_settings
 from app.routers import (
     admin_cms,
+    ai,
     auth,
     bookings,
     chats_support,
     dashboard,
     disputes,
     finance,
+    geo,
     invoices,
     kyc,
     payments,
@@ -150,6 +152,8 @@ for r in (
     disputes.router,
     chats_support.router,
     admin_cms.router,
+    geo.router,
+    ai.router,
     settings_router.router,
     storage.router,
 ):

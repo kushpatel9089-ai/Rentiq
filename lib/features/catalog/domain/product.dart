@@ -60,6 +60,7 @@ class BannerItem {
     this.targetUrl,
     this.accentColorHex,
     this.ctaLabel,
+    this.hideTextOverlay = false,
     this.active = true,
     this.sortOrder = 0,
   });
@@ -77,6 +78,7 @@ class BannerItem {
   final String? targetUrl;
   final String? accentColorHex;
   final String? ctaLabel;
+  final bool hideTextOverlay;
   final bool active;
   final int sortOrder;
 
@@ -148,6 +150,7 @@ class BannerItem {
       targetUrl: _nonEmpty(map['targetUrl'] ?? map['externalUrl']),
       accentColorHex: _nonEmpty(map['accentColor'] ?? map['accentColorHex']),
       ctaLabel: _nonEmpty(map['ctaLabel']),
+      hideTextOverlay: map['hideTextOverlay'] as bool? ?? false,
       active: map['active'] as bool? ?? true,
       sortOrder: (map['sortOrder'] as num?)?.toInt() ?? 0,
     );

@@ -10,6 +10,7 @@ import '../../../../core/theme/app_typography.dart';
 import '../../../../core/utils/app_validators.dart';
 import '../../../../core/widgets/custom_text_field.dart';
 import '../../../../core/widgets/primary_pill_button.dart';
+import '../../../../core/widgets/rentiq_free_map.dart';
 import '../../../../core/widgets/segmented_pill_toggle.dart';
 import '../../../../core/widgets/state_city_dropdowns.dart';
 import '../../../../core/widgets/status_badge.dart';
@@ -668,7 +669,38 @@ class _AddressFormModalState extends State<_AddressFormModal> {
                     widget.existing == null ? 'Add Address' : 'Edit Address',
                     style: AppTypography.headlineMedium().copyWith(fontSize: 19),
                   ),
-                  const SizedBox(height: 14),
+                  const SizedBox(height: 10),
+                  OutlinedButton.icon(
+                    style: OutlinedButton.styleFrom(
+                      foregroundColor: AppColors.primaryBlue,
+                      side: const BorderSide(color: AppColors.primaryBlue),
+                      shape: const StadiumBorder(),
+                      minimumSize: const Size.fromHeight(44),
+                    ),
+                    onPressed: _isSaving
+                        ? null
+                        : () async {
+                            final picked = await showMapLocationPicker(
+                              context,
+                              title: 'Pin Delivery Location',
+                            );
+                            if (picked == null || !mounted) return;
+                            setState(() {
+                              if (picked.street.isNotEmpty) {
+                                _streetCtrl.text = picked.street;
+                              }
+                              if (picked.area.isNotEmpty) {
+                                _areaCtrl.text = picked.area;
+                              }
+                              if (picked.pincode.length == 6) {
+                                _pinCtrl.text = picked.pincode;
+                              }
+                            });
+                          },
+                    icon: const Icon(Icons.map_outlined, size: 18),
+                    label: const Text('Pick Delivery Pin on Free Map'),
+                  ),
+                  const SizedBox(height: 12),
                   SegmentedPillToggle(
                     options: const ['Home', 'Work', 'Other'],
                     selectedIndex: _type.index,
