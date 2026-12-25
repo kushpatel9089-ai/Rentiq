@@ -568,7 +568,7 @@ function renderControlPanel(user) {
 function renderTable() {
   const tbody = document.getElementById('usersTableBody');
   if (!usersList.length) {
-    tbody.innerHTML = `<tr><td colspan="8" class="empty-state">No users match your filter.</td></tr>`;
+    tbody.innerHTML = `<tr><td colspan="6" class="empty-state">No users match your filter.</td></tr>`;
     return;
   }
   tbody.innerHTML = usersList
@@ -586,7 +586,6 @@ function renderTable() {
             </div>
           </td>
           <td style="font-size:12px;">${escapeHtml(u.email || '—')}</td>
-          <td>${escapeHtml(u.phone || '—')}</td>
           <td>${renderKycBadge(u.kycStatus, u.status)}</td>
           <td>
             <strong>${u.activeRentalsCount || 0} Active</strong>
@@ -594,7 +593,6 @@ function renderTable() {
           </td>
           <td class="tabular-nums">${formatINR(u.depositHeld)}</td>
           <td>${renderStatusBadge(u.status)}</td>
-          <td><strong style="font-size:12px;color:var(--brand-primary);">View</strong></td>
         </tr>
       `;
     })
@@ -708,7 +706,7 @@ window.addEventListener('pagehide', () => {
   }
 });
 
-document.getElementById('userSortSelect').addEventListener('change', (e) => {
+document.getElementById('userSortSelect')?.addEventListener('change', (e) => {
   currentSort = e.target.value;
   currentPage = 1;
   loadUsers();

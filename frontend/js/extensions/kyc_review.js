@@ -32,13 +32,13 @@ export function mountKycReviewQueue({ mountId, target }) {
             <tr>
               <th>${isProvider ? 'Business / Owner' : 'User'}</th>
               <th>Email</th>
-              <th>${isProvider ? 'GSTIN' : 'Aadhaar Last 4'}</th>
+              ${isProvider ? '<th>GSTIN</th>' : ''}
               <th>KYC Status</th>
               <th>Updated</th>
               <th style="text-align:right;">Actions</th>
             </tr>
           </thead>
-          <tbody id="kycQueueBody"><tr><td colspan="6" style="color:var(--text-muted);">Loading queue...</td></tr></tbody>
+          <tbody id="kycQueueBody"><tr><td colspan="${isProvider ? 6 : 5}" style="color:var(--text-muted);">Loading queue...</td></tr></tbody>
         </table>
       </div>
       <div class="table-footer" id="kycQueueFooter"></div>
@@ -49,7 +49,7 @@ export function mountKycReviewQueue({ mountId, target }) {
     const tbody = document.getElementById('kycQueueBody');
     const footer = document.getElementById('kycQueueFooter');
     if (!kycRows.length) {
-      tbody.innerHTML = '<tr><td colspan="6" style="color:var(--text-muted);">No KYC records found.</td></tr>';
+      tbody.innerHTML = `<tr><td colspan="${isProvider ? 6 : 5}" style="color:var(--text-muted);">No KYC records found.</td></tr>`;
       renderPagination(footer, { page: 1, totalPages: 1, total: 0, label: 'KYC records', onPageChange: () => {} });
       return;
     }
@@ -71,7 +71,7 @@ export function mountKycReviewQueue({ mountId, target }) {
           <tr>
             <td><strong>${escapeHtml(name)}</strong><div class="sub-line">${escapeHtml(r.id)}</div></td>
             <td>${escapeHtml(r.email || '—')}</td>
-            <td class="tabular-nums">${idCol}</td>
+            ${isProvider ? `<td class="tabular-nums">${idCol}</td>` : ''}
             <td><span class="badge ${badgeClass}">${escapeHtml(st)}</span></td>
             <td>${escapeHtml(formatDateIST(r.kycSubmittedAt || r.updatedAt || r.createdAt))}</td>
             <td style="text-align:right;white-space:nowrap;">
@@ -132,7 +132,7 @@ export function mountKycReviewQueue({ mountId, target }) {
       kycRows = rows;
       renderQueue();
     } catch (err) {
-      tbody.innerHTML = `<tr><td colspan="6" style="color:#DC2626;">${escapeHtml(err.message)}</td></tr>`;
+      tbody.innerHTML = `<tr><td colspan="${isProvider ? 6 : 5}" style="color:#DC2626;">${escapeHtml(err.message)}</td></tr>`;
     }
   }
 
