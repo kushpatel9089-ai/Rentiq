@@ -477,16 +477,18 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                                     reviews: topReviews,
                                   ),
                                 ],
-                                if (runtimeConfig.impactMetrics.isNotEmpty) ...[
-                                  const SizedBox(height: 28),
-                                  // "Our Impact" stats card (hidden until real numbers exist in app_config)
-                                  HomeImpactCard(
-                                    metrics: runtimeConfig.impactMetrics,
-                                  ),
-                                ],
-                                const SizedBox(height: 20),
+                                const SizedBox(height: 28),
                                 // "Rent with peace" dark navy gradient promise card
                                 const HomePromiseCard(),
+                                const SizedBox(height: 20),
+                                // "Our Impact" card placed after Rentiq Promise card.
+                                // Uses live Firestore metrics when present, or honest
+                                // non-numeric Rentiq value pillars until real stats are added.
+                                HomeImpactCard(
+                                  metrics: runtimeConfig.impactMetrics.isNotEmpty
+                                      ? runtimeConfig.impactMetrics
+                                      : HomeImpactCard.defaultPillars,
+                                ),
                                 // Generous bottom clearance so nothing hides behind floating nav
                                 const SizedBox(
                                   height: AppSpacing.bottomNavClearance,

@@ -3,6 +3,7 @@ import { renderSidebar } from '../components/sidebar.js';
 import { renderHeader } from '../components/header.js';
 import { renderPagination } from '../components/pagination.js';
 import { openDocViewer } from '../components/doc-viewer.js';
+import { openImageCropper } from '../components/image_cropper.js';
 import { openModal } from '../components/modal.js';
 import { showToast } from '../components/toast.js';
 import { escapeHtml, formatDateIST, formatINR } from '../utils/format.js';
@@ -43,14 +44,21 @@ function openCategoryForm(cat = null) {
   openModal({
     title: cat ? `Edit Category — ${cat.name}` : 'Add New Category',
     bodyHtml: `
-      <div style="display:flex;align-items:center;gap:12px;margin-bottom:10px;">
-        <img id="catImgPreview" src="${escapeHtml(imageUrl || '../assets/images/products/macbook.svg')}" width="56" height="44" style="border-radius:8px;object-fit:cover;border:1px solid var(--border-subtle);cursor:pointer;" onerror="this.src='../assets/images/products/macbook.svg'">
-        <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;">
-          <label class="btn btn-outline btn-sm" style="cursor:pointer;">
-            Upload / Replace
-            <input type="file" id="catImgInput" accept="image/*" style="display:none;">
-          </label>
-          <button type="button" class="btn btn-danger-outline btn-sm" id="removeCatImgBtn">Remove Image</button>
+      <div style="display:flex;align-items:center;gap:14px;margin-bottom:12px;background:#F5F6F8;border:1px solid #ECEEF2;border-radius:16px;padding:12px;">
+        <div style="width:94px;padding:8px;background:#EAE0FD;border-radius:18px;display:flex;flex-direction:column;align-items:center;flex-shrink:0;">
+          <img id="catImgPreview" src="${escapeHtml(imageUrl || '../assets/images/products/macbook.svg')}" width="64" height="64" style="border-radius:16px;object-fit:contain;background:#fff;border:2.6px solid #8A2BE1;cursor:pointer;" onerror="this.src='../assets/images/products/macbook.svg'">
+          <span id="catCardPreviewName" style="margin-top:4px;font-size:10px;font-weight:800;color:#4F2B92;max-width:78px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${escapeHtml(cat?.name || 'Category')}</span>
+        </div>
+        <div style="display:flex;flex-direction:column;gap:6px;flex:1;">
+          <div style="font-size:12px;font-weight:700;color:#1945E6;">Live In-Card Category Preview</div>
+          <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;">
+            <label class="btn btn-outline btn-sm" style="cursor:pointer;">
+              Upload &amp; Crop
+              <input type="file" id="catImgInput" accept="image/*" style="display:none;">
+            </label>
+            <button type="button" class="btn btn-outline btn-sm" id="cropCatImgBtn">Crop Current</button>
+            <button type="button" class="btn btn-danger-outline btn-sm" id="removeCatImgBtn">Remove</button>
+          </div>
         </div>
       </div>
       <div class="form-group">
@@ -123,6 +131,13 @@ function openCategoryForm(cat = null) {
   setTimeout(() => {
     const urlInp = document.getElementById('catImgUrlInput');
     const prevImg = document.getElementById('catImgPreview');
+    const nameInp = document.getElementById('catNameInput');
+    const namePrev = document.getElementById('catCardPreviewName');
+    if (nameInp && namePrev) {
+      nameInp.addEventListener('input', () => {
+        namePrev.textContent = nameInp.value.trim() || 'Category';
+      });
+    }
     if (prevImg) {
       prevImg.onclick = () => openDocViewer({ title: cat?.name || 'Category Image', url: prevImg.src });
     }
@@ -132,23 +147,42 @@ function openCategoryForm(cat = null) {
         prevImg.src = imageUrl || '../assets/images/products/macbook.svg';
       };
     }
+    async function uploadCroppedCategory(sourceFileOrUrl, fname) {
+      const cropped = await openImageCropper({
+        source: sourceFileOrUrl,
+        mode: 'category',
+        title: nameInp?.value.trim() || 'Category',
+        subtitle: 'Category tile',
+        fileName: fname || 'category.jpg',
+      });
+      if (!cropped && typeof sourceFileOrUrl === 'string') return;
+      const fd = new FormData();
+      fd.append('file', cropped || sourceFileOrUrl);
+      try {
+        const res = await apiFetch('/storage/upload?folder=categories', { method: 'POST', body: fd });
+        imageUrl = res.url;
+        uploadedPath = res.path || '';
+        if (prevImg) prevImg.src = imageUrl;
+        if (urlInp) urlInp.value = imageUrl;
+        showToast('Category image uploaded');
+      } catch (err) {
+        showToast(err.message, 'error');
+      }
+    }
+    document.getElementById('cropCatImgBtn')?.addEventListener('click', () => {
+      if (!imageUrl) {
+        showToast('Upload or paste an image URL first', 'error');
+        return;
+      }
+      uploadCroppedCategory(imageUrl, 'category.jpg');
+    });
     const fileInp = document.getElementById('catImgInput');
     if (fileInp) {
       fileInp.onchange = async () => {
         const file = fileInp.files?.[0];
         if (!file) return;
-        const fd = new FormData();
-        fd.append('file', file);
-        try {
-          const res = await apiFetch('/storage/upload?folder=categories', { method: 'POST', body: fd });
-          imageUrl = res.url;
-          uploadedPath = res.path || '';
-          if (prevImg) prevImg.src = imageUrl;
-          if (urlInp) urlInp.value = imageUrl;
-          showToast('Category image uploaded');
-        } catch (err) {
-          showToast(err.message, 'error');
-        }
+        await uploadCroppedCategory(file, file.name);
+        fileInp.value = '';
       };
     }
     const remBtn = document.getElementById('removeCatImgBtn');

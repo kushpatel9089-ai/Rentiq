@@ -252,7 +252,8 @@ class HomeDateSelectorCard extends StatelessWidget {
   }
 }
 
-/// Auto-advancing rounded banner carousel with next-slide peek & elongated blue pill dot.
+/// Auto-advancing full-width banner carousel with equal left/right margins
+/// (no adjacent-slide peek) & elongated royal-blue active pill dot.
 class HomeBannerCarousel extends StatefulWidget {
   const HomeBannerCarousel({
     super.key,
@@ -282,7 +283,7 @@ class _HomeBannerCarouselState extends State<HomeBannerCarousel> {
   @override
   void initState() {
     super.initState();
-    _pageCtrl = PageController(viewportFraction: 0.90);
+    _pageCtrl = PageController(viewportFraction: 1.0);
     _startTimer();
   }
 
@@ -336,7 +337,6 @@ class _HomeBannerCarouselState extends State<HomeBannerCarousel> {
                 },
                 child: PageView.builder(
                   controller: _pageCtrl,
-                  padEnds: false,
                   itemCount: widget.slides.length,
                   onPageChanged: (index) {
                     setState(() => _activeIndex = index);
@@ -346,11 +346,8 @@ class _HomeBannerCarouselState extends State<HomeBannerCarousel> {
                     final slide = widget.slides[index];
                     final accent = widget.slideAccentAt(index, slide);
                     return Padding(
-                      padding: EdgeInsets.only(
-                        left: index == 0 ? AppSpacing.screenH : 6,
-                        right: index == widget.slides.length - 1
-                            ? AppSpacing.screenH
-                            : 6,
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: AppSpacing.screenH,
                       ),
                       child: _BannerSlideCard(
                         slide: slide,
@@ -374,7 +371,7 @@ class _HomeBannerCarouselState extends State<HomeBannerCarousel> {
                 duration: const Duration(milliseconds: 260),
                 curve: Curves.easeOutCubic,
                 margin: const EdgeInsets.symmetric(horizontal: 3),
-                width: active ? 22 : 7,
+                width: active ? 24 : 7,
                 height: 7,
                 decoration: BoxDecoration(
                   color: active
@@ -545,7 +542,10 @@ class HomeCategoryBentoCard extends StatelessWidget {
             color: AppColors.surface,
             borderRadius: AppRadius.brXl,
             boxShadow: AppShadows.cardSubtle,
-            border: Border.all(color: AppColors.borderLight),
+            border: Border.all(
+              color: AppColors.policyCardBorder,
+              width: 1.5,
+            ),
           ),
           clipBehavior: Clip.antiAlias,
           child: Stack(
@@ -592,10 +592,7 @@ class HomeCategoryBentoCard extends StatelessWidget {
                               )
                             : Container(
                                 decoration: BoxDecoration(
-                                  color: AppColors.tintForAccent(
-                                    accent,
-                                    strength: 0.16,
-                                  ),
+                                  color: AppColors.surface,
                                   borderRadius: AppRadius.brMd,
                                 ),
                                 child: Icon(
@@ -697,7 +694,7 @@ class HomeTopCategoriesPanel extends StatelessWidget {
         ),
         const SizedBox(height: 12),
         SizedBox(
-          height: 118,
+          height: 122,
           child: ListView.separated(
             scrollDirection: Axis.horizontal,
             padding: AppSpacing.screenPadding,
@@ -708,64 +705,102 @@ class HomeTopCategoriesPanel extends StatelessWidget {
               final selected = cat.id == activeCat.id;
               return GestureDetector(
                 onTap: () => onSelectCategory(cat),
-                child: AnimatedContainer(
-                  duration: const Duration(milliseconds: 240),
-                  curve: Curves.easeOutCubic,
-                  width: 86,
-                  padding: const EdgeInsets.fromLTRB(8, 8, 8, 6),
-                  decoration: BoxDecoration(
-                    // Connected tab column flows seamlessly into the tinted panel below
-                    color: selected ? tabColumnTint : AppColors.transparent,
-                    borderRadius: const BorderRadius.vertical(
-                      top: Radius.circular(20),
-                    ),
-                  ),
-                  child: Column(
+                child: SizedBox(
+                  width: 88,
+                  child: Stack(
+                    clipBehavior: Clip.none,
                     children: [
-                      AnimatedContainer(
-                        duration: const Duration(milliseconds: 220),
-                        width: 60,
-                        height: 60,
-                        decoration: BoxDecoration(
-                          color: AppColors.surface,
-                          borderRadius: AppRadius.brMd,
-                          border: Border.all(
-                            color: selected
-                                ? selectedBorderColor
-                                : AppColors.catUnselectedBorder,
-                            width: selected ? 2.4 : 1.2,
+                      // Concave bottom-corner skirts curving seamlessly into panel below
+                      if (selected) ...[
+                        Positioned(
+                          left: -14,
+                          bottom: 0,
+                          width: 14,
+                          height: 14,
+                          child: CustomPaint(
+                            painter: _ConcaveTabFilletPainter(
+                              color: tabColumnTint,
+                              isLeft: true,
+                            ),
                           ),
-                          boxShadow: AppShadows.cardSubtle,
                         ),
-                        clipBehavior: Clip.antiAlias,
-                        child: cat.imageAsset != null
-                            ? HighQualityImage(
-                                source: cat.imageAsset!,
-                                fit: BoxFit.cover,
-                              )
-                            : Icon(
-                                cat.icon,
-                                size: 28,
-                                color: selected
-                                    ? selectedBorderColor
-                                    : AppColors.textSecondary,
-                              ),
-                      ),
-                      const SizedBox(height: 6),
-                      Text(
-                        cat.name,
-                        maxLines: 2,
-                        overflow: TextOverflow.ellipsis,
-                        textAlign: TextAlign.center,
-                        style: AppTypography.caption(
+                        Positioned(
+                          right: -14,
+                          bottom: 0,
+                          width: 14,
+                          height: 14,
+                          child: CustomPaint(
+                            painter: _ConcaveTabFilletPainter(
+                              color: tabColumnTint,
+                              isLeft: false,
+                            ),
+                          ),
+                        ),
+                      ],
+                      AnimatedContainer(
+                        duration: const Duration(milliseconds: 240),
+                        curve: Curves.easeOutCubic,
+                        width: 88,
+                        padding: const EdgeInsets.fromLTRB(8, 8, 8, 6),
+                        decoration: BoxDecoration(
                           color: selected
-                              ? selectedLabelColor
-                              : AppColors.textInk,
-                        ).copyWith(
-                          fontSize: 10.5,
-                          height: 1.15,
-                          fontWeight:
-                              selected ? FontWeight.w800 : FontWeight.w500,
+                              ? tabColumnTint
+                              : AppColors.transparent,
+                          borderRadius: const BorderRadius.vertical(
+                            top: Radius.circular(22),
+                          ),
+                        ),
+                        child: Column(
+                          children: [
+                            AnimatedContainer(
+                              duration: const Duration(milliseconds: 220),
+                              width: 62,
+                              height: 62,
+                              decoration: BoxDecoration(
+                                color: AppColors.surface,
+                                borderRadius: BorderRadius.circular(20),
+                                border: Border.all(
+                                  color: selected
+                                      ? selectedBorderColor
+                                      : AppColors.policyCardBorder,
+                                  width: selected ? 3.0 : 1.4,
+                                ),
+                                boxShadow: AppShadows.cardSubtle,
+                              ),
+                              clipBehavior: Clip.antiAlias,
+                              child: cat.imageAsset != null
+                                  ? HighQualityImage(
+                                      source: cat.imageAsset!,
+                                      fit: BoxFit.contain,
+                                      backgroundColor: AppColors.surface,
+                                    )
+                                  : Icon(
+                                      cat.icon,
+                                      size: 28,
+                                      color: selected
+                                          ? selectedBorderColor
+                                          : AppColors.textSecondary,
+                                    ),
+                            ),
+                            const SizedBox(height: 6),
+                            Text(
+                              cat.name,
+                              maxLines: 2,
+                              overflow: TextOverflow.ellipsis,
+                              textAlign: TextAlign.center,
+                              style: AppTypography.caption(
+                                color: selected
+                                    ? selectedLabelColor
+                                    : AppColors.textInk,
+                              ).copyWith(
+                                fontSize: 10.5,
+                                height: 1.15,
+                                fontWeight: selected
+                                    ? FontWeight.w800
+                                    : FontWeight.w500,
+                              ),
+                            ),
+                          ],
                         ),
                       ),
                     ],
@@ -908,6 +943,10 @@ class _SubCategoryMiniCard extends StatelessWidget {
           decoration: BoxDecoration(
             color: AppColors.surface,
             borderRadius: AppRadius.brLg,
+            border: Border.all(
+              color: AppColors.policyCardBorder,
+              width: 1.2,
+            ),
             boxShadow: AppShadows.cardSubtle,
           ),
           child: Column(
@@ -915,8 +954,8 @@ class _SubCategoryMiniCard extends StatelessWidget {
               Expanded(
                 child: Container(
                   width: double.infinity,
-                  decoration: BoxDecoration(
-                    color: AppColors.tintForAccent(accent, strength: 0.08),
+                  decoration: const BoxDecoration(
+                    color: AppColors.surface,
                     borderRadius: AppRadius.brMd,
                   ),
                   clipBehavior: Clip.antiAlias,
@@ -924,6 +963,7 @@ class _SubCategoryMiniCard extends StatelessWidget {
                       ? HighQualityImage(
                           source: imageUrl!,
                           fit: BoxFit.contain,
+                          backgroundColor: AppColors.surface,
                         )
                       : Icon(fallbackIcon, size: 28, color: accent),
                 ),
@@ -998,7 +1038,10 @@ class HomeTrendingItemCard extends StatelessWidget {
               color: AppColors.surface,
               borderRadius: AppRadius.brXl,
               boxShadow: AppShadows.cardSubtle,
-              border: Border.all(color: AppColors.borderLight),
+              border: Border.all(
+                color: AppColors.policyCardBorder,
+                width: 1.5,
+              ),
             ),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
@@ -1009,13 +1052,14 @@ class HomeTrendingItemCard extends StatelessWidget {
                       Positioned.fill(
                         child: Container(
                           decoration: const BoxDecoration(
-                            color: AppColors.surfaceMuted,
+                            color: AppColors.surface,
                             borderRadius: AppRadius.brLg,
                           ),
                           clipBehavior: Clip.antiAlias,
                           child: HighQualityImage(
                             source: product.imageAsset,
                             fit: BoxFit.contain,
+                            backgroundColor: AppColors.surface,
                           ),
                         ),
                       ),
@@ -1626,7 +1670,9 @@ class _HomeReviewsCarouselState extends State<HomeReviewsCarousel>
 }
 
 /// "Our Impact" lavender-blue gradient card driven strictly by real database metrics.
-/// Hides itself cleanly (`SizedBox.shrink()`) when no real impact values exist in `app_config`.
+/// Styled after the reference card with Rentiq logo, lime underline accent, 2-line
+/// tagline, and original glossy 3D Rentiq illustrations. Hides itself cleanly
+/// (`SizedBox.shrink()`) when no real impact values exist in `app_config`.
 class HomeImpactCard extends StatelessWidget {
   const HomeImpactCard({
     super.key,
@@ -1635,10 +1681,30 @@ class HomeImpactCard extends StatelessWidget {
 
   final List<Map<String, dynamic>> metrics;
 
-  static const _fallbackSvgs = [
-    AppAssets.impactGadgetsBoxSvg,
-    AppAssets.impactSavingsPiggySvg,
-    AppAssets.impactCircularFactorySvg,
+  /// Honest, non-numeric default pillars displayed when `app_config/public.impactMetrics`
+  /// has not been populated with live platform statistics yet.
+  static const List<Map<String, dynamic>> defaultPillars = [
+    {
+      'value': 'Smart',
+      'unit': 'Reuse',
+      'caption': 'Share gear instead\nof buying new',
+    },
+    {
+      'value': 'Big',
+      'unit': 'Savings',
+      'caption': 'Pay only for the\ndays you need',
+    },
+    {
+      'value': 'Eco',
+      'unit': 'Impact',
+      'caption': 'Less waste via\ncircular renting',
+    },
+  ];
+
+  static const _fallback3dPngs = [
+    AppAssets.impactGadgetsBox3d,
+    AppAssets.impactSavingsPiggy3d,
+    AppAssets.impactCircularFactory3d,
   ];
 
   @override
@@ -1647,31 +1713,116 @@ class HomeImpactCard extends StatelessWidget {
 
     return Container(
       margin: AppSpacing.screenPadding,
-      padding: const EdgeInsets.fromLTRB(16, 20, 16, 20),
+      padding: const EdgeInsets.fromLTRB(18, 20, 18, 22),
       decoration: BoxDecoration(
+        color: AppColors.surface,
         borderRadius: AppRadius.brXxl,
         boxShadow: AppShadows.cardSubtle,
-        border: Border.all(color: AppColors.policyCardBorder),
+        border: Border.all(color: AppColors.policyCardBorder, width: 1.4),
         gradient: const LinearGradient(
           begin: Alignment.topCenter,
           end: Alignment.bottomCenter,
           colors: [
+            AppColors.surface,
             AppColors.impactBgTop,
             AppColors.impactBgMid,
             AppColors.impactBgBottom,
           ],
+          stops: [0.0, 0.24, 0.65, 1.0],
         ),
       ),
       child: Column(
-        crossAxisAlignment: CrossAxisAlignment.center,
+        crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text(
-            'Our Impact',
-            style: AppTypography.sectionTitle(
-              color: AppColors.policyTitleNavy,
-            ).copyWith(fontSize: 20, fontWeight: FontWeight.w800),
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              // Left: Rentiq mini brand mark + bold blue "Our Impact" + lime underline
+              Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      ClipRRect(
+                        borderRadius: BorderRadius.circular(5),
+                        child: Image.asset(
+                          AppAssets.rentiqLogo,
+                          width: 18,
+                          height: 18,
+                          fit: BoxFit.contain,
+                          filterQuality: FilterQuality.high,
+                        ),
+                      ),
+                      const SizedBox(width: 5),
+                      Text(
+                        'Rentiq',
+                        style: AppTypography.cardTitle(
+                          color: AppColors.impactStatBlue,
+                        ).copyWith(
+                          fontSize: 13.5,
+                          fontWeight: FontWeight.w800,
+                          letterSpacing: -0.2,
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 2),
+                  Text(
+                    'Our Impact',
+                    style: AppTypography.headlineLarge(
+                      color: AppColors.impactStatBlue,
+                    ).copyWith(
+                      fontSize: 22,
+                      fontWeight: FontWeight.w900,
+                      letterSpacing: -0.5,
+                      height: 1.05,
+                    ),
+                  ),
+                  const SizedBox(height: 3),
+                  const SizedBox(
+                    width: 118,
+                    height: 6,
+                    child: CustomPaint(
+                      painter: _ImpactLimeUnderlinePainter(),
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(width: 12),
+              // Right: 2-line tagline matching reference card
+              Expanded(
+                child: Padding(
+                  padding: const EdgeInsets.only(top: 10),
+                  child: RichText(
+                    maxLines: 3,
+                    overflow: TextOverflow.ellipsis,
+                    text: TextSpan(
+                      style: AppTypography.caption(
+                        color: AppColors.textPrimary,
+                      ).copyWith(
+                        fontSize: 11.5,
+                        height: 1.32,
+                        fontWeight: FontWeight.w700,
+                      ),
+                      children: const [
+                        TextSpan(text: 'Small actions, big changes.\n'),
+                        TextSpan(
+                          text: 'Together',
+                          style: TextStyle(
+                            color: AppColors.impactStatGreen,
+                            fontWeight: FontWeight.w800,
+                          ),
+                        ),
+                        TextSpan(text: ', we create a better tomorrow.'),
+                      ],
+                    ),
+                  ),
+                ),
+              ),
+            ],
           ),
-          const SizedBox(height: 16),
+          const SizedBox(height: 20),
           Row(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: List.generate(metrics.length.clamp(0, 3), (idx) {
@@ -1680,7 +1831,7 @@ class HomeImpactCard extends StatelessWidget {
               final unit = m['unit']?.toString().trim() ?? '';
               final caption = m['caption']?.toString().trim() ?? '';
               final imageUrl = m['imageUrl']?.toString().trim() ?? '';
-              final svgAsset = _fallbackSvgs[idx % _fallbackSvgs.length];
+              final pngAsset = _fallback3dPngs[idx % _fallback3dPngs.length];
 
               return Expanded(
                 child: Padding(
@@ -1688,19 +1839,21 @@ class HomeImpactCard extends StatelessWidget {
                   child: Column(
                     children: [
                       SizedBox(
-                        width: 68,
-                        height: 62,
+                        width: 82,
+                        height: 76,
                         child: imageUrl.startsWith('http')
                             ? HighQualityImage(
                                 source: imageUrl,
                                 fit: BoxFit.contain,
+                                backgroundColor: AppColors.transparent,
                               )
-                            : SvgPicture.asset(
-                                svgAsset,
+                            : Image.asset(
+                                pngAsset,
                                 fit: BoxFit.contain,
+                                filterQuality: FilterQuality.high,
                               ),
                       ),
-                      const SizedBox(height: 8),
+                      const SizedBox(height: 10),
                       RichText(
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
@@ -1712,8 +1865,9 @@ class HomeImpactCard extends StatelessWidget {
                               style: AppTypography.headlineMedium(
                                 color: AppColors.impactStatBlue,
                               ).copyWith(
-                                fontSize: 18,
-                                fontWeight: FontWeight.w800,
+                                fontSize: 19,
+                                fontWeight: FontWeight.w900,
+                                letterSpacing: -0.3,
                               ),
                             ),
                             if (unit.isNotEmpty)
@@ -1722,14 +1876,15 @@ class HomeImpactCard extends StatelessWidget {
                                 style: AppTypography.headlineMedium(
                                   color: AppColors.impactStatGreen,
                                 ).copyWith(
-                                  fontSize: 16,
-                                  fontWeight: FontWeight.w800,
+                                  fontSize: 17,
+                                  fontWeight: FontWeight.w900,
+                                  letterSpacing: -0.2,
                                 ),
                               ),
                           ],
                         ),
                       ),
-                      const SizedBox(height: 2),
+                      const SizedBox(height: 3),
                       Text(
                         caption,
                         maxLines: 2,
@@ -1737,7 +1892,11 @@ class HomeImpactCard extends StatelessWidget {
                         overflow: TextOverflow.ellipsis,
                         style: AppTypography.caption(
                           color: AppColors.impactCaption,
-                        ).copyWith(fontSize: 10.5, fontWeight: FontWeight.w500),
+                        ).copyWith(
+                          fontSize: 10.5,
+                          fontWeight: FontWeight.w600,
+                          height: 1.2,
+                        ),
                       ),
                     ],
                   ),
@@ -1749,6 +1908,65 @@ class HomeImpactCard extends StatelessWidget {
       ),
     );
   }
+}
+
+class _ConcaveTabFilletPainter extends CustomPainter {
+  const _ConcaveTabFilletPainter({
+    required this.color,
+    required this.isLeft,
+  });
+
+  final Color color;
+  final bool isLeft;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final w = size.width;
+    final h = size.height;
+    final path = Path();
+    if (isLeft) {
+      path.moveTo(w, 0);
+      path.lineTo(w, h);
+      path.lineTo(0, h);
+      path.quadraticBezierTo(w, h, w, 0);
+    } else {
+      path.moveTo(0, 0);
+      path.lineTo(0, h);
+      path.lineTo(w, h);
+      path.quadraticBezierTo(0, h, 0, 0);
+    }
+    path.close();
+    canvas.drawPath(path, Paint()..color = color);
+  }
+
+  @override
+  bool shouldRepaint(covariant _ConcaveTabFilletPainter oldDelegate) =>
+      oldDelegate.color != color || oldDelegate.isLeft != isLeft;
+}
+
+class _ImpactLimeUnderlinePainter extends CustomPainter {
+  const _ImpactLimeUnderlinePainter();
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final p = Paint()
+      ..color = AppColors.impactStatGreen
+      ..style = PaintingStyle.stroke
+      ..strokeCap = StrokeCap.round
+      ..strokeWidth = 2.6;
+    final path = Path()
+      ..moveTo(2, size.height * 0.72)
+      ..quadraticBezierTo(
+        size.width * 0.48,
+        size.height * 0.08,
+        size.width - 2,
+        size.height * 0.56,
+      );
+    canvas.drawPath(path, p);
+  }
+
+  @override
+  bool shouldRepaint(covariant CustomPainter oldDelegate) => false;
 }
 
 /// "Rent with peace" dark navy gradient promise card with 3 rows and thin dividers.

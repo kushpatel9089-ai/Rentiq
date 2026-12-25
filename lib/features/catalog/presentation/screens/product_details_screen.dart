@@ -196,7 +196,7 @@ class _ProductDetailsScreenState extends ConsumerState<ProductDetailsScreen> {
                                 return ClipRRect(
                                   borderRadius: BorderRadius.circular(22),
                                   child: ColoredBox(
-                                    color: AppColors.mintSoft,
+                                    color: AppColors.surface,
                                     child: SizedBox(
                                       width: constraints.maxWidth,
                                       height: galleryHeight,
@@ -223,9 +223,9 @@ class _ProductDetailsScreenState extends ConsumerState<ProductDetailsScreen> {
                                                     source: gallery[idx],
                                                     width: constraints.maxWidth,
                                                     height: galleryHeight,
-                                                    fit: BoxFit.cover,
+                                                    fit: BoxFit.contain,
                                                     backgroundColor:
-                                                        AppColors.mintSoft,
+                                                        AppColors.surface,
                                                     errorIconColor:
                                                         AppColors.deepMint,
                                                     fallbackIcon:

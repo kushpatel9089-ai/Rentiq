@@ -4,6 +4,7 @@ import { renderHeader } from '../components/header.js';
 import { renderPagination } from '../components/pagination.js';
 import { renderStatusBadge } from '../components/badge.js';
 import { openDocViewer } from '../components/doc-viewer.js';
+import { openImageCropper } from '../components/image_cropper.js';
 import { openModal } from '../components/modal.js';
 import { showToast } from '../components/toast.js';
 import { escapeHtml, formatINR } from '../utils/format.js';
@@ -150,16 +151,31 @@ function openProductModal(prod = null) {
         <input class="form-control" id="pSpecs" value="${escapeHtml(prod?.specs || '')}" placeholder="e.g. M3 Pro, 18GB RAM, 512GB SSD">
       </div>
       <div class="form-group">
-        <label class="form-label">Product Gallery (Upload, Paste URL, Reorder ←/→, Remove)</label>
+        <label class="form-label">Product Gallery (Upload &amp; Crop, Paste URL, Reorder ←/→, Remove)</label>
         <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;">
           <label class="btn btn-outline btn-sm" style="cursor:pointer;width:fit-content;">
-            + Upload Images
+            + Upload &amp; Crop
             <input type="file" id="pMultiImages" accept="image/*" multiple style="display:none;">
           </label>
           <input class="form-control" id="pImgUrlAdd" placeholder="Paste image URL (https://...)" style="flex:1;min-width:180px;height:32px;font-size:12px;">
           <button type="button" class="btn btn-outline btn-sm" id="pAddUrlBtn">Add URL</button>
         </div>
         <div class="multi-img-list" id="multiImgPreview"></div>
+      </div>
+      <div style="margin-top:10px;background:#F5F6F8;border:1px solid #ECEEF2;border-radius:16px;padding:12px;display:flex;align-items:center;gap:14px;flex-wrap:wrap;">
+        <div style="width:142px;padding:8px;background:#fff;border-radius:18px;border:1.6px solid #EBEAF8;box-shadow:0 4px 12px rgba(4,16,52,0.05);">
+          <div style="aspect-ratio:1/1;background:#fff;border-radius:12px;overflow:hidden;display:flex;align-items:center;justify-content:center;">
+            <img id="pLiveCardImg" src="${escapeHtml(images[0] || '../assets/images/products/macbook.svg')}" alt="Preview" style="width:100%;height:100%;object-fit:contain;background:#fff;" onerror="this.src='../assets/images/products/macbook.svg'">
+          </div>
+          <div style="font-size:9.5px;color:#6B6B73;margin-top:6px;">Starting rate</div>
+          <div id="pLiveCardPrice" style="font-size:12px;font-weight:800;color:#041034;">From ${formatINR(prod?.pricePerDay ?? 499)}/day</div>
+          <div id="pLiveCardTitle" style="font-size:11px;font-weight:600;color:#192032;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${escapeHtml(prod?.title || 'Product Title')}</div>
+        </div>
+        <div style="flex:1;min-width:160px;">
+          <div style="font-size:12px;font-weight:700;color:#1945E6;">Live In-Card Preview</div>
+          <div style="font-size:11.5px;color:#6B6B73;margin:3px 0 8px;">Shows how your cover photo renders on pure white Rentiq product cards.</div>
+          <button type="button" class="btn btn-outline btn-sm" id="pCropCoverBtn">Crop Cover Image</button>
+        </div>
       </div>
     `,
     confirmLabel: prod ? 'Save Product' : 'Create Product',
@@ -255,15 +271,27 @@ function openProductModal(prod = null) {
     },
   });
 
+  function updateLiveCardPreview() {
+    const imgEl = document.getElementById('pLiveCardImg');
+    const titleEl = document.getElementById('pLiveCardTitle');
+    const priceEl = document.getElementById('pLiveCardPrice');
+    if (imgEl) imgEl.src = images[0] || '../assets/images/products/macbook.svg';
+    const tVal = document.getElementById('pTitle')?.value.trim();
+    if (titleEl) titleEl.textContent = tVal || 'Product Title';
+    const dVal = Number(document.getElementById('pDay')?.value || 0);
+    if (priceEl) priceEl.textContent = `From ${formatINR(dVal > 0 ? dVal : 0)}/day`;
+  }
+
   function renderImgPreviews() {
     const box = document.getElementById('multiImgPreview');
     if (!box) return;
     box.innerHTML = images
       .map((url, idx) => `
-        <div class="multi-img-chip" style="width:74px;height:56px;">
-          <img src="${escapeHtml(url)}" alt="img" class="gallery-zoom-img" data-url="${escapeHtml(url)}" style="cursor:pointer;" onerror="this.src='../assets/images/products/macbook.svg'">
+        <div class="multi-img-chip" style="width:76px;height:60px;background:#fff;border-radius:10px;border:1.4px solid #EBEAF8;">
+          <img src="${escapeHtml(url)}" alt="img" class="gallery-zoom-img" data-url="${escapeHtml(url)}" style="cursor:pointer;object-fit:contain;background:#fff;" onerror="this.src='../assets/images/products/macbook.svg'">
           <button type="button" class="multi-img-remove" data-idx="${idx}" title="Remove">×</button>
-          ${idx > 0 ? `<button type="button" class="img-left" data-idx="${idx}" title="Move left" style="position:absolute;bottom:2px;left:2px;background:rgba(17,24,39,0.75);color:#fff;font-size:10px;border-radius:4px;padding:0 4px;">←</button>` : ''}
+          <button type="button" class="img-crop" data-idx="${idx}" title="Crop" style="position:absolute;bottom:2px;right:2px;background:#1945E6;color:#fff;font-size:9px;border:none;border-radius:4px;padding:1px 4px;cursor:pointer;">Crop</button>
+          ${idx > 0 ? `<button type="button" class="img-left" data-idx="${idx}" title="Move left" style="position:absolute;bottom:2px;left:2px;background:rgba(17,24,39,0.75);color:#fff;font-size:10px;border:none;border-radius:4px;padding:0 4px;cursor:pointer;">←</button>` : ''}
         </div>
       `)
       .join('');
@@ -283,10 +311,48 @@ function openProductModal(prod = null) {
         renderImgPreviews();
       };
     });
+    box.querySelectorAll('.img-crop').forEach((b) => {
+      b.onclick = () => cropGalleryIndex(Number(b.dataset.idx));
+    });
+    updateLiveCardPreview();
+  }
+
+  async function cropGalleryIndex(idx) {
+    const src = images[idx];
+    if (!src) return;
+    const tVal = document.getElementById('pTitle')?.value.trim() || 'Product Title';
+    const dVal = Number(document.getElementById('pDay')?.value || 0);
+    const cropped = await openImageCropper({
+      source: src,
+      mode: 'product',
+      title: tVal,
+      subtitle: `From ${formatINR(dVal > 0 ? dVal : 499)}/day`,
+      fileName: `product-${idx + 1}.jpg`,
+    });
+    if (!cropped) return;
+    const fd = new FormData();
+    fd.append('file', cropped);
+    try {
+      const res = await apiFetch('/storage/upload?folder=products', { method: 'POST', body: fd });
+      images[idx] = res.url;
+      renderImgPreviews();
+      showToast('Cropped image uploaded');
+    } catch (err) {
+      showToast(err.message || 'Upload failed', 'error');
+    }
   }
 
   setTimeout(() => {
     renderImgPreviews();
+    document.getElementById('pTitle')?.addEventListener('input', updateLiveCardPreview);
+    document.getElementById('pDay')?.addEventListener('input', updateLiveCardPreview);
+    document.getElementById('pCropCoverBtn')?.addEventListener('click', () => {
+      if (!images.length) {
+        showToast('Upload or add an image first', 'error');
+        return;
+      }
+      cropGalleryIndex(0);
+    });
     const catSelEl = document.getElementById('pCategory');
     const customWrap = document.getElementById('pCustomCatWrap');
     if (catSelEl && customWrap) {
@@ -309,9 +375,19 @@ function openProductModal(prod = null) {
     if (inp) {
       inp.onchange = async () => {
         const files = Array.from(inp.files || []);
-        for (const file of files) {
+        const tVal = document.getElementById('pTitle')?.value.trim() || 'Product Title';
+        const dVal = Number(document.getElementById('pDay')?.value || 0);
+        for (const rawFile of files) {
+          const cropped = await openImageCropper({
+            source: rawFile,
+            mode: 'product',
+            title: tVal,
+            subtitle: `From ${formatINR(dVal > 0 ? dVal : 499)}/day`,
+            fileName: rawFile.name,
+          });
+          const fileToUpload = cropped || rawFile;
           const fd = new FormData();
-          fd.append('file', file);
+          fd.append('file', fileToUpload);
           try {
             const res = await apiFetch('/storage/upload?folder=products', { method: 'POST', body: fd });
             images.push(res.url);
@@ -319,6 +395,7 @@ function openProductModal(prod = null) {
             showToast(err.message, 'error');
           }
         }
+        inp.value = '';
         renderImgPreviews();
       };
     }

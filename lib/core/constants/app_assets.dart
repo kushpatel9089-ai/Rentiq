@@ -25,6 +25,12 @@ abstract final class AppAssets {
       '$_providerBase/impact/impact_savings_piggy.svg';
   static const String impactCircularFactorySvg =
       '$_providerBase/impact/impact_circular_factory.svg';
+  static const String impactGadgetsBox3d =
+      '$_providerBase/impact/impact_gadgets_box_3d.png';
+  static const String impactSavingsPiggy3d =
+      '$_providerBase/impact/impact_savings_piggy_3d.png';
+  static const String impactCircularFactory3d =
+      '$_providerBase/impact/impact_circular_factory_3d.png';
   static const String googleGSvg = 'assets/icons/google_g.svg';
   static const String upiLogoSvg = 'assets/icons/upi_logo.svg';
 

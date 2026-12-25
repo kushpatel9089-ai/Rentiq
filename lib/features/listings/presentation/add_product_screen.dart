@@ -7,6 +7,7 @@ import '../../../core/constants/app_spacing.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../core/theme/app_text_styles.dart';
 import '../../../core/utils/app_validators.dart';
+import '../../../core/utils/currency_formatter.dart';
 import '../../../core/widgets/provider_buttons.dart';
 import '../../../core/widgets/provider_header_bar.dart';
 import '../../../core/widgets/provider_input_field.dart';
@@ -16,6 +17,7 @@ import '../../../core/widgets/state_views.dart';
 import '../../../routes/app_router.dart';
 import '../../catalog/presentation/providers/catalog_provider.dart';
 import '../providers/listings_provider.dart';
+import 'widgets/product_image_cropper_dialog.dart';
 
 /// 03 Add New Product: Multi-photo upload (up to 8), repository categories & validation.
 class AddProductScreen extends ConsumerStatefulWidget {
@@ -57,10 +59,18 @@ class _AddProductScreenState extends ConsumerState<AddProductScreen> {
   void initState() {
     super.initState();
     _photos = List<Uint8List>.from(widget.initialPhotos);
+    _titleCtrl.addListener(_onPreviewFieldChanged);
+    _rateCtrl.addListener(_onPreviewFieldChanged);
+  }
+
+  void _onPreviewFieldChanged() {
+    if (mounted) setState(() {});
   }
 
   @override
   void dispose() {
+    _titleCtrl.removeListener(_onPreviewFieldChanged);
+    _rateCtrl.removeListener(_onPreviewFieldChanged);
     _titleCtrl.dispose();
     _customCategoryCtrl.dispose();
     _rateCtrl.dispose();
@@ -179,10 +189,16 @@ class _AddProductScreenState extends ConsumerState<AddProductScreen> {
       }
 
       if (!mounted) return;
+      final startIdx = _photos.length;
       setState(() {
         _photos.addAll(bytesList);
         if (_photos.isNotEmpty) _photoError = null;
       });
+      // When selecting a single photo, open the cropper + in-card preview right away.
+      if (bytesList.length == 1) {
+        await _cropPhoto(startIdx);
+      }
+      if (!mounted) return;
       if (picked.length > remaining) {
         ScaffoldMessenger.of(context).showSnackBar(
           const SnackBar(
@@ -219,10 +235,12 @@ class _AddProductScreenState extends ConsumerState<AddProductScreen> {
       if (photo == null) return;
       final bytes = await photo.readAsBytes();
       if (bytes.isEmpty || !mounted) return;
+      final startIdx = _photos.length;
       setState(() {
         _photos.add(bytes);
         _photoError = null;
       });
+      await _cropPhoto(startIdx);
     } on PlatformException {
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
@@ -235,6 +253,21 @@ class _AddProductScreenState extends ConsumerState<AddProductScreen> {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(content: Text('Unable to open camera right now.')),
       );
+    }
+  }
+
+  Future<void> _cropPhoto(int index) async {
+    if (_isUploading || index < 0 || index >= _photos.length) return;
+    final cropped = await showProductImageCropperDialog(
+      context,
+      imageBytes: _photos[index],
+      previewTitle: _titleCtrl.text.trim(),
+      previewDailyRate: int.tryParse(_rateCtrl.text.trim()) ?? 0,
+    );
+    if (cropped != null && cropped.isNotEmpty && mounted) {
+      setState(() {
+        _photos[index] = cropped;
+      });
     }
   }
 
@@ -402,6 +435,7 @@ class _AddProductScreenState extends ConsumerState<AddProductScreen> {
                                 index: index,
                                 totalCount: _photos.length,
                                 isCover: index == 0,
+                                onCrop: () => _cropPhoto(index),
                                 onRemove: () => _removePhoto(index),
                                 onMoveLeft: index > 0
                                     ? () => _movePhoto(index, -1)
@@ -411,6 +445,65 @@ class _AddProductScreenState extends ConsumerState<AddProductScreen> {
                                     : null,
                               );
                             },
+                          ),
+                        ),
+                        const SizedBox(height: 12),
+                        Container(
+                          width: double.infinity,
+                          padding: const EdgeInsets.all(14),
+                          decoration: BoxDecoration(
+                            color: AppColors.surface,
+                            borderRadius:
+                                BorderRadius.circular(AppSpacing.radiusLg),
+                            border: Border.all(
+                              color: AppColors.policyCardBorder,
+                              width: 1.4,
+                            ),
+                          ),
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Row(
+                                children: [
+                                  const Icon(
+                                    Icons.visibility_outlined,
+                                    size: 16,
+                                    color: AppColors.primaryBlue,
+                                  ),
+                                  const SizedBox(width: 6),
+                                  Expanded(
+                                    child: Text(
+                                      'Live In-Card Preview',
+                                      style: AppTextStyles.fieldLabel,
+                                    ),
+                                  ),
+                                  TextButton.icon(
+                                    onPressed: () => _cropPhoto(0),
+                                    icon: const Icon(
+                                      Icons.crop_rounded,
+                                      size: 15,
+                                    ),
+                                    label: const Text('Crop Cover'),
+                                  ),
+                                ],
+                              ),
+                              const SizedBox(height: 8),
+                              Center(
+                                child: ProviderLiveProductCardPreview(
+                                  imageBytes: _photos.first,
+                                  title: _titleCtrl.text.trim().isNotEmpty
+                                      ? _titleCtrl.text.trim()
+                                      : 'Your Product Title',
+                                  priceLabel:
+                                      (int.tryParse(_rateCtrl.text.trim()) ??
+                                                  0) >
+                                              0
+                                          ? 'From ${CurrencyFormatter.format(int.parse(_rateCtrl.text.trim()))}/day'
+                                          : 'From ₹0/day',
+                                  onCropTap: () => _cropPhoto(0),
+                                ),
+                              ),
+                            ],
                           ),
                         ),
                       ],
@@ -800,6 +893,7 @@ class _PhotoThumbnailItem extends StatelessWidget {
     required this.index,
     required this.totalCount,
     required this.isCover,
+    required this.onCrop,
     required this.onRemove,
     this.onMoveLeft,
     this.onMoveRight,
@@ -809,6 +903,7 @@ class _PhotoThumbnailItem extends StatelessWidget {
   final int index;
   final int totalCount;
   final bool isCover;
+  final VoidCallback onCrop;
   final VoidCallback onRemove;
   final VoidCallback? onMoveLeft;
   final VoidCallback? onMoveRight;
@@ -828,17 +923,17 @@ class _PhotoThumbnailItem extends StatelessWidget {
               borderRadius: BorderRadius.circular(AppSpacing.radiusMd),
               child: Container(
                 decoration: BoxDecoration(
-                  color: AppColors.surfaceThumb,
+                  color: AppColors.surface,
                   border: Border.all(
                     color: isCover ? AppColors.primaryDark : AppColors.border,
-                    width: isCover ? 1.5 : 1,
+                    width: isCover ? 1.8 : 1.2,
                   ),
                 ),
                 child: Image.memory(
                   bytes,
                   width: 96,
                   height: 112,
-                  fit: BoxFit.cover,
+                  fit: BoxFit.contain,
                   filterQuality: FilterQuality.high,
                   cacheWidth: cachePx,
                   cacheHeight: cachePx,
@@ -892,6 +987,31 @@ class _PhotoThumbnailItem extends StatelessWidget {
                   child: const Icon(
                     Icons.close_rounded,
                     size: 14,
+                    color: AppColors.textOnDark,
+                  ),
+                ),
+              ),
+            ),
+          ),
+          Positioned(
+            left: 4,
+            bottom: totalCount > 1 ? 30 : 4,
+            child: Semantics(
+              button: true,
+              label: 'Crop photo ${index + 1}',
+              child: InkWell(
+                onTap: onCrop,
+                borderRadius: BorderRadius.circular(14),
+                child: Container(
+                  width: 24,
+                  height: 24,
+                  decoration: const BoxDecoration(
+                    color: AppColors.primaryBlue,
+                    shape: BoxShape.circle,
+                  ),
+                  child: const Icon(
+                    Icons.crop_rounded,
+                    size: 13,
                     color: AppColors.textOnDark,
                   ),
                 ),

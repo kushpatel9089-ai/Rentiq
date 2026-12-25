@@ -71,15 +71,15 @@ class HomeCategoryTile extends StatelessWidget {
         category.imageAsset != null &&
         category.imageAsset!.trim().isNotEmpty;
     final bgColor = hasImage
-        ? category.homeTileColor
-        : (isSelected ? AppColors.primaryDark : category.homeTileColor);
+        ? AppColors.surface
+        : (isSelected ? AppColors.primaryDark : AppColors.surface);
     final fgColor = isSelected ? AppColors.textOnDark : AppColors.primaryDark;
     const double tileHeight = 66;
-    const double outerRadius = 16;
+    const double outerRadius = 18;
 
     return InkWell(
       onTap: onTap,
-      borderRadius: BorderRadius.circular(14),
+      borderRadius: BorderRadius.circular(18),
       child: SizedBox(
         width: width,
         child: Column(
@@ -95,11 +95,9 @@ class HomeCategoryTile extends StatelessWidget {
                 borderRadius: BorderRadius.circular(outerRadius),
                 border: Border.all(
                   color: isSelected
-                      ? AppColors.primaryDark
-                      : (category.isMoreTile
-                          ? AppColors.border
-                          : AppColors.transparent),
-                  width: isSelected ? 2 : 1,
+                      ? AppColors.accentPurple
+                      : AppColors.policyCardBorder,
+                  width: isSelected ? 2.8 : 1.4,
                 ),
               ),
               clipBehavior: Clip.antiAlias,
@@ -119,8 +117,8 @@ class HomeCategoryTile extends StatelessWidget {
                               source: category.imageAsset!,
                               width: width,
                               height: tileHeight,
-                              fit: BoxFit.cover,
-                              backgroundColor: category.homeTileColor,
+                              fit: BoxFit.contain,
+                              backgroundColor: AppColors.surface,
                               fallbackIcon: category.icon,
                               errorIconColor: AppColors.primaryDark,
                             ),
@@ -271,15 +269,16 @@ class CategoryGridCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Material(
-      color: AppColors.transparent,
+      color: AppColors.surface,
       shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(16),
+        borderRadius: BorderRadius.circular(20),
+        side: const BorderSide(color: AppColors.policyCardBorder, width: 1.5),
       ),
       clipBehavior: Clip.antiAlias,
       child: InkWell(
         onTap: onTap,
         child: Padding(
-          padding: const EdgeInsets.fromLTRB(4, 4, 4, 6),
+          padding: const EdgeInsets.fromLTRB(8, 8, 8, 8),
           child: Column(
             children: [
               Expanded(
@@ -287,15 +286,18 @@ class CategoryGridCard extends StatelessWidget {
                         category.imageAsset!.trim().isNotEmpty
                     ? ClipRRect(
                         borderRadius: BorderRadius.circular(14),
-                        child: AspectRatio(
-                          aspectRatio: 1.25,
-                          child: SizedBox.expand(
-                            child: HighQualityImage(
-                              source: category.imageAsset!,
-                              fit: BoxFit.cover,
-                              backgroundColor: category.gridTileColor,
-                              fallbackIcon: category.icon,
-                              errorIconColor: AppColors.primaryDark,
+                        child: ColoredBox(
+                          color: AppColors.surface,
+                          child: AspectRatio(
+                            aspectRatio: 1.25,
+                            child: SizedBox.expand(
+                              child: HighQualityImage(
+                                source: category.imageAsset!,
+                                fit: BoxFit.contain,
+                                backgroundColor: AppColors.surface,
+                                fallbackIcon: category.icon,
+                                errorIconColor: AppColors.primaryDark,
+                              ),
                             ),
                           ),
                         ),
@@ -354,7 +356,7 @@ class PopularRentalCard extends StatelessWidget {
           color: AppColors.surface,
           shape: RoundedRectangleBorder(
             borderRadius: AppRadius.brLg,
-            side: const BorderSide(color: AppColors.borderLight, width: 1),
+            side: const BorderSide(color: AppColors.policyCardBorder, width: 1.4),
           ),
           clipBehavior: Clip.antiAlias,
         child: InkWell(
@@ -364,9 +366,9 @@ class PopularRentalCard extends StatelessWidget {
             child: Row(
               children: [
                 ClipRRect(
-                  borderRadius: BorderRadius.circular(12),
+                  borderRadius: BorderRadius.circular(14),
                   child: ColoredBox(
-                    color: AppColors.surfaceTile,
+                    color: AppColors.surface,
                     child: SizedBox(
                       width: 80,
                       height: 80,
@@ -376,7 +378,8 @@ class PopularRentalCard extends StatelessWidget {
                           source: product.imageAsset,
                           width: 80,
                           height: 80,
-                          fit: BoxFit.cover,
+                          fit: BoxFit.contain,
+                          backgroundColor: AppColors.surface,
                           fallbackIcon: Icons.inventory_2_outlined,
                         ),
                       ),
@@ -517,7 +520,7 @@ class DealProductCard extends StatelessWidget {
         color: AppColors.surface,
         shape: RoundedRectangleBorder(
           borderRadius: AppRadius.brLg,
-          side: const BorderSide(color: AppColors.borderLight, width: 1),
+          side: const BorderSide(color: AppColors.policyCardBorder, width: 1.4),
         ),
         clipBehavior: Clip.antiAlias,
       child: InkWell(
@@ -529,9 +532,9 @@ class DealProductCard extends StatelessWidget {
             children: [
               Expanded(
                 child: ClipRRect(
-                  borderRadius: BorderRadius.circular(12),
+                  borderRadius: BorderRadius.circular(14),
                   child: ColoredBox(
-                    color: AppColors.surfaceTile,
+                    color: AppColors.surface,
                     child: Stack(
                       fit: StackFit.expand,
                       children: [
@@ -539,7 +542,8 @@ class DealProductCard extends StatelessWidget {
                           source: product.imageAsset,
                           width: double.infinity,
                           height: double.infinity,
-                          fit: BoxFit.cover,
+                          fit: BoxFit.contain,
+                          backgroundColor: AppColors.surface,
                           fallbackIcon: Icons.inventory_2_outlined,
                         ),
                         Positioned(
@@ -695,7 +699,7 @@ class ProductGridCard extends StatelessWidget {
         color: AppColors.surface,
         shape: RoundedRectangleBorder(
           borderRadius: AppRadius.brLg,
-          side: const BorderSide(color: AppColors.borderLight, width: 1),
+          side: const BorderSide(color: AppColors.policyCardBorder, width: 1.4),
         ),
         clipBehavior: Clip.antiAlias,
       child: InkWell(
@@ -707,9 +711,9 @@ class ProductGridCard extends StatelessWidget {
             children: [
               Expanded(
                 child: ClipRRect(
-                  borderRadius: BorderRadius.circular(12),
+                  borderRadius: BorderRadius.circular(14),
                   child: ColoredBox(
-                    color: AppColors.surfaceTile,
+                    color: AppColors.surface,
                     child: Stack(
                       fit: StackFit.expand,
                       children: [
@@ -717,7 +721,8 @@ class ProductGridCard extends StatelessWidget {
                           source: product.imageAsset,
                           width: double.infinity,
                           height: double.infinity,
-                          fit: BoxFit.cover,
+                          fit: BoxFit.contain,
+                          backgroundColor: AppColors.surface,
                           fallbackIcon: Icons.inventory_2_outlined,
                         ),
                         Positioned(

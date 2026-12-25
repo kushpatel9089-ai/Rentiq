@@ -19,7 +19,7 @@ class ProductImage extends StatefulWidget {
     this.height,
     this.fit = BoxFit.cover,
     this.borderRadius,
-    this.backgroundColor = AppColors.surfaceMuted,
+    this.backgroundColor = AppColors.surface,
     this.alignment = Alignment.center,
     this.timeout = const Duration(seconds: 10),
   });

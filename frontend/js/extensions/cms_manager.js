@@ -1,4 +1,5 @@
 import { apiFetch } from '../services/api.js';
+import { openImageCropper } from '../components/image_cropper.js';
 import { openModal } from '../components/modal.js';
 import { showToast } from '../components/toast.js';
 import { escapeHtml } from '../utils/format.js';
@@ -138,7 +139,27 @@ export function mountCmsManagers({ mountId }) {
       bodyHtml: `
         <div class="form-group"><label class="form-label">Title</label><input class="form-control" id="bTitle" placeholder="Rent Flagship Gear Today"></div>
         <div class="form-group" style="margin-top:8px;"><label class="form-label">Subtitle</label><input class="form-control" id="bSub" placeholder="Starting ₹399/day"></div>
-        <div class="form-group" style="margin-top:8px;"><label class="form-label">Image URL</label><input class="form-control" id="bImg" placeholder="https://..."></div>
+        <div class="form-group" style="margin-top:8px;">
+          <label class="form-label">Banner Image (Upload &amp; Crop or Paste URL)</label>
+          <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-bottom:6px;">
+            <label class="btn btn-outline btn-sm" style="cursor:pointer;">
+              Upload &amp; Crop (16:9)
+              <input type="file" id="bImgFile" accept="image/*" style="display:none;">
+            </label>
+            <button type="button" class="btn btn-outline btn-sm" id="bCropUrlBtn">Crop URL</button>
+          </div>
+          <input class="form-control" id="bImg" placeholder="https://...">
+        </div>
+        <div style="margin-top:8px;background:#F5F6F8;border:1px solid #ECEEF2;border-radius:16px;padding:10px;">
+          <div style="font-size:11px;font-weight:700;color:#1945E6;margin-bottom:6px;">Live In-Card Banner Preview</div>
+          <div style="position:relative;aspect-ratio:16/7;border-radius:16px;overflow:hidden;background:#0B1F5C;">
+            <img id="bPrevImg" src="" alt="" style="width:100%;height:100%;object-fit:cover;display:none;">
+            <div style="position:absolute;inset:0;background:linear-gradient(90deg,rgba(4,16,52,0.82) 0%,rgba(4,16,52,0.22) 70%);display:flex;flex-direction:column;justify-content:center;padding:14px;">
+              <div id="bPrevTitle" style="color:#fff;font-weight:800;font-size:15px;">Rent Flagship Gear Today</div>
+              <div id="bPrevSub" style="color:rgba(255,255,255,0.88);font-size:11.5px;margin-top:3px;">Starting ₹399/day</div>
+            </div>
+          </div>
+        </div>
         <div class="form-group" style="margin-top:8px;"><label class="form-label">Target Type</label>
           <select class="form-control" id="bTargetType">
             <option value="category">Category</option>
@@ -178,6 +199,60 @@ export function mountCmsManagers({ mountId }) {
         return true;
       },
     });
+    setTimeout(() => {
+      const bTitle = document.getElementById('bTitle');
+      const bSub = document.getElementById('bSub');
+      const bImg = document.getElementById('bImg');
+      const bPrevTitle = document.getElementById('bPrevTitle');
+      const bPrevSub = document.getElementById('bPrevSub');
+      const bPrevImg = document.getElementById('bPrevImg');
+      const syncBannerPrev = () => {
+        if (bPrevTitle) bPrevTitle.textContent = bTitle?.value.trim() || 'Rent Flagship Gear Today';
+        if (bPrevSub) bPrevSub.textContent = bSub?.value.trim() || 'Starting ₹399/day';
+        const url = bImg?.value.trim() || '';
+        if (bPrevImg) {
+          bPrevImg.style.display = url ? 'block' : 'none';
+          if (url) bPrevImg.src = url;
+        }
+      };
+      bTitle?.addEventListener('input', syncBannerPrev);
+      bSub?.addEventListener('input', syncBannerPrev);
+      bImg?.addEventListener('input', syncBannerPrev);
+      async function cropAndUploadBanner(src, fname) {
+        const cropped = await openImageCropper({
+          source: src,
+          mode: 'banner',
+          title: bTitle?.value.trim() || 'Rent Flagship Gear Today',
+          subtitle: bSub?.value.trim() || 'Starting ₹399/day',
+          fileName: fname || 'banner.jpg',
+        });
+        if (!cropped && typeof src === 'string') return;
+        const fd = new FormData();
+        fd.append('file', cropped || src);
+        try {
+          const res = await apiFetch('/storage/upload?folder=banners', { method: 'POST', body: fd });
+          if (bImg) bImg.value = res.url;
+          syncBannerPrev();
+          showToast('Banner image uploaded!', 'success');
+        } catch (err) {
+          showToast(err.message, 'error');
+        }
+      }
+      document.getElementById('bImgFile')?.addEventListener('change', async (e) => {
+        const file = e.target.files?.[0];
+        if (!file) return;
+        await cropAndUploadBanner(file, file.name);
+        e.target.value = '';
+      });
+      document.getElementById('bCropUrlBtn')?.addEventListener('click', () => {
+        const u = bImg?.value.trim();
+        if (!u) {
+          showToast('Enter an Image URL first.', 'error');
+          return;
+        }
+        cropAndUploadBanner(u, 'banner.jpg');
+      });
+    }, 20);
   };
 
   document.getElementById('cmsRefreshBtn').onclick = loadAll;

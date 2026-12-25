@@ -553,13 +553,11 @@ class _RailCategoryTile extends StatelessWidget {
               width: 66,
               height: 66,
               decoration: BoxDecoration(
-                color: selected
-                    ? AppColors.surface
-                    : AppColors.tintForAccent(accent, strength: 0.12),
-                borderRadius: AppRadius.brMd,
+                color: AppColors.surface,
+                borderRadius: BorderRadius.circular(20),
                 border: Border.all(
-                  color: selected ? accent : AppColors.borderLight,
-                  width: selected ? 2.4 : 1,
+                  color: selected ? accent : AppColors.policyCardBorder,
+                  width: selected ? 3.0 : 1.4,
                 ),
                 boxShadow: selected ? AppShadows.cardSubtle : null,
               ),
@@ -567,7 +565,8 @@ class _RailCategoryTile extends StatelessWidget {
               child: category.imageAsset != null
                   ? HighQualityImage(
                       source: category.imageAsset!,
-                      fit: BoxFit.cover,
+                      fit: BoxFit.contain,
+                      backgroundColor: AppColors.surface,
                     )
                   : Icon(
                       category.icon,
@@ -625,15 +624,18 @@ class _RightSubCategoryCard extends StatelessWidget {
             color: AppColors.surface,
             borderRadius: AppRadius.brLg,
             boxShadow: AppShadows.cardSubtle,
-            border: Border.all(color: AppColors.borderLight),
+            border: Border.all(
+              color: AppColors.policyCardBorder,
+              width: 1.4,
+            ),
           ),
           child: Column(
             children: [
               Expanded(
                 child: Container(
                   width: double.infinity,
-                  decoration: BoxDecoration(
-                    color: AppColors.tintForAccent(accent, strength: 0.12),
+                  decoration: const BoxDecoration(
+                    color: AppColors.surface,
                     borderRadius: AppRadius.brMd,
                   ),
                   clipBehavior: Clip.antiAlias,
@@ -641,6 +643,7 @@ class _RightSubCategoryCard extends StatelessWidget {
                       ? HighQualityImage(
                           source: imageUrl!,
                           fit: BoxFit.contain,
+                          backgroundColor: AppColors.surface,
                         )
                       : Icon(fallbackIcon, size: 32, color: accent),
                 ),

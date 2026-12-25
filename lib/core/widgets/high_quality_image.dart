@@ -14,7 +14,7 @@ class HighQualityImage extends StatelessWidget {
     this.fit = BoxFit.contain,
     this.alignment = Alignment.center,
     this.semanticLabel,
-    this.backgroundColor = AppColors.surfaceTile,
+    this.backgroundColor = AppColors.surface,
     this.errorIconColor = AppColors.textMuted,
     this.progressColor = AppColors.primaryDark,
     this.fallbackIcon = Icons.image_not_supported_outlined,
