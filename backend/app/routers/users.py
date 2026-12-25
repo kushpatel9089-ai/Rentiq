@@ -59,6 +59,10 @@ def list_users(
         "kpis": {
             "verifiedKyc": sum(1 for u in all_users if u.get("kycStatus") == "verified"),
             "pendingKyc": sum(1 for u in all_users if u.get("kycStatus") == "pending"),
+            "notUploadedKyc": sum(
+                1 for u in all_users
+                if str(u.get("kycStatus") or "").strip().lower() in ("", "not_submitted", "not_uploaded", "none", "null")
+            ),
             "restricted": sum(1 for u in all_users if u.get("status") == "flagged"),
             "banned": sum(1 for u in all_users if u.get("status") == "suspended"),
         },

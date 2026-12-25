@@ -621,7 +621,7 @@ async function loadUsers({ silent = false, skipCache = false } = {}) {
     const k = data.kpis || {};
     document.getElementById('kpiVerified').textContent = Number(k.verifiedKyc ?? 0).toLocaleString('en-IN');
     document.getElementById('kpiPending').textContent = Number(k.pendingKyc ?? 0).toLocaleString('en-IN');
-    document.getElementById('kpiRestricted').textContent = Number(k.restricted ?? 0).toLocaleString('en-IN');
+    document.getElementById('kpiNotUploaded').textContent = Number(k.notUploadedKyc ?? 0).toLocaleString('en-IN');
     document.getElementById('kpiBanned').textContent = Number(k.banned ?? 0).toLocaleString('en-IN');
     const allTab = document.querySelector('#userFilterTabs [data-tab="all"]');
     if (allTab && data.allCount != null) {
