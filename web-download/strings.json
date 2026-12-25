@@ -5,7 +5,7 @@
   "badgeIos": "iPhone & iPad • Free Install (PWA)",
   "badgeDesktop": "Android & iPhone • Official App",
   "subtitle": "Rent flagship cameras, MacBooks, gaming consoles, bikes, and gear for a day, week, or month — or list your items as a verified Provider.",
-  "apkDownloadUrl": "https://rentiq-download-8220f.web.app/app-arm64-v8a-release.apk",
+  "apkDownloadUrl": "https://github.com/kushpatel9089-ai/Rentiq/releases/latest/download/app-arm64-v8a-release.apk",
   "releasesUrl": "https://github.com/kushpatel9089-ai/Rentiq/releases",
   "webAppUrl": "https://rentiq-app-8220f.web.app",
   "androidButtonLabel": "Download Rentiq for Android",
