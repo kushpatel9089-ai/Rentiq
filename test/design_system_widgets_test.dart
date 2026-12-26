@@ -47,12 +47,12 @@ void main() {
     expect(find.text('Home'), findsOneWidget);
     expect(find.text('Category'), findsOneWidget);
     expect(find.text('Account'), findsOneWidget);
-    expect(find.byIcon(Icons.search_rounded), findsOneWidget);
+    expect(find.bySemanticsLabel('Rentiq AI assistant'), findsOneWidget);
 
     await tester.tap(find.text('Category'));
     expect(tappedIndex, 1);
 
-    await tester.tap(find.byIcon(Icons.search_rounded));
+    await tester.tap(find.bySemanticsLabel('Rentiq AI assistant'));
     expect(searchTapped, isTrue);
   });
 

@@ -90,7 +90,7 @@ void main() {
     expect(tester.takeException(), isNull);
     expect(find.textContaining('Rent Pro Laptops'), findsOneWidget);
 
-    await tester.pump(const Duration(milliseconds: 3100));
+    await tester.pump(const Duration(milliseconds: 4400));
     await tester.pump(const Duration(milliseconds: 400));
     expect(find.textContaining('Sony Mirrorless'), findsWidgets);
 

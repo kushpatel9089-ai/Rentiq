@@ -1741,12 +1741,11 @@ class HomeImpactCard extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              // Left: Rentiq mini brand mark + bold blue "Our Impact" + lime underline
-              Column(
+          LayoutBuilder(
+            builder: (context, constraints) {
+              final leftBrand = Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
+                mainAxisSize: MainAxisSize.min,
                 children: [
                   Row(
                     mainAxisSize: MainAxisSize.min,
@@ -1762,72 +1761,102 @@ class HomeImpactCard extends StatelessWidget {
                         ),
                       ),
                       const SizedBox(width: 5),
-                      Text(
-                        'Rentiq',
-                        style: AppTypography.cardTitle(
-                          color: AppColors.impactStatBlue,
-                        ).copyWith(
-                          fontSize: 13.5,
-                          fontWeight: FontWeight.w800,
-                          letterSpacing: -0.2,
+                      Flexible(
+                        child: Text(
+                          'Rentiq',
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: AppTypography.cardTitle(
+                            color: AppColors.impactStatBlue,
+                          ).copyWith(
+                            fontSize: 13.5,
+                            fontWeight: FontWeight.w800,
+                            letterSpacing: -0.2,
+                          ),
                         ),
                       ),
                     ],
                   ),
                   const SizedBox(height: 2),
-                  Text(
-                    'Our Impact',
-                    style: AppTypography.headlineLarge(
-                      color: AppColors.impactStatBlue,
-                    ).copyWith(
-                      fontSize: 22,
-                      fontWeight: FontWeight.w900,
-                      letterSpacing: -0.5,
-                      height: 1.05,
+                  FittedBox(
+                    fit: BoxFit.scaleDown,
+                    alignment: Alignment.centerLeft,
+                    child: Text(
+                      'Our Impact',
+                      maxLines: 1,
+                      style: AppTypography.headlineLarge(
+                        color: AppColors.impactStatBlue,
+                      ).copyWith(
+                        fontSize: 22,
+                        fontWeight: FontWeight.w900,
+                        letterSpacing: -0.5,
+                        height: 1.05,
+                      ),
                     ),
                   ),
                   const SizedBox(height: 3),
                   const SizedBox(
-                    width: 118,
+                    width: 110,
                     height: 6,
                     child: CustomPaint(
                       painter: _ImpactLimeUnderlinePainter(),
                     ),
                   ),
                 ],
-              ),
-              const SizedBox(width: 12),
-              // Right: 2-line tagline matching reference card
-              Expanded(
-                child: Padding(
-                  padding: const EdgeInsets.only(top: 10),
-                  child: RichText(
-                    maxLines: 3,
-                    overflow: TextOverflow.ellipsis,
-                    text: TextSpan(
-                      style: AppTypography.caption(
-                        color: AppColors.textPrimary,
-                      ).copyWith(
-                        fontSize: 11.5,
-                        height: 1.32,
-                        fontWeight: FontWeight.w700,
+              );
+
+              final rightTagline = RichText(
+                maxLines: 3,
+                overflow: TextOverflow.ellipsis,
+                text: TextSpan(
+                  style: AppTypography.caption(
+                    color: AppColors.textPrimary,
+                  ).copyWith(
+                    fontSize: 11.5,
+                    height: 1.32,
+                    fontWeight: FontWeight.w700,
+                  ),
+                  children: const [
+                    TextSpan(text: 'Small actions, big changes.\n'),
+                    TextSpan(
+                      text: 'Together',
+                      style: TextStyle(
+                        color: AppColors.impactStatGreen,
+                        fontWeight: FontWeight.w800,
                       ),
-                      children: const [
-                        TextSpan(text: 'Small actions, big changes.\n'),
-                        TextSpan(
-                          text: 'Together',
-                          style: TextStyle(
-                            color: AppColors.impactStatGreen,
-                            fontWeight: FontWeight.w800,
-                          ),
-                        ),
-                        TextSpan(text: ', we create a better tomorrow.'),
-                      ],
+                    ),
+                    TextSpan(text: ', we create a better tomorrow.'),
+                  ],
+                ),
+              );
+
+              final textScale = MediaQuery.textScalerOf(context).scale(1.0);
+              if (constraints.maxWidth < 290 || textScale > 1.2) {
+                return Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    leftBrand,
+                    const SizedBox(height: 8),
+                    rightTagline,
+                  ],
+                );
+              }
+
+              return Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Flexible(flex: 5, child: leftBrand),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    flex: 6,
+                    child: Padding(
+                      padding: const EdgeInsets.only(top: 10),
+                      child: rightTagline,
                     ),
                   ),
-                ),
-              ),
-            ],
+                ],
+              );
+            },
           ),
           const SizedBox(height: 20),
           Row(

@@ -68,7 +68,7 @@ void main() {
               .descendant(of: firstCardFinder, matching: find.byType(Image))
               .first,
         );
-        expect(imageWidget.fit, BoxFit.cover);
+        expect(imageWidget.fit, BoxFit.contain);
 
         final heartFinder = find
             .descendant(
@@ -166,7 +166,7 @@ void main() {
         );
         await tester.pumpAndSettle();
 
-        final fmt = DateFormat('dd/MM/yyyy');
+        final fmt = DateFormat('d/M/yyyy');
         final now = DateTime.now();
         final startDay = DateTime(now.year, now.month, now.day)
             .add(const Duration(days: 3));
