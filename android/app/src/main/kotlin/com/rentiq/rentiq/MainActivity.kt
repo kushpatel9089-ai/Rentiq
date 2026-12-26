@@ -287,6 +287,15 @@ class MainActivity : FlutterActivity() {
             result.error("NOT_FOUND", "Downloaded APK file was not found.", null)
             return
         }
+        if (file.length() < 1_000_000L) {
+            runCatching { file.delete() }
+            result.error(
+                "INVALID_APK",
+                "Downloaded update file is incomplete. Please tap Retry or Open in Browser.",
+                null,
+            )
+            return
+        }
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O &&
             !packageManager.canRequestPackageInstalls()
         ) {
@@ -298,16 +307,41 @@ class MainActivity : FlutterActivity() {
             result.success("NEEDS_PERMISSION")
             return
         }
-        runCatching {
-            val uri = FileProvider.getUriForFile(this, "$packageName.fileprovider", file)
-            val intent = Intent(Intent.ACTION_VIEW).apply {
-                setDataAndType(uri, "application/vnd.android.package-archive")
-                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        ioExecutor.execute {
+            val archiveInfo = runCatching {
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                    packageManager.getPackageArchiveInfo(
+                        file.absolutePath,
+                        PackageManager.PackageInfoFlags.of(0),
+                    )
+                } else {
+                    @Suppress("DEPRECATION")
+                    packageManager.getPackageArchiveInfo(file.absolutePath, 0)
+                }
+            }.getOrNull()
+
+            mainHandler.post {
+                if (archiveInfo == null || archiveInfo.packageName != packageName) {
+                    runCatching { file.delete() }
+                    result.error(
+                        "INVALID_APK",
+                        "Downloaded update file is corrupted or incompatible with this device. Please tap Retry or Open in Browser.",
+                        null,
+                    )
+                    return@post
+                }
+                runCatching {
+                    val uri = FileProvider.getUriForFile(this, "$packageName.fileprovider", file)
+                    val intent = Intent(Intent.ACTION_VIEW).apply {
+                        setDataAndType(uri, "application/vnd.android.package-archive")
+                        addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                    }
+                    startActivity(intent)
+                    result.success("LAUNCHED")
+                }.onFailure { err ->
+                    result.error("INSTALL_ERROR", err.message ?: "Unable to launch APK installer.", null)
+                }
             }
-            startActivity(intent)
-            result.success("LAUNCHED")
-        }.onFailure { err ->
-            result.error("INSTALL_ERROR", err.message ?: "Unable to launch APK installer.", null)
         }
     }
 

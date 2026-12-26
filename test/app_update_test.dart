@@ -80,7 +80,40 @@ void main() {
         ),
         'https://github.com/kushpatel9089-ai/Rentiq/releases/latest/download/app-arm64-v8a-release.apk',
       );
+      expect(
+        rewriteToBestSplitApkUrl(
+          'https://github.com/kushpatel9089-ai/Rentiq/releases/latest/download/app-arm64-v8a-release.apk',
+          'armeabi-v7a',
+        ),
+        'https://github.com/kushpatel9089-ai/Rentiq/releases/latest/download/app-armeabi-v7a-release.apk',
+      );
+      expect(
+        rewriteToBestSplitApkUrl(
+          'https://rentiq-download-8220f.web.app/app-arm64-v8a-release.apk',
+          'armeabi-v7a',
+        ),
+        'https://rentiq-download-8220f.web.app/app-armeabi-v7a-release.apk',
+      );
       expect(formatMegabytes(45677087), '43.6 MB');
+    });
+
+    test('rewrites split Firestore apk_url to matching device ABI', () {
+      const cfg = RuntimeAppConfig(
+        appVersion: '1.0.35',
+        latestVersion: '1.0.35',
+        apkUrl:
+            'https://github.com/kushpatel9089-ai/Rentiq/releases/latest/download/app-arm64-v8a-release.apk',
+      );
+      final info = evaluateAppUpdate(
+        currentVersion: '1.0.34+35',
+        runtimeConfig: cfg,
+        deviceAbi: 'armeabi-v7a',
+      );
+      expect(info.hasUpdate, isTrue);
+      expect(
+        info.downloadUrl,
+        'https://github.com/kushpatel9089-ai/Rentiq/releases/latest/download/app-armeabi-v7a-release.apk',
+      );
     });
   });
 
@@ -163,6 +196,49 @@ void main() {
       expect(count, 1);
       token.addListener(() => count++);
       expect(count, 2);
+    });
+
+    test('validateApkMetadata checks size, expected bytes, and ZIP magic bytes',
+        () {
+      const validHeader = [0x50, 0x4B, 0x03, 0x04];
+      const htmlHeader = [0x3C, 0x21, 0x44, 0x4F]; // '<!DO'
+
+      expect(hasValidApkMagicBytes(validHeader), isTrue);
+      expect(hasValidApkMagicBytes(htmlHeader), isFalse);
+      expect(hasValidApkMagicBytes([0x50, 0x4B]), isFalse);
+
+      expect(
+        validateApkMetadata(
+          actualBytes: 25 * 1024 * 1024,
+          expectedBytes: 25 * 1024 * 1024,
+          headerBytes: validHeader,
+        ),
+        isNull,
+      );
+      expect(
+        validateApkMetadata(
+          actualBytes: 512 * 1024,
+          expectedBytes: 512 * 1024,
+          headerBytes: validHeader,
+        ),
+        contains('too small'),
+      );
+      expect(
+        validateApkMetadata(
+          actualBytes: 20 * 1024 * 1024,
+          expectedBytes: 25 * 1024 * 1024,
+          headerBytes: validHeader,
+        ),
+        contains('incomplete'),
+      );
+      expect(
+        validateApkMetadata(
+          actualBytes: 2 * 1024 * 1024,
+          expectedBytes: 2 * 1024 * 1024,
+          headerBytes: htmlHeader,
+        ),
+        contains('header'),
+      );
     });
   });
 }

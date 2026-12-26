@@ -101,6 +101,7 @@ class _RentiqProviderAppState extends ConsumerState<RentiqProviderApp> {
         if (dismissed == AppUpdateInfo.normalizeTag(info.latestVersion)) {
           return;
         }
+        if (isAnyAppUpdateDialogOpen) return;
         final navCtx = appRouter.routerDelegate.navigatorKey.currentContext;
         if (navCtx == null || !navCtx.mounted) return;
         await showAppUpdateDialog(navCtx, info: info);

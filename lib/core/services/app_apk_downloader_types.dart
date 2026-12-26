@@ -29,6 +29,40 @@ class ApkDownloadCancelToken {
   }
 }
 
+/// Minimum plausible size for a valid Rentiq Android APK (1 MB).
+const int minValidApkBytes = 1024 * 1024;
+
+/// Standard ZIP/APK local file header magic bytes (`PK\x03\x04`).
+const List<int> zipApkMagicBytes = [0x50, 0x4B, 0x03, 0x04];
+
+/// Returns `true` when [headerBytes] starts with the ZIP/APK magic signature.
+bool hasValidApkMagicBytes(List<int> headerBytes) {
+  if (headerBytes.length < zipApkMagicBytes.length) return false;
+  for (var i = 0; i < zipApkMagicBytes.length; i++) {
+    if (headerBytes[i] != zipApkMagicBytes[i]) return false;
+  }
+  return true;
+}
+
+/// Validates downloaded APK byte size and ZIP/APK header magic bytes.
+/// Returns `null` when valid, or a short human-readable failure reason.
+String? validateApkMetadata({
+  required int actualBytes,
+  required int expectedBytes,
+  required List<int> headerBytes,
+}) {
+  if (actualBytes < minValidApkBytes) {
+    return 'file is too small ($actualBytes bytes)';
+  }
+  if (expectedBytes > 0 && actualBytes != expectedBytes) {
+    return 'incomplete download ($actualBytes of $expectedBytes bytes)';
+  }
+  if (!hasValidApkMagicBytes(headerBytes)) {
+    return 'invalid APK archive header';
+  }
+  return null;
+}
+
 /// Computes [chunkCount] inclusive byte ranges covering `0 .. totalBytes - 1`.
 List<({int start, int end})> buildByteRanges(int totalBytes, int chunkCount) {
   if (totalBytes <= 0 || chunkCount <= 1) {

@@ -69,30 +69,24 @@ String selectBestApkAssetName(String? abi) {
   return 'app-release.apk';
 }
 
-/// Rewrites a generic universal GitHub release URL (`.../app-release.apk`) to
-/// the phone's matching split APK when [abi] is known.
+/// Rewrites any Rentiq GitHub release or download-host APK URL (universal or
+/// split) to the phone's matching split APK when [abi] is known.
 String rewriteToBestSplitApkUrl(String url, String? abi) {
   final trimmed = url.trim();
   if (trimmed.isEmpty) return trimmed;
   final targetAsset = selectBestApkAssetName(abi);
   if (targetAsset == 'app-release.apk') return trimmed;
+  final apkSuffix = RegExp(r'/app-[^/]+\.apk$');
   if (trimmed.contains('github.com/kushpatel9089-ai/Rentiq/releases/') &&
-      trimmed.endsWith('/app-release.apk')) {
-    return trimmed.replaceFirst(
-      RegExp(r'/app-release\.apk$'),
-      '/$targetAsset',
-    );
+      apkSuffix.hasMatch(trimmed)) {
+    return trimmed.replaceFirst(apkSuffix, '/$targetAsset');
   }
   if (trimmed.contains('rentiq-download-8220f.web.app/') &&
-      (trimmed.endsWith('/app-release.apk') ||
-          trimmed.endsWith('/app-arm64-v8a-release.apk'))) {
+      apkSuffix.hasMatch(trimmed)) {
     final hostAsset = (targetAsset == 'app-armeabi-v7a-release.apk')
         ? 'app-armeabi-v7a-release.apk'
         : 'app-arm64-v8a-release.apk';
-    return trimmed.replaceFirst(
-      RegExp(r'/app-[^/]+\.apk$'),
-      '/$hostAsset',
-    );
+    return trimmed.replaceFirst(apkSuffix, '/$hostAsset');
   }
   return trimmed;
 }
@@ -276,7 +270,7 @@ AppUpdateInfo evaluateAppUpdate({
     bestUrl = (githubApkUrl != null && githubApkUrl.trim().isNotEmpty)
         ? (kIsWeb
             ? AppUpdateConstants.downloadPageUrl
-            : githubApkUrl.trim())
+            : rewriteToBestSplitApkUrl(githubApkUrl.trim(), deviceAbi))
         : (kIsWeb
             ? AppUpdateConstants.downloadPageUrl
             : rewriteToBestSplitApkUrl(
@@ -400,12 +394,22 @@ Future<void> _openExternalUrl(BuildContext context, String target) async {
   }
 }
 
+bool _isUpdateDialogOpen = false;
+bool _isDownloadDialogOpen = false;
+
+/// Returns `true` when an update prompt or APK download dialog is already visible.
+bool get isAnyAppUpdateDialogOpen =>
+    _isUpdateDialogOpen || _isDownloadDialogOpen;
+
 /// Modal progress dialog for the 4-parallel-chunk HTTP Range APK downloader.
 Future<void> showAppUpdateDownloadDialog(
   BuildContext context, {
   required String downloadUrl,
 }) async {
-  final cancelToken = ApkDownloadCancelToken();
+  if (_isDownloadDialogOpen || !context.mounted) return;
+  _isDownloadDialogOpen = true;
+
+  var cancelToken = ApkDownloadCancelToken();
   var started = false;
   var completed = false;
   String? errorText;
@@ -417,11 +421,11 @@ Future<void> showAppUpdateDownloadDialog(
     activeChunks: 4,
   );
 
-  Future<void> triggerInstall(BuildContext outerCtx, String path) async {
+  Future<String?> triggerInstall(BuildContext outerCtx, String path) async {
     try {
       final res = await AppUpdateConstants.deviceChannel
           .invokeMethod<String>('installApk', {'path': path});
-      if (!outerCtx.mounted) return;
+      if (!outerCtx.mounted) return null;
       if (res == 'NEEDS_PERMISSION') {
         ScaffoldMessenger.of(outerCtx).showSnackBar(
           const SnackBar(
@@ -432,171 +436,242 @@ Future<void> showAppUpdateDownloadDialog(
           ),
         );
       }
+      return null;
+    } on PlatformException catch (e) {
+      if (e.code == 'INVALID_APK' || e.code == 'NOT_FOUND') {
+        return e.message ??
+            'The downloaded update file is invalid. Please tap Retry or Open in Browser.';
+      }
+      if (outerCtx.mounted) {
+        ScaffoldMessenger.of(outerCtx).showSnackBar(
+          SnackBar(content: Text('Could not start installer: ${e.message ?? e.code}')),
+        );
+      }
+      return null;
     } catch (e) {
-      if (!outerCtx.mounted) return;
-      ScaffoldMessenger.of(outerCtx).showSnackBar(
-        SnackBar(content: Text('Could not start installer: $e')),
-      );
+      if (outerCtx.mounted) {
+        ScaffoldMessenger.of(outerCtx).showSnackBar(
+          SnackBar(content: Text('Could not start installer: $e')),
+        );
+      }
+      return null;
     }
   }
 
-  await showDialog<void>(
-    context: context,
-    barrierDismissible: false,
-    builder: (dialogCtx) => StatefulBuilder(
-      builder: (dialogCtx, setState) {
-        if (!started) {
-          started = true;
-          Future<void>.microtask(() async {
-            try {
-              final path = await downloadApkWithParallelChunks(
-                url: downloadUrl,
-                cancelToken: cancelToken,
-                chunkCount: 4,
-                onProgress: (p) {
-                  if (dialogCtx.mounted) {
-                    setState(() => progress = p);
-                  }
-                },
-              );
-              if (cancelToken.isCancelled || !dialogCtx.mounted) return;
-              if (path == null) {
-                Navigator.of(dialogCtx).pop();
-                return;
+  try {
+    await showDialog<void>(
+      context: context,
+      barrierDismissible: false,
+      builder: (dialogCtx) => StatefulBuilder(
+        builder: (dialogCtx, setState) {
+          void startDownload() {
+            final currentToken = cancelToken;
+            Future<void>.microtask(() async {
+              try {
+                final path = await downloadApkWithParallelChunks(
+                  url: downloadUrl,
+                  cancelToken: currentToken,
+                  chunkCount: 4,
+                  onProgress: (p) {
+                    if (dialogCtx.mounted && !currentToken.isCancelled) {
+                      setState(() => progress = p);
+                    }
+                  },
+                );
+                if (currentToken.isCancelled || !dialogCtx.mounted) return;
+                if (path == null) {
+                  Navigator.of(dialogCtx).pop();
+                  return;
+                }
+                setState(() {
+                  completed = true;
+                  savedPath = path;
+                });
+                if (!context.mounted) return;
+                final installErr = await triggerInstall(context, path);
+                if (installErr != null && dialogCtx.mounted) {
+                  setState(() {
+                    completed = false;
+                    savedPath = null;
+                    errorText = installErr;
+                  });
+                }
+              } catch (e) {
+                if (!currentToken.isCancelled && dialogCtx.mounted) {
+                  setState(() {
+                    completed = false;
+                    savedPath = null;
+                    errorText = 'Download failed: $e';
+                  });
+                }
               }
-              setState(() {
-                completed = true;
-                savedPath = path;
-              });
-              if (context.mounted) {
-                await triggerInstall(context, path);
-              }
-            } catch (e) {
-              if (!cancelToken.isCancelled && dialogCtx.mounted) {
-                setState(() => errorText = 'Download failed: $e');
-              }
-            }
-          });
-        }
+            });
+          }
 
-        final ratio = progress.totalBytes > 0
-            ? (progress.receivedBytes / progress.totalBytes).clamp(0.0, 1.0)
-            : null;
-        final pct = ratio != null ? '${(ratio * 100).toStringAsFixed(0)}%' : '';
-        final recvLabel = formatMegabytes(progress.receivedBytes);
-        final totalLabel = formatMegabytes(progress.totalBytes);
-        final speedLabel = formatDownloadSpeed(progress.speedBytesPerSec);
+          if (!started) {
+            started = true;
+            startDownload();
+          }
 
-        return AlertDialog(
-          backgroundColor: AppColors.surface,
-          shape: const RoundedRectangleBorder(borderRadius: AppRadius.brLg),
-          title: Row(
-            children: [
-              const Icon(
-                Icons.downloading_rounded,
-                color: AppColors.primaryBlue,
-              ),
-              const SizedBox(width: 10),
-              Expanded(
-                child: Text(
-                  completed
-                      ? 'Ready to Install'
-                      : (errorText != null
-                          ? 'Update Failed'
-                          : 'Downloading Update'),
+          final ratio = progress.totalBytes > 0
+              ? (progress.receivedBytes / progress.totalBytes).clamp(0.0, 1.0)
+              : null;
+          final pct =
+              ratio != null ? '${(ratio * 100).toStringAsFixed(0)}%' : '';
+          final recvLabel = formatMegabytes(progress.receivedBytes);
+          final totalLabel = formatMegabytes(progress.totalBytes);
+          final speedLabel = formatDownloadSpeed(progress.speedBytesPerSec);
+
+          return AlertDialog(
+            backgroundColor: AppColors.surface,
+            shape: const RoundedRectangleBorder(borderRadius: AppRadius.brLg),
+            title: Row(
+              children: [
+                const Icon(
+                  Icons.downloading_rounded,
+                  color: AppColors.primaryBlue,
                 ),
-              ),
-            ],
-          ),
-          content: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              if (errorText != null)
-                Text(
-                  errorText!,
-                  style: AppTypography.bodySmall(color: AppColors.dangerRed),
-                )
-              else ...[
-                LinearProgressIndicator(
-                  value: completed ? 1.0 : ratio,
-                  minHeight: 8,
-                  borderRadius: AppRadius.brPill,
-                  backgroundColor: AppColors.surfaceTile,
-                  valueColor: const AlwaysStoppedAnimation<Color>(
-                    AppColors.primaryBlue,
+                const SizedBox(width: 10),
+                Expanded(
+                  child: Text(
+                    completed
+                        ? 'Ready to Install'
+                        : (errorText != null
+                            ? 'Update Failed'
+                            : 'Downloading Update'),
                   ),
                 ),
-                const SizedBox(height: 10),
-                Row(
-                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                  children: [
-                    Text(
-                      totalLabel.isNotEmpty
-                          ? '$recvLabel / $totalLabel'
-                          : (recvLabel.isNotEmpty ? recvLabel : 'Connecting...'),
-                      style: AppTypography.caption(
-                        color: AppColors.textSecondary,
-                      ).copyWith(fontWeight: FontWeight.w600),
+              ],
+            ),
+            content: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                if (errorText != null)
+                  Text(
+                    errorText!,
+                    style: AppTypography.bodySmall(color: AppColors.dangerRed),
+                  )
+                else ...[
+                  LinearProgressIndicator(
+                    value: completed ? 1.0 : ratio,
+                    minHeight: 8,
+                    borderRadius: AppRadius.brPill,
+                    backgroundColor: AppColors.surfaceTile,
+                    valueColor: const AlwaysStoppedAnimation<Color>(
+                      AppColors.primaryBlue,
                     ),
+                  ),
+                  const SizedBox(height: 10),
+                  Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                    children: [
+                      Text(
+                        totalLabel.isNotEmpty
+                            ? '$recvLabel / $totalLabel'
+                            : (recvLabel.isNotEmpty
+                                ? recvLabel
+                                : 'Connecting...'),
+                        style: AppTypography.caption(
+                          color: AppColors.textSecondary,
+                        ).copyWith(fontWeight: FontWeight.w600),
+                      ),
+                      Text(
+                        completed
+                            ? '100%'
+                            : [
+                                if (pct.isNotEmpty) pct,
+                                if (speedLabel.isNotEmpty) speedLabel,
+                              ].join(' · '),
+                        style: AppTypography.caption(
+                          color: AppColors.primaryBlue,
+                        ).copyWith(fontWeight: FontWeight.w700),
+                      ),
+                    ],
+                  ),
+                  if (!completed) ...[
+                    const SizedBox(height: 6),
                     Text(
-                      completed
-                          ? '100%'
-                          : [if (pct.isNotEmpty) pct, if (speedLabel.isNotEmpty) speedLabel]
-                              .join(' · '),
-                      style: AppTypography.caption(
-                        color: AppColors.primaryBlue,
-                      ).copyWith(fontWeight: FontWeight.w700),
+                      progress.activeChunks > 1
+                          ? 'Accelerated ${progress.activeChunks}-stream download'
+                          : 'Standard reliable download',
+                      style: AppTypography.caption(color: AppColors.textMuted),
                     ),
                   ],
-                ),
-                if (!completed) ...[
-                  const SizedBox(height: 6),
-                  Text(
-                    'Accelerated ${progress.activeChunks}-stream download',
-                    style: AppTypography.caption(color: AppColors.textMuted),
-                  ),
                 ],
               ],
-            ],
-          ),
-          actions: [
-            if (!completed)
-              TextButton(
-                onPressed: () {
-                  cancelToken.cancel();
-                  Navigator.of(dialogCtx).pop();
-                },
-                child: const Text('Cancel'),
-              ),
-            if (errorText != null)
-              TextButton(
-                onPressed: () async {
-                  Navigator.of(dialogCtx).pop();
-                  if (!context.mounted) return;
-                  await _openExternalUrl(context, downloadUrl);
-                },
-                child: const Text('Open in Browser'),
-              ),
-            if (completed && savedPath != null) ...[
-              TextButton(
-                onPressed: () => Navigator.of(dialogCtx).pop(),
-                child: const Text('Close'),
-              ),
-              FilledButton(
-                style: FilledButton.styleFrom(
-                  backgroundColor: AppColors.primaryBlue,
-                  foregroundColor: AppColors.surface,
+            ),
+            actions: [
+              if (!completed)
+                TextButton(
+                  onPressed: () {
+                    cancelToken.cancel();
+                    Navigator.of(dialogCtx).pop();
+                  },
+                  child: const Text('Cancel'),
                 ),
-                onPressed: () => triggerInstall(context, savedPath!),
-                child: const Text('Install'),
-              ),
+              if (errorText != null) ...[
+                TextButton(
+                  onPressed: () {
+                    cancelToken.cancel();
+                    cancelToken = ApkDownloadCancelToken();
+                    setState(() {
+                      errorText = null;
+                      completed = false;
+                      savedPath = null;
+                      progress = (
+                        receivedBytes: 0,
+                        totalBytes: 0,
+                        speedBytesPerSec: 0,
+                        activeChunks: 4,
+                      );
+                    });
+                    startDownload();
+                  },
+                  child: const Text('Retry'),
+                ),
+                TextButton(
+                  onPressed: () async {
+                    Navigator.of(dialogCtx).pop();
+                    if (!context.mounted) return;
+                    await _openExternalUrl(context, downloadUrl);
+                  },
+                  child: const Text('Open in Browser'),
+                ),
+              ],
+              if (completed && savedPath != null) ...[
+                TextButton(
+                  onPressed: () => Navigator.of(dialogCtx).pop(),
+                  child: const Text('Close'),
+                ),
+                FilledButton(
+                  style: FilledButton.styleFrom(
+                    backgroundColor: AppColors.primaryBlue,
+                    foregroundColor: AppColors.surface,
+                  ),
+                  onPressed: () async {
+                    final installErr =
+                        await triggerInstall(context, savedPath!);
+                    if (installErr != null && dialogCtx.mounted) {
+                      setState(() {
+                        completed = false;
+                        savedPath = null;
+                        errorText = installErr;
+                      });
+                    }
+                  },
+                  child: const Text('Install'),
+                ),
+              ],
             ],
-          ],
-        );
-      },
-    ),
-  );
+          );
+        },
+      ),
+    );
+  } finally {
+    cancelToken.cancel();
+    _isDownloadDialogOpen = false;
+  }
 }
 
 /// Shows the unified in-app Update Available dialog.
@@ -604,61 +679,75 @@ Future<void> showAppUpdateDialog(
   BuildContext context, {
   required AppUpdateInfo info,
 }) async {
+  if (_isUpdateDialogOpen || _isDownloadDialogOpen || !context.mounted) {
+    return;
+  }
+  _isUpdateDialogOpen = true;
+  var startDownloadAfterClose = false;
+
   final sizeSuffix = info.downloadSizeLabel.isNotEmpty
       ? ' (~${info.downloadSizeLabel})'
       : '';
-  await showDialog<void>(
-    context: context,
-    builder: (dialogCtx) => AlertDialog(
-      backgroundColor: AppColors.surface,
-      shape: const RoundedRectangleBorder(borderRadius: AppRadius.brLg),
-      title: Row(
-        children: [
-          Container(
-            width: 34,
-            height: 34,
-            decoration: const BoxDecoration(
-              color: AppColors.primaryBlue,
-              shape: BoxShape.circle,
+  try {
+    await showDialog<void>(
+      context: context,
+      builder: (dialogCtx) => AlertDialog(
+        backgroundColor: AppColors.surface,
+        shape: const RoundedRectangleBorder(borderRadius: AppRadius.brLg),
+        title: Row(
+          children: [
+            Container(
+              width: 34,
+              height: 34,
+              decoration: const BoxDecoration(
+                color: AppColors.primaryBlue,
+                shape: BoxShape.circle,
+              ),
+              child: const Icon(
+                Icons.system_update_rounded,
+                color: AppColors.surface,
+                size: 18,
+              ),
             ),
-            child: const Icon(
-              Icons.system_update_rounded,
-              color: AppColors.surface,
-              size: 18,
-            ),
+            const SizedBox(width: 10),
+            const Expanded(child: Text('Update Available')),
+          ],
+        ),
+        content: Text(
+          kIsWeb
+              ? 'A newer version of Rentiq (v${info.latestVersion}) is available. Refresh or open the download page to get the latest updates.'
+              : 'A newer version of Rentiq (v${info.latestVersion})$sizeSuffix is ready (you have v${info.currentVersion}). Tap Update Now to download the optimized update for your phone.',
+          style: AppTypography.bodySmall(color: AppColors.textSecondary),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () async {
+              await setDismissedUpdateVersion(info.latestVersion);
+              if (dialogCtx.mounted) Navigator.of(dialogCtx).pop();
+            },
+            child: const Text('Later'),
           ),
-          const SizedBox(width: 10),
-          const Expanded(child: Text('Update Available')),
+          FilledButton(
+            style: FilledButton.styleFrom(
+              backgroundColor: AppColors.primaryBlue,
+              foregroundColor: AppColors.surface,
+            ),
+            onPressed: () {
+              startDownloadAfterClose = true;
+              Navigator.of(dialogCtx).pop();
+            },
+            child: const Text('Update Now'),
+          ),
         ],
       ),
-      content: Text(
-        kIsWeb
-            ? 'A newer version of Rentiq (v${info.latestVersion}) is available. Refresh or open the download page to get the latest updates.'
-            : 'A newer version of Rentiq (v${info.latestVersion})$sizeSuffix is ready (you have v${info.currentVersion}). Tap Update Now to download the optimized update for your phone.',
-        style: AppTypography.bodySmall(color: AppColors.textSecondary),
-      ),
-      actions: [
-        TextButton(
-          onPressed: () async {
-            await setDismissedUpdateVersion(info.latestVersion);
-            if (dialogCtx.mounted) Navigator.of(dialogCtx).pop();
-          },
-          child: const Text('Later'),
-        ),
-        FilledButton(
-          style: FilledButton.styleFrom(
-            backgroundColor: AppColors.primaryBlue,
-            foregroundColor: AppColors.surface,
-          ),
-          onPressed: () async {
-            Navigator.of(dialogCtx).pop();
-            await launchAppUpdateUrl(context, info.downloadUrl);
-          },
-          child: const Text('Update Now'),
-        ),
-      ],
-    ),
-  );
+    );
+  } finally {
+    _isUpdateDialogOpen = false;
+  }
+
+  if (startDownloadAfterClose && context.mounted) {
+    await launchAppUpdateUrl(context, info.downloadUrl);
+  }
 }
 
 /// Manual "Check for updates" action for Profile & About screens.
