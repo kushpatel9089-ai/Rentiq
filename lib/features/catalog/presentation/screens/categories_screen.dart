@@ -118,9 +118,8 @@ class _CategoriesScreenState extends ConsumerState<CategoriesScreen> {
                       ),
                       Expanded(
                         child: categoriesAsync.when(
-                          loading: () => const Padding(
-                            padding: AppSpacing.screenPadding,
-                            child: ListSkeletonView(itemCount: 5),
+                          loading: () => const ProductGridSkeletonView(
+                            itemCount: 6,
                           ),
                           error: (e, _) {
                             debugPrint('CategoriesScreen error: $e');

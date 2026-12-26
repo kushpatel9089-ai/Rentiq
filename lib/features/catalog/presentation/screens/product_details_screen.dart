@@ -678,7 +678,7 @@ class _ProductDetailsScreenState extends ConsumerState<ProductDetailsScreen> {
       },
       loading: () => const Scaffold(
         backgroundColor: AppColors.background,
-        body: SafeArea(child: ListSkeletonView(itemCount: 3, itemHeight: 140)),
+        body: ProductDetailSkeletonView(),
       ),
       error: (e, st) {
         if (e is FirebaseException &&

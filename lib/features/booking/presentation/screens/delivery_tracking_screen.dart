@@ -15,7 +15,6 @@ import '../../../../core/utils/responsive.dart';
 import '../../../../core/widgets/app_header_bar.dart';
 import '../../../../core/widgets/circle_icon_button.dart';
 import '../../../../core/widgets/rentiq_free_map.dart';
-import '../../../../core/widgets/rentiq_loader.dart';
 import '../../../../core/widgets/state_views.dart';
 import '../../../../core/widgets/status_timeline.dart';
 import '../../../../routes.dart';
@@ -640,7 +639,8 @@ class _DeliveryTrackingScreenState
         );
       },
       loading: () => const Scaffold(
-        body: RentiqLoader.fullScreen(message: 'Loading live tracking...'),
+        backgroundColor: AppColors.background,
+        body: TrackingSkeletonView(),
       ),
       error: (e, st) => const Scaffold(
         body: Center(child: Text('Unable to load delivery tracking')),

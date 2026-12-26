@@ -16,6 +16,7 @@ import '../../../core/widgets/provider_buttons.dart';
 import '../../../core/widgets/provider_header_bar.dart';
 import '../../../core/widgets/provider_input_field.dart';
 import '../../../core/widgets/provider_pills.dart';
+import '../../../core/widgets/state_views.dart';
 import '../../../routes/app_router.dart';
 import '../../profile/providers/profile_provider.dart';
 import '../domain/withdrawal_models.dart';
@@ -512,11 +513,10 @@ class _WithdrawFundsScreenState extends ConsumerState<WithdrawFundsScreen> {
                   ),
                   const SizedBox(height: 10),
                   historyAsync.when(
-                    loading: () => const Center(
-                      child: Padding(
-                        padding: EdgeInsets.all(20),
-                        child: CircularProgressIndicator(),
-                      ),
+                    loading: () => const ListSkeletonView(
+                      itemCount: 3,
+                      itemHeight: 74,
+                      shrinkWrap: true,
                     ),
                     error: (_, _) => Container(
                       padding: const EdgeInsets.all(16),

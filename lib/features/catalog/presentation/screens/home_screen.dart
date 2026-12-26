@@ -272,24 +272,8 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                                 const SizedBox(height: 20),
                                 // 2x2 Category bento grid
                                 categoriesAsync.when(
-                                  loading: () => Padding(
-                                    padding: AppSpacing.screenPadding,
-                                    child: GridView.count(
-                                      shrinkWrap: true,
-                                      physics:
-                                          const NeverScrollableScrollPhysics(),
-                                      crossAxisCount: 2,
-                                      crossAxisSpacing: 12,
-                                      mainAxisSpacing: 12,
-                                      childAspectRatio: 0.96,
-                                      children: const [
-                                        SkeletonBox(height: 160),
-                                        SkeletonBox(height: 160),
-                                        SkeletonBox(height: 160),
-                                        SkeletonBox(height: 160),
-                                      ],
-                                    ),
-                                  ),
+                                  loading: () =>
+                                      const CategoryGridSkeletonView(),
                                   error: (e, _) => Padding(
                                     padding: AppSpacing.screenPadding,
                                     child: ErrorStateView(
@@ -395,9 +379,10 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                                 ),
                                 const SizedBox(height: 12),
                                 productsAsync.when(
-                                  loading: () => const Padding(
-                                    padding: AppSpacing.screenPadding,
-                                    child: SkeletonBox(height: 230),
+                                  loading: () =>
+                                      const ProductGridSkeletonView(
+                                    itemCount: 4,
+                                    shrinkWrap: true,
                                   ),
                                   error: (_, _) => Padding(
                                     padding: AppSpacing.screenPadding,

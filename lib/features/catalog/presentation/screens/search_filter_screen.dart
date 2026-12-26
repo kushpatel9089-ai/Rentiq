@@ -10,7 +10,6 @@ import '../../../../core/widgets/app_header_bar.dart';
 import '../../../../core/widgets/custom_text_field.dart';
 import '../../../../core/widgets/filter_chip_pill.dart';
 import '../../../../core/widgets/product_cards.dart';
-import '../../../../core/widgets/rentiq_loader.dart';
 import '../../../../core/widgets/state_views.dart';
 import '../../../../routes.dart';
 import '../providers/catalog_provider.dart';
@@ -444,9 +443,7 @@ class _SearchFilterScreenState extends ConsumerState<SearchFilterScreen> {
                               );
                             },
                           ),
-                    loading: () => const RentiqLoader.fullScreen(
-                      message: 'Loading rentals...',
-                    ),
+                    loading: () => const ProductGridSkeletonView(itemCount: 6),
                     error: (e, _) => ErrorStateView(
                       message: 'Failed to load products.',
                       onRetry: () => ref.invalidate(productsProvider),

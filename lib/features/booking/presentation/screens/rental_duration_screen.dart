@@ -542,7 +542,8 @@ class _RentalDurationScreenState extends ConsumerState<RentalDurationScreen> {
         );
       },
       loading: () => const Scaffold(
-        body: Center(child: CircularProgressIndicator()),
+        backgroundColor: AppColors.background,
+        body: ProductDetailSkeletonView(),
       ),
       error: (e, st) => const Scaffold(
         body: Center(child: Text('Unable to load duration planner')),

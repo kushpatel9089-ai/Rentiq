@@ -1,46 +1,146 @@
 package com.rentiq.rentiq
 
 import android.Manifest
+import android.app.PendingIntent
+import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
+import android.content.IntentFilter
+import android.content.pm.PackageInstaller
 import android.content.pm.PackageManager
-import android.net.Uri
-import android.provider.Settings
 import android.location.Address
 import android.location.Geocoder
 import android.location.Location
 import android.location.LocationListener
 import android.location.LocationManager
+import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import android.os.CancellationSignal
 import android.os.Handler
 import android.os.Looper
+import android.provider.Settings
 import androidx.core.app.ActivityCompat
 import androidx.core.content.ContextCompat
 import androidx.core.content.FileProvider
+import androidx.core.content.IntentCompat
 import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodChannel
 import java.io.File
+import java.io.FileInputStream
 import java.util.Locale
 import java.util.concurrent.Executors
 
 class MainActivity : FlutterActivity() {
     private val locationPermissionRequestCode = 9412
+    private val installStatusAction get() = "$packageName.UPDATE_INSTALL_STATUS"
     private var pendingLocationResult: MethodChannel.Result? = null
+    private var deviceChannel: MethodChannel? = null
+    private var installReceiverRegistered = false
+    private var lastInstallApkPath: String? = null
     private val ioExecutor = Executors.newSingleThreadExecutor()
     private val mainHandler = Handler(Looper.getMainLooper())
 
+    private val installStatusReceiver = object : BroadcastReceiver() {
+        override fun onReceive(context: Context?, intent: Intent?) {
+            if (intent?.action != installStatusAction) return
+            val status = intent.getIntExtra(PackageInstaller.EXTRA_STATUS, -999)
+            val statusMessage = intent.getStringExtra(PackageInstaller.EXTRA_STATUS_MESSAGE).orEmpty()
+            when (status) {
+                PackageInstaller.STATUS_PENDING_USER_ACTION -> {
+                    val confirmIntent = IntentCompat.getParcelableExtra(
+                        intent,
+                        Intent.EXTRA_INTENT,
+                        Intent::class.java,
+                    )
+                    if (confirmIntent != null) {
+                        confirmIntent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                        emitInstallStatus(
+                            status = "AWAITING_CONFIRMATION",
+                            message = "Tap Install on the prompt to finish updating Rentiq.",
+                        )
+                        runCatching { startActivity(confirmIntent) }.onFailure { err ->
+                            emitInstallStatus(
+                                status = "FAILED",
+                                message = err.message ?: "Unable to show install confirmation.",
+                            )
+                        }
+                    } else {
+                        emitInstallStatus(
+                            status = "FAILED",
+                            message = "System install confirmation intent was missing.",
+                        )
+                    }
+                }
+                PackageInstaller.STATUS_SUCCESS -> {
+                    lastInstallApkPath?.let { path ->
+                        runCatching { File(path).delete() }
+                    }
+                    lastInstallApkPath = null
+                    emitInstallStatus(
+                        status = "INSTALLED",
+                        message = "Update installed successfully.",
+                    )
+                }
+                PackageInstaller.STATUS_FAILURE_ABORTED -> {
+                    emitInstallStatus(
+                        status = "CANCELLED",
+                        message = "Update installation was cancelled.",
+                    )
+                }
+                PackageInstaller.STATUS_FAILURE_INVALID -> {
+                    lastInstallApkPath?.let { path ->
+                        runCatching { File(path).delete() }
+                    }
+                    lastInstallApkPath = null
+                    emitInstallStatus(
+                        status = "FAILED",
+                        message = "The downloaded update file is invalid. Please retry.",
+                    )
+                }
+                PackageInstaller.STATUS_FAILURE_INCOMPATIBLE -> {
+                    emitInstallStatus(
+                        status = "FAILED",
+                        message = "This update is incompatible with your device or installed signature.",
+                    )
+                }
+                PackageInstaller.STATUS_FAILURE_STORAGE -> {
+                    emitInstallStatus(
+                        status = "FAILED",
+                        message = "Not enough storage space to install the update.",
+                    )
+                }
+                else -> {
+                    emitInstallStatus(
+                        status = "FAILED",
+                        message = if (statusMessage.isNotBlank()) statusMessage else "Installation failed (code $status).",
+                    )
+                }
+            }
+        }
+    }
+
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
-        MethodChannel(
+        registerInstallReceiverIfNeeded()
+        val channel = MethodChannel(
             flutterEngine.dartExecutor.binaryMessenger,
             "com.rentiq.rentiq/device",
-        ).setMethodCallHandler { call, result ->
+        )
+        deviceChannel = channel
+        channel.setMethodCallHandler { call, result ->
             when (call.method) {
                 "getPrimaryAbi" -> {
                     result.success(Build.SUPPORTED_ABIS.firstOrNull() ?: "")
+                }
+                "canInstallPackages" -> {
+                    val allowed = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                        packageManager.canRequestPackageInstalls()
+                    } else {
+                        true
+                    }
+                    result.success(allowed)
                 }
                 "getCurrentLocation" -> {
                     handleGetCurrentLocation(result)
@@ -66,6 +166,37 @@ class MainActivity : FlutterActivity() {
                 }
                 else -> result.notImplemented()
             }
+        }
+    }
+
+    private fun registerInstallReceiverIfNeeded() {
+        if (installReceiverRegistered) return
+        val filter = IntentFilter(installStatusAction)
+        runCatching {
+            ContextCompat.registerReceiver(
+                this,
+                installStatusReceiver,
+                filter,
+                ContextCompat.RECEIVER_NOT_EXPORTED,
+            )
+            installReceiverRegistered = true
+        }
+    }
+
+    private fun emitInstallStatus(
+        status: String,
+        message: String = "",
+        progress: Double? = null,
+    ) {
+        val payload = mutableMapOf<String, Any>(
+            "status" to status,
+            "message" to message,
+        )
+        if (progress != null) {
+            payload["progress"] = progress
+        }
+        mainHandler.post {
+            deviceChannel?.invokeMethod("onInstallStatus", payload)
         }
     }
 
@@ -168,7 +299,6 @@ class MainActivity : FlutterActivity() {
                 finished = true
                 activeSignal?.cancel()
                 activeListener?.let { runCatching { lm.removeUpdates(it) } }
-                // Fall back to any older last-known fix if GPS timed out indoors.
                 val fallback = providers.mapNotNull { runCatching { lm.getLastKnownLocation(it) }.getOrNull() }
                     .maxByOrNull { it.time }
                 if (fallback != null) {
@@ -307,6 +437,9 @@ class MainActivity : FlutterActivity() {
             result.success("NEEDS_PERMISSION")
             return
         }
+        lastInstallApkPath = file.absolutePath
+        emitInstallStatus(status = "PREPARING", message = "Verifying update package...", progress = 0.05)
+
         ioExecutor.execute {
             val archiveInfo = runCatching {
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
@@ -320,34 +453,111 @@ class MainActivity : FlutterActivity() {
                 }
             }.getOrNull()
 
-            mainHandler.post {
-                if (archiveInfo == null || archiveInfo.packageName != packageName) {
-                    runCatching { file.delete() }
+            if (archiveInfo == null || archiveInfo.packageName != packageName) {
+                runCatching { file.delete() }
+                mainHandler.post {
                     result.error(
                         "INVALID_APK",
                         "Downloaded update file is corrupted or incompatible with this device. Please tap Retry or Open in Browser.",
                         null,
                     )
-                    return@post
                 }
-                runCatching {
-                    val uri = FileProvider.getUriForFile(this, "$packageName.fileprovider", file)
-                    val intent = Intent(Intent.ACTION_VIEW).apply {
-                        setDataAndType(uri, "application/vnd.android.package-archive")
-                        addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                return@execute
+            }
+
+            // Stream the verified APK into Android's PackageInstaller session API
+            // for true in-app installation progress and clean status callbacks.
+            val sessionInstalled = runCatching {
+                val installer = packageManager.packageInstaller
+                val params = PackageInstaller.SessionParams(
+                    PackageInstaller.SessionParams.MODE_FULL_INSTALL,
+                ).apply {
+                    setAppPackageName(packageName)
+                    setSize(file.length())
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                        setRequireUserAction(PackageInstaller.SessionParams.USER_ACTION_NOT_REQUIRED)
                     }
-                    startActivity(intent)
-                    result.success("LAUNCHED")
-                }.onFailure { err ->
-                    result.error("INSTALL_ERROR", err.message ?: "Unable to launch APK installer.", null)
+                }
+                val sessionId = installer.createSession(params)
+                val session = installer.openSession(sessionId)
+                try {
+                    val totalBytes = file.length().coerceAtLeast(1L)
+                    var copied = 0L
+                    var lastEmitPercent = -1
+                    session.openWrite("rentiq_update", 0, totalBytes).use { out ->
+                        FileInputStream(file).use { input ->
+                            val buf = ByteArray(64 * 1024)
+                            while (true) {
+                                val read = input.read(buf)
+                                if (read < 0) break
+                                out.write(buf, 0, read)
+                                copied += read
+                                val pct = ((copied * 100L) / totalBytes).toInt()
+                                if (pct != lastEmitPercent && (pct % 5 == 0 || pct == 100)) {
+                                    lastEmitPercent = pct
+                                    emitInstallStatus(
+                                        status = "INSTALLING",
+                                        message = "Preparing in-app update ($pct%)...",
+                                        progress = copied.toDouble() / totalBytes.toDouble(),
+                                    )
+                                }
+                            }
+                            session.fsync(out)
+                        }
+                    }
+
+                    val statusIntent = Intent(installStatusAction).setPackage(packageName)
+                    val flags = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                        PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_MUTABLE
+                    } else {
+                        PendingIntent.FLAG_UPDATE_CURRENT
+                    }
+                    val pendingIntent = PendingIntent.getBroadcast(
+                        this,
+                        sessionId,
+                        statusIntent,
+                        flags,
+                    )
+                    session.commit(pendingIntent.intentSender)
+                } catch (e: Exception) {
+                    runCatching { session.abandon() }
+                    throw e
+                }
+                true
+            }.getOrDefault(false)
+
+            mainHandler.post {
+                if (sessionInstalled) {
+                    result.success("SESSION_STARTED")
+                } else {
+                    // Fallback to FileProvider ACTION_VIEW on OEM ROMs restricting sessions.
+                    launchFallbackActionView(file, result)
                 }
             }
+        }
+    }
+
+    private fun launchFallbackActionView(file: File, result: MethodChannel.Result) {
+        runCatching {
+            val uri = FileProvider.getUriForFile(this, "$packageName.fileprovider", file)
+            val intent = Intent(Intent.ACTION_VIEW).apply {
+                setDataAndType(uri, "application/vnd.android.package-archive")
+                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            }
+            startActivity(intent)
+            result.success("LAUNCHED")
+        }.onFailure { err ->
+            result.error("INSTALL_ERROR", err.message ?: "Unable to launch APK installer.", null)
         }
     }
 
     override fun onDestroy() {
         mainHandler.removeCallbacksAndMessages(null)
         pendingLocationResult = null
+        if (installReceiverRegistered) {
+            runCatching { unregisterReceiver(installStatusReceiver) }
+            installReceiverRegistered = false
+        }
         ioExecutor.shutdownNow()
         super.onDestroy()
     }
