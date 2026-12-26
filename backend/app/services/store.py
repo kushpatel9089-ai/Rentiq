@@ -557,8 +557,8 @@ DEFAULT_SEED: Dict[str, Any] = {
                 "instantPayoutThreshold": 50000,
             },
             "heroBanner": {
-                "title": "Rent Premium Products",
-                "subtitle": "On Rent. For Your Needs.",
+                "title": "",
+                "subtitle": "",
                 "imageUrl": "",
             },
             "appConfig": {
@@ -586,8 +586,8 @@ DEFAULT_SEED: Dict[str, Any] = {
             "instantUpiCheckout": True,
             "emergencyMaintenance": False,
             "heroBanner": {
-                "title": "Rent Premium Products",
-                "subtitle": "On Rent. For Your Needs.",
+                "title": "",
+                "subtitle": "",
                 "imageUrl": "",
             },
             "legalTerms": "Users must complete OTP verification and KYC before renting high-value hardware.",
