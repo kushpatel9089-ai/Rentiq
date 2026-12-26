@@ -670,6 +670,7 @@ Future<void> runManualUpdateCheck(
   ref.invalidate(runtimeAppConfigProvider);
   ref.invalidate(githubLatestReleaseProvider);
 
+  if (!context.mounted) return;
   ScaffoldMessenger.of(context)
     ..hideCurrentSnackBar()
     ..showSnackBar(
