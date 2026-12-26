@@ -329,6 +329,7 @@ class _DeliveryTrackingScreenState
                                           center: estPoint,
                                           zoom: 12,
                                           showEstimatedBadge: true,
+                                          fitPolylineBounds: true,
                                           polylinePoints: poly,
                                           markers: [
                                             Marker(

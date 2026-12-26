@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter_map/flutter_map.dart';
+import 'package:flutter_map_vector_tiles/flutter_map_vector_tiles.dart' as vt;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:latlong2/latlong.dart';
 import 'package:material_ui/material_ui.dart';
@@ -12,12 +13,32 @@ import '../theme/app_radius.dart';
 import '../theme/app_shadows.dart';
 import '../theme/app_typography.dart';
 
-/// Default free raster tile URL (NOT tile.openstreetmap.org, zero API key, OSM data).
-/// Override anytime via Firestore `app_config/public.map.tileUrl`.
-const String kDefaultFreeMapTileUrl =
-    'https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png';
+/// Default free keyless vector style URL (OpenFreeMap Liberty — unlimited, no API key).
+/// Override anytime via Firestore `app_config/public.map.styleUrl`.
+const String kDefaultOpenFreeMapStyleUrl =
+    'https://tiles.openfreemap.org/styles/liberty';
 
-const String kDefaultMapAttribution = '© OpenStreetMap contributors · © CARTO';
+/// Fallback free keyless raster tile URL (verified 200 OK, zero watermark).
+const String kFallbackFreeMapTileUrl =
+    'https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/{z}/{y}/{x}';
+
+const String kOpenFreeMapAttribution =
+    'OpenFreeMap · © OpenStreetMap contributors';
+const String kFallbackMapAttribution = 'Tiles © Esri';
+
+/// Session-cached OpenFreeMap vector style future per style URL so map screens
+/// open instantaneously without re-downloading the style JSON on every navigation.
+final Map<String, Future<vt.Style?>> _styleCache = {};
+
+Future<vt.Style?> _loadVectorStyle(String styleUrl) {
+  return _styleCache.putIfAbsent(styleUrl, () async {
+    try {
+      return await vt.StyleReader(uri: styleUrl).read();
+    } catch (_) {
+      return null;
+    }
+  });
+}
 
 /// Computes estimated route marker progress in [0.0, 1.0] from timestamps.
 /// Never represents live GPS — always labeled as estimated progress in UI.
@@ -54,73 +75,145 @@ LatLng interpolatePolyline(List<LatLng> points, double t) {
   );
 }
 
-/// Reusable free map widget with OpenStreetMap / CARTO attribution,
-/// route polyline support, pickup/drop markers, and graceful offline styling.
-class RentiqFreeMap extends StatelessWidget {
+/// Reusable free map widget using **OpenFreeMap Liberty vector tiles** (zero API
+/// key, no CARTO watermark, disk-cached) with automatic fallback to **Esri World
+/// Street Map** raster tiles if the style JSON cannot be reached.
+class RentiqFreeMap extends StatefulWidget {
   const RentiqFreeMap({
     super.key,
     required this.center,
     this.zoom = 13,
-    this.tileUrl = kDefaultFreeMapTileUrl,
+    this.styleUrl = kDefaultOpenFreeMapStyleUrl,
+    this.fallbackTileUrl = kFallbackFreeMapTileUrl,
     this.markers = const [],
     this.polylinePoints = const [],
     this.controller,
     this.onPositionChanged,
     this.interactive = true,
-    this.attributionText = kDefaultMapAttribution,
     this.showEstimatedBadge = false,
+    this.fitPolylineBounds = false,
   });
 
   final LatLng center;
   final double zoom;
-  final String tileUrl;
+  final String styleUrl;
+  final String fallbackTileUrl;
   final List<Marker> markers;
   final List<LatLng> polylinePoints;
   final MapController? controller;
   final void Function(MapCamera camera, bool hasGesture)? onPositionChanged;
   final bool interactive;
-  final String attributionText;
   final bool showEstimatedBadge;
+  final bool fitPolylineBounds;
+
+  @override
+  State<RentiqFreeMap> createState() => _RentiqFreeMapState();
+}
+
+class _RentiqFreeMapState extends State<RentiqFreeMap> {
+  vt.Style? _vectorStyle;
+  bool _styleChecked = false;
+
+  String get _effectiveStyleUrl => widget.styleUrl.trim().isNotEmpty
+      ? widget.styleUrl.trim()
+      : kDefaultOpenFreeMapStyleUrl;
+
+  @override
+  void initState() {
+    super.initState();
+    _initStyle();
+  }
+
+  @override
+  void didUpdateWidget(covariant RentiqFreeMap oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.styleUrl != widget.styleUrl) {
+      _styleChecked = false;
+      _vectorStyle = null;
+      _initStyle();
+    }
+  }
+
+  Future<void> _initStyle() async {
+    final loaded = await _loadVectorStyle(_effectiveStyleUrl);
+    if (!mounted) return;
+    setState(() {
+      _vectorStyle = loaded;
+      _styleChecked = true;
+    });
+  }
 
   @override
   Widget build(BuildContext context) {
-    final safeTileUrl = tileUrl.trim().isNotEmpty
-        ? tileUrl.trim()
-        : kDefaultFreeMapTileUrl;
+    final useBounds = widget.fitPolylineBounds && widget.polylinePoints.length >= 2;
+    final attributionText = _vectorStyle != null
+        ? kOpenFreeMapAttribution
+        : kFallbackMapAttribution;
+
+    final mapOptions = useBounds
+        ? MapOptions(
+            initialCameraFit: CameraFit.bounds(
+              bounds: LatLngBounds.fromPoints(widget.polylinePoints),
+              padding: const EdgeInsets.fromLTRB(44, 54, 44, 38),
+            ),
+            onPositionChanged: widget.onPositionChanged,
+            interactionOptions: InteractionOptions(
+              flags: widget.interactive
+                  ? InteractiveFlag.all
+                  : InteractiveFlag.none,
+            ),
+          )
+        : MapOptions(
+            initialCenter: widget.center,
+            initialZoom: widget.zoom,
+            onPositionChanged: widget.onPositionChanged,
+            interactionOptions: InteractionOptions(
+              flags: widget.interactive
+                  ? InteractiveFlag.all
+                  : InteractiveFlag.none,
+            ),
+          );
 
     return Stack(
       children: [
         FlutterMap(
-          mapController: controller,
-          options: MapOptions(
-            initialCenter: center,
-            initialZoom: zoom,
-            onPositionChanged: onPositionChanged,
-            interactionOptions: InteractionOptions(
-              flags: interactive ? InteractiveFlag.all : InteractiveFlag.none,
-            ),
-          ),
+          mapController: widget.controller,
+          options: mapOptions,
           children: [
-            TileLayer(
-              urlTemplate: safeTileUrl,
-              subdomains: const ['a', 'b', 'c', 'd'],
-              userAgentPackageName: 'com.rentiq.rentiq',
-              errorTileCallback: (_, _, _) {},
-            ),
-            if (polylinePoints.length >= 2)
+            if (_vectorStyle != null)
+              vt.VectorTileLayer(
+                theme: _vectorStyle!.theme,
+                tileProviders: _vectorStyle!.providers,
+                rasterSources: _vectorStyle!.rasterSources,
+                sprites: _vectorStyle!.sprites,
+                glyphs: _vectorStyle!.glyphs,
+              )
+            else if (_styleChecked)
+              TileLayer(
+                urlTemplate: widget.fallbackTileUrl,
+                userAgentPackageName: 'com.rentiq.rentiq',
+                errorTileCallback: (_, _, _) {},
+              )
+            else
+              TileLayer(
+                urlTemplate: widget.fallbackTileUrl,
+                userAgentPackageName: 'com.rentiq.rentiq',
+                errorTileCallback: (_, _, _) {},
+              ),
+            if (widget.polylinePoints.length >= 2)
               PolylineLayer(
                 polylines: [
                   Polyline(
-                    points: polylinePoints,
+                    points: widget.polylinePoints,
                     strokeWidth: 4.0,
                     color: AppColors.primaryBlue,
                   ),
                 ],
               ),
-            if (markers.isNotEmpty) MarkerLayer(markers: markers),
+            if (widget.markers.isNotEmpty) MarkerLayer(markers: widget.markers),
           ],
         ),
-        if (showEstimatedBadge)
+        if (widget.showEstimatedBadge)
           Positioned(
             top: 10,
             left: 10,
@@ -156,7 +249,7 @@ class RentiqFreeMap extends StatelessWidget {
           child: Container(
             padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
             decoration: BoxDecoration(
-              color: AppColors.surface.withValues(alpha: 0.85),
+              color: AppColors.surface.withValues(alpha: 0.88),
               borderRadius: BorderRadius.circular(6),
             ),
             child: Text(
@@ -195,7 +288,7 @@ class PickedMapLocation {
 }
 
 /// Full-screen draggable-pin map picker with submit-only Nominatim search
-/// (no autocomplete per OSM policy) and 600ms debounced reverse geocoding.
+/// (no autocomplete per OSM policy) and 650ms debounced reverse geocoding.
 Future<PickedMapLocation?> showMapLocationPicker(
   BuildContext context, {
   double initialLat = 19.0760,
@@ -350,7 +443,8 @@ class _MapLocationPickerScreenState
     } catch (_) {
       if (!mounted) return;
       setState(() {
-        _statusText = 'Search unavailable right now. Drag the map to place the pin.';
+        _statusText =
+            'Search unavailable right now. Drag the map to place the pin.';
       });
     } finally {
       if (mounted) setState(() => _isSearching = false);
