@@ -61,6 +61,7 @@ export function mountCmsManagers({ mountId }) {
           <thead>
             <tr>
               <th>Product &amp; Renter</th>
+              <th>Review Message</th>
               <th>Rating</th>
               <th>Status</th>
               <th style="text-align:right;">Toggle</th>
@@ -150,16 +151,19 @@ export function mountCmsManagers({ mountId }) {
     const tbody = document.getElementById('reviewsModBody');
     const footer = document.getElementById('reviewsFooter');
     if (!cachedReviews.length) {
-      tbody.innerHTML = '<tr><td colspan="4" style="color:var(--text-muted);">No reviews submitted yet.</td></tr>';
+      tbody.innerHTML = '<tr><td colspan="5" style="color:var(--text-muted);">No reviews submitted yet.</td></tr>';
       renderPagination(footer, { page: 1, totalPages: 1, total: 0, label: 'reviews', onPageChange: () => {} });
       return;
     }
     const paged = paginateArray(cachedReviews, reviewsPage, DEFAULT_PAGE_SIZE);
     reviewsPage = paged.page;
-    tbody.innerHTML = paged.items.map((r) => `
+    tbody.innerHTML = paged.items.map((r) => {
+        const msg = String(r.comment || '').trim();
+        return `
         <tr>
-          <td><strong>${escapeHtml(r.productTitle || 'Product')}</strong><div class="sub-line">${escapeHtml(r.reviewerName)} • "${escapeHtml((r.comment || '').slice(0, 50))}"</div></td>
-          <td class="tabular-nums">${escapeHtml(r.rating)} ★</td>
+          <td><strong>${escapeHtml(r.productTitle || 'Product')}</strong><div class="sub-line">${escapeHtml(r.reviewerName || '—')}</div></td>
+          <td style="max-width:340px;white-space:normal;word-break:break-word;color:${msg ? 'var(--text-primary)' : 'var(--text-muted)'};">${msg ? escapeHtml(msg) : '—'}</td>
+          <td class="tabular-nums" style="white-space:nowrap;">${escapeHtml(r.rating)} <span style="color:var(--status-star);">★</span></td>
           <td><span class="badge ${r.status === 'published' ? 'badge-success' : 'badge-neutral'}">${escapeHtml(r.status)}</span></td>
           <td style="text-align:right;">
             <button type="button" class="btn btn-outline btn-sm rev-toggle-btn" data-id="${escapeHtml(r.id)}" data-status="${r.status === 'published' ? 'hidden' : 'published'}">
@@ -167,7 +171,8 @@ export function mountCmsManagers({ mountId }) {
             </button>
           </td>
         </tr>
-      `).join('');
+      `;
+      }).join('');
     tbody.querySelectorAll('.rev-toggle-btn').forEach((btn) => {
       btn.onclick = async () => {
         await apiFetch(`/admin/reviews/${encodeURIComponent(btn.dataset.id)}`, {
@@ -197,7 +202,7 @@ export function mountCmsManagers({ mountId }) {
       cachedReviews = res.items || [];
       renderReviewsTable();
     } catch (err) {
-      tbody.innerHTML = `<tr><td colspan="4" style="color:#DC2626;">${escapeHtml(err.message)}</td></tr>`;
+      tbody.innerHTML = `<tr><td colspan="5" style="color:#DC2626;">${escapeHtml(err.message)}</td></tr>`;
     }
   }
 
