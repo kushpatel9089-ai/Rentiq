@@ -221,7 +221,7 @@ function populateCategoryFilterDropdown() {
 function renderTable() {
   const tbody = document.getElementById('categoriesTableBody');
   if (!categoriesList.length) {
-    tbody.innerHTML = `<tr><td colspan="6" class="empty-state">No categories found.</td></tr>`;
+    tbody.innerHTML = `<tr><td colspan="7" class="empty-state">No categories found.</td></tr>`;
     return;
   }
 
@@ -242,6 +242,7 @@ function renderTable() {
           </td>
           <td class="tabular-nums"><strong>${count}</strong> products</td>
           <td class="tabular-nums">${formatINR(c.maxDailyRate || 0)}/day</td>
+          <td class="tabular-nums">${c.minDepositMultiplier != null ? formatINR(c.minDepositMultiplier) : '—'}</td>
           <td>${formatDateIST(c.createdAt)}</td>
           <td>
             <label class="toggle">
@@ -372,7 +373,7 @@ async function loadCategories(skipCache = false) {
   } catch (err) {
     const tbody = document.getElementById('categoriesTableBody');
     if (tbody) {
-      tbody.innerHTML = `<tr><td colspan="6" class="empty-state" style="color:var(--status-rejected-text);">${escapeHtml(err.message || 'Failed to load categories.')}</td></tr>`;
+      tbody.innerHTML = `<tr><td colspan="7" class="empty-state" style="color:var(--status-rejected-text);">${escapeHtml(err.message || 'Failed to load categories.')}</td></tr>`;
     }
     showToast(err.message, 'error');
   }
