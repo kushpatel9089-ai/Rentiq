@@ -1,13 +1,105 @@
-from typing import Dict
-from fastapi import APIRouter, Depends, HTTPException
+from typing import Any, Dict
+from fastapi import APIRouter, Body, Depends, HTTPException
 
 from app.core.config import get_settings
 from app.core.firebase import get_messaging
 from app.core.security import require_roles, verify_admin_token
 from app.models.schemas import AdminInviteRequest, BroadcastRequest, PlatformControlsUpdate, PromoCreate
-from app.services.store import store
+from app.services.notifications_service import (
+    DEFAULT_NOTIFICATION_TEMPLATES,
+    load_notification_templates,
+)
+from app.services.store import now_iso, store
 
 router = APIRouter(tags=["Settings, Roles, Promos & Broadcast"])
+
+
+@router.get("/settings/notification-templates")
+def get_notification_templates(_admin: Dict = Depends(verify_admin_token)):
+    """Return merged notification templates (`app_config/notificationTemplates` over defaults)."""
+    return {
+        "templates": load_notification_templates(),
+        "defaults": DEFAULT_NOTIFICATION_TEMPLATES,
+    }
+
+
+@router.put("/settings/notification-templates")
+def update_notification_templates(
+    payload: Dict[str, Any] = Body(...),
+    admin: Dict = Depends(require_roles(["super_admin"])),
+):
+    templates = payload.get("templates")
+    if not isinstance(templates, dict):
+        raise HTTPException(status_code=400, detail="'templates' object is required")
+    sanitized: Dict[str, Dict[str, str]] = {}
+    for key, val in templates.items():
+        if not isinstance(val, dict):
+            continue
+        title = str(val.get("title") or "").strip()[:120]
+        body = str(val.get("body") or "").strip()[:240]
+        channel = str(val.get("channel") or "orders").strip().lower()
+        if channel not in ("orders", "chat", "account", "promotions"):
+            channel = "orders"
+        if title or body:
+            sanitized[str(key).strip()] = {
+                "title": title,
+                "body": body,
+                "channel": channel,
+                "category": str(val.get("category") or "booking").strip(),
+            }
+    saved = store.set_doc(
+        "app_config",
+        "notificationTemplates",
+        {
+            "templates": sanitized,
+            "updatedBy": admin.get("name", "Admin"),
+            "updatedAt": now_iso(),
+        },
+        merge=True,
+    )
+    store.add_audit("Updated notification templates")
+    return {"templates": load_notification_templates(), "raw": saved}
+
+
+@router.get("/settings/public-flags")
+def get_public_feature_flags(_admin: Dict = Depends(verify_admin_token)):
+    pub = store.get_doc("app_config", "public") or {}
+    return {
+        "showDemoReviews": bool(pub.get("showDemoReviews", False)),
+        "notificationNavigationEnabled": bool(pub.get("notificationNavigationEnabled", False)),
+        "returnPolicy": pub.get("returnPolicy") or {
+            "earlyReturnAllowed": True,
+            "earlyReturnRefundPercent": 0,
+            "lateFeePercentOfDailyRate": 100,
+            "handoverModes": ["provider_pickup", "self_handover"],
+        },
+    }
+
+
+@router.put("/settings/public-flags")
+def update_public_feature_flags(
+    payload: Dict[str, Any] = Body(...),
+    _admin: Dict = Depends(require_roles(["super_admin"])),
+):
+    patch: Dict[str, Any] = {"updatedAt": now_iso()}
+    if "showDemoReviews" in payload:
+        patch["showDemoReviews"] = bool(payload["showDemoReviews"])
+    if "notificationNavigationEnabled" in payload:
+        patch["notificationNavigationEnabled"] = bool(payload["notificationNavigationEnabled"])
+    if isinstance(payload.get("returnPolicy"), dict):
+        rp = payload["returnPolicy"]
+        patch["returnPolicy"] = {
+            "earlyReturnAllowed": bool(rp.get("earlyReturnAllowed", True)),
+            "earlyReturnRefundPercent": max(0, min(100, int(rp.get("earlyReturnRefundPercent", 0) or 0))),
+            "lateFeePercentOfDailyRate": max(0, min(500, int(rp.get("lateFeePercentOfDailyRate", 100) or 100))),
+            "handoverModes": [
+                str(m) for m in (rp.get("handoverModes") or ["provider_pickup", "self_handover"])
+                if str(m) in ("provider_pickup", "self_handover")
+            ] or ["provider_pickup", "self_handover"],
+        }
+    store.set_doc("app_config", "public", patch, merge=True)
+    store.add_audit("Updated public feature flags & return policy")
+    return get_public_feature_flags(_admin)
 
 
 @router.get("/notifications")

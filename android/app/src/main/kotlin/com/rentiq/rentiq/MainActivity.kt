@@ -1,6 +1,8 @@
 package com.rentiq.rentiq
 
 import android.Manifest
+import android.app.NotificationChannel
+import android.app.NotificationManager
 import android.app.PendingIntent
 import android.content.BroadcastReceiver
 import android.content.Context
@@ -123,6 +125,7 @@ class MainActivity : FlutterActivity() {
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
+        createNotificationChannels()
         registerInstallReceiverIfNeeded()
         val channel = MethodChannel(
             flutterEngine.dartExecutor.binaryMessenger,
@@ -167,6 +170,34 @@ class MainActivity : FlutterActivity() {
                 else -> result.notImplemented()
             }
         }
+    }
+
+    private fun createNotificationChannels() {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return
+        val manager = getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager ?: return
+        val channels = listOf(
+            NotificationChannel(
+                "rentiq_orders",
+                "Orders & Delivery",
+                NotificationManager.IMPORTANCE_HIGH,
+            ).apply { description = "Booking updates, delivery status, returns, and refunds" },
+            NotificationChannel(
+                "rentiq_chat",
+                "Chat Messages",
+                NotificationManager.IMPORTANCE_HIGH,
+            ).apply { description = "Messages between renters and providers" },
+            NotificationChannel(
+                "rentiq_account",
+                "Account & Security",
+                NotificationManager.IMPORTANCE_DEFAULT,
+            ).apply { description = "KYC, support tickets, reviews, and payout updates" },
+            NotificationChannel(
+                "rentiq_promotions",
+                "Offers & Promotions",
+                NotificationManager.IMPORTANCE_LOW,
+            ).apply { description = "Seasonal offers and featured rental updates" },
+        )
+        runCatching { manager.createNotificationChannels(channels) }
     }
 
     private fun registerInstallReceiverIfNeeded() {

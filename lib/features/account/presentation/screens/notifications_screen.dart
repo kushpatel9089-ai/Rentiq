@@ -12,16 +12,46 @@ import '../../../../core/widgets/high_quality_image.dart';
 import '../../../../core/widgets/notification_tile.dart';
 import '../../../../routes.dart';
 import '../../domain/account_models.dart';
+import '../../../../core/services/runtime_config_provider.dart';
 import '../../../../core/widgets/state_views.dart';
 import '../providers/account_provider.dart';
 
-/// Screen 14: User Notifications with unread dot, mark all read, swipe dismiss & empty state.
-class NotificationsScreen extends ConsumerWidget {
+/// Feature flag kept behind one constant + `app_config` override (default false).
+const bool kDefaultNotificationNavigationEnabled = false;
+
+/// Screen 14: User Notifications — strictly read-only cards when navigation flag is off,
+/// automatically marked read on open, preserving mark all read, swipe dismiss & empty state.
+class NotificationsScreen extends ConsumerStatefulWidget {
   const NotificationsScreen({super.key});
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  ConsumerState<NotificationsScreen> createState() =>
+      _NotificationsScreenState();
+}
+
+class _NotificationsScreenState extends ConsumerState<NotificationsScreen> {
+  bool _autoMarkedRead = false;
+
+  @override
+  Widget build(BuildContext context) {
     final notificationsAsync = ref.watch(notificationsProvider);
+    final navEnabled = ref
+            .watch(runtimeAppConfigProvider)
+            .value
+            ?.notificationNavigationEnabled ??
+        kDefaultNotificationNavigationEnabled;
+
+    final currentItems = notificationsAsync.value;
+    if (!_autoMarkedRead &&
+        currentItems != null &&
+        currentItems.any((n) => !n.isRead)) {
+      _autoMarkedRead = true;
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) {
+          ref.read(notificationsProvider.notifier).markAllRead();
+        }
+      });
+    }
 
     return Scaffold(
       backgroundColor: AppColors.background,
@@ -124,7 +154,7 @@ class NotificationsScreen extends ConsumerWidget {
                             ),
                             const SizedBox(height: 10),
                             for (final n in today)
-                              _buildDismissibleTile(context, ref, n),
+                              _buildDismissibleTile(context, ref, n, navEnabled),
                             const SizedBox(height: 10),
                           ],
                           if (earlier.isNotEmpty) ...[
@@ -136,7 +166,7 @@ class NotificationsScreen extends ConsumerWidget {
                             ),
                             const SizedBox(height: 10),
                             for (final n in earlier)
-                              _buildDismissibleTile(context, ref, n),
+                              _buildDismissibleTile(context, ref, n, navEnabled),
                           ],
                         ],
                       );
@@ -167,6 +197,7 @@ class NotificationsScreen extends ConsumerWidget {
     BuildContext context,
     WidgetRef ref,
     AppNotification n,
+    bool navEnabled,
   ) {
     return Padding(
       padding: const EdgeInsets.only(bottom: 10),
@@ -189,12 +220,14 @@ class NotificationsScreen extends ConsumerWidget {
             ref.read(notificationsProvider.notifier).dismiss(n.id),
         child: NotificationTile(
           notification: n,
-          onTap: () {
-            ref.read(notificationsProvider.notifier).markRead(n.id);
-            if (n.targetRoute != null && n.targetRoute!.isNotEmpty) {
-              context.push(n.targetRoute!);
-            }
-          },
+          onTap: navEnabled
+              ? () {
+                  ref.read(notificationsProvider.notifier).markRead(n.id);
+                  if (n.targetRoute != null && n.targetRoute!.isNotEmpty) {
+                    context.push(n.targetRoute!);
+                  }
+                }
+              : null,
         ),
       ),
     );

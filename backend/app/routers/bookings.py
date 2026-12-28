@@ -1,7 +1,7 @@
 import hmac
 import secrets
 from datetime import datetime, timedelta, timezone
-from typing import Any, Dict, List
+from typing import Any, Dict, List, Optional
 
 import httpx
 from fastapi import APIRouter, Depends, Header, HTTPException, Query, status
@@ -584,6 +584,7 @@ def update_booking_client_status(
             body=f"Order {booking['orderCode']} was cancelled by {booking['userName']}. Reason: {reason}.",
             target_route="/orders",
             ref_id=booking_id,
+            event_type="provider_booking_cancelled",
         )
         create_and_push_notification(
             recipient_uid=str(booking["userId"]),
@@ -604,6 +605,7 @@ def update_booking_client_status(
             ),
             target_route=f"/tracking/{booking_id}",
             ref_id=booking_id,
+            event_type="order_cancelled",
         )
         store.add_audit(
             f"Booking {booking.get('orderCode', booking_id)} cancelled ({reason}) • refund: {refund_info['refundStatus']}"
@@ -625,6 +627,7 @@ def update_booking_client_status(
                 body=f"{booking['productTitle']} {booking['orderCode']} confirmed by {booking['providerName']}.",
                 target_route=f"/tracking/{booking_id}",
                 ref_id=booking_id,
+                event_type="booking_confirmed",
             )
         elif action == "decline":
             reason = payload.reason or "Declined by provider"
@@ -643,6 +646,7 @@ def update_booking_client_status(
                 body=f"Your request for {booking['productTitle']} was declined. Any hold will be refunded.",
                 target_route="/bookings",
                 ref_id=booking_id,
+                event_type="provider_rejected",
             )
         elif action == "quality_check":
             updates["stage"] = "qr_verified"
@@ -662,6 +666,7 @@ def update_booking_client_status(
                 body=f"Order {booking['orderCode']} is on its way!",
                 target_route=f"/tracking/{booking_id}",
                 ref_id=booking_id,
+                event_type="out_for_delivery",
             )
         elif action == "handover_verify":
             expected_otp = str(booking.get("handoverOtpCode", "")).strip()
@@ -680,6 +685,7 @@ def update_booking_client_status(
                 body=f"Enjoy your {booking['productTitle']}! Rental active until {booking['endDate']}.",
                 target_route="/bookings",
                 ref_id=booking_id,
+                event_type="delivered",
             )
         elif action == "complete_return":
             if str(booking.get("stage", "")).lower() == "completed":
@@ -946,6 +952,364 @@ def _complete_return_settlement(
         "depositRefundAmount": refund_amount,
         "invoiceId": invoice["invoiceNumber"],
     }
+
+
+def _load_return_policy() -> Dict[str, Any]:
+    pub = store.get_doc("app_config", "public") or {}
+    raw = pub.get("returnPolicy") if isinstance(pub.get("returnPolicy"), dict) else {}
+    return {
+        "earlyReturnAllowed": bool(raw.get("earlyReturnAllowed", True)),
+        "earlyReturnRefundPercent": max(0, min(100, int(raw.get("earlyReturnRefundPercent", 0) or 0))),
+        "lateFeePercentOfDailyRate": max(0, min(500, int(raw.get("lateFeePercentOfDailyRate", 100) or 100))),
+        "handoverModes": raw.get("handoverModes") or ["provider_pickup", "self_handover"],
+    }
+
+
+def compute_return_policy_adjustment(
+    *,
+    end_date_str: str,
+    return_date_str: str,
+    daily_rate: int,
+    policy: Optional[Dict[str, Any]] = None,
+) -> Dict[str, Any]:
+    """Compute early-return refund or late fee as a percentage of daily rental rate."""
+    from datetime import date as _date
+
+    pol = policy or _load_return_policy()
+    safe_rate = max(0, int(daily_rate or 0))
+    try:
+        end_d = _date.fromisoformat(str(end_date_str)[:10])
+        ret_d = _date.fromisoformat(str(return_date_str)[:10])
+    except Exception:
+        return {
+            "daysDelta": 0,
+            "isEarly": False,
+            "isLate": False,
+            "earlyRefundAmount": 0,
+            "lateFeeAmount": 0,
+            "dailyRate": safe_rate,
+            "lateFeePercentOfDailyRate": int(pol["lateFeePercentOfDailyRate"]),
+            "earlyReturnRefundPercent": int(pol["earlyReturnRefundPercent"]),
+        }
+
+    delta = (ret_d - end_d).days
+    is_early = delta < 0
+    is_late = delta > 0
+    early_pct = int(pol.get("earlyReturnRefundPercent", 0))
+    late_pct = int(pol.get("lateFeePercentOfDailyRate", 100))
+
+    early_refund = int(round(abs(delta) * safe_rate * (early_pct / 100.0))) if is_early else 0
+    late_fee = int(round(delta * safe_rate * (late_pct / 100.0))) if is_late else 0
+
+    return {
+        "daysDelta": delta,
+        "isEarly": is_early,
+        "isLate": is_late,
+        "earlyRefundAmount": early_refund,
+        "lateFeeAmount": late_fee,
+        "dailyRate": safe_rate,
+        "lateFeePercentOfDailyRate": late_pct,
+        "earlyReturnRefundPercent": early_pct,
+    }
+
+
+def _booking_daily_rate(booking: Dict[str, Any]) -> int:
+    for key in ("dailyPrice", "dailyRate", "pricePerDay"):
+        val = booking.get(key)
+        if val is not None:
+            try:
+                num = int(round(float(val)))
+                if num > 0:
+                    return num
+            except Exception:
+                pass
+    days = max(1, int(booking.get("days") or booking.get("durationUnits") or 1))
+    subtotal = int(round(float(booking.get("subtotal") or booking.get("rentalAmount") or booking.get("totalAmount") or 0)))
+    return max(0, subtotal // days)
+
+
+def _contact_phone_visible_for_stage(stage: str, role: str) -> bool:
+    s = str(stage or "").lower()
+    if s in ("cancelled", "completed", "returned"):
+        return False
+    if role == "provider":
+        # Provider sees renter's phone only after order is confirmed.
+        return s not in ("requested", "pending")
+    # Renter sees provider's phone while order is active.
+    return s in (
+        "requested",
+        "confirmed",
+        "qr_verified",
+        "pending_handover",
+        "out_for_delivery",
+        "in_transit",
+        "in_use",
+        "overdue",
+        "return_requested",
+        "return_inspection",
+    )
+
+
+@router.get("/{booking_id}/contact")
+def get_booking_contact(
+    booking_id: str,
+    caller: Dict = Depends(verify_user_token),
+):
+    """Privacy-scoped order contact card (provider for renter, renter for provider).
+
+    Never exposes the provider's exact address. Phone numbers are returned ONLY
+    to participants of this booking while active (hidden once cancelled/completed).
+    """
+    booking = store.get_doc("bookings", booking_id)
+    if not booking:
+        raise HTTPException(status_code=404, detail="Booking not found")
+    uid = caller["uid"]
+    is_admin = caller.get("admin") is True or caller.get("role") in ALLOWED_ADMIN_ROLES
+    is_renter = uid == booking.get("userId")
+    is_provider = uid == booking.get("providerId")
+    if not (is_admin or is_renter or is_provider):
+        raise HTTPException(status_code=403, detail="Not authorized to access this order's contact info")
+
+    stage = str(booking.get("stage") or "confirmed").lower()
+    provider_id = str(booking.get("providerId") or "")
+    renter_id = str(booking.get("userId") or "")
+
+    provider_doc = store.get_doc("providers", provider_id) if provider_id else None
+    provider_user = store.get_doc("users", provider_id) if provider_id else None
+    renter_user = store.get_doc("users", renter_id) if renter_id else None
+
+    provider_name = str(
+        (provider_doc or {}).get("businessName")
+        or (provider_doc or {}).get("ownerName")
+        or booking.get("providerName")
+        or "Rentiq Provider"
+    ).strip()
+    provider_avatar = str(
+        (provider_doc or {}).get("avatarUrl")
+        or (provider_user or {}).get("avatar")
+        or ""
+    ).strip()
+    raw_rating = (provider_doc or {}).get("rating") or booking.get("providerRating")
+    provider_rating = float(raw_rating) if raw_rating not in (None, "", 0, 0.0) else None
+
+    show_provider_phone = is_admin or (
+        is_renter and _contact_phone_visible_for_stage(stage, "renter")
+    )
+    provider_phone = ""
+    if show_provider_phone:
+        provider_phone = str(
+            (provider_doc or {}).get("phone")
+            or (provider_doc or {}).get("contactPhone")
+            or (provider_user or {}).get("phone")
+            or booking.get("providerPhone")
+            or ""
+        ).strip()
+
+    show_renter_phone = is_admin or (
+        is_provider and _contact_phone_visible_for_stage(stage, "provider")
+    )
+    renter_phone = ""
+    if show_renter_phone:
+        renter_phone = str(
+            (renter_user or {}).get("phone")
+            or booking.get("userPhone")
+            or ""
+        ).strip()
+
+    return {
+        "bookingId": booking_id,
+        "stage": stage,
+        "providerId": provider_id,
+        "providerName": provider_name,
+        "providerAvatar": provider_avatar,
+        "providerRating": provider_rating,
+        "providerPhone": provider_phone,
+        "phoneVisible": bool(provider_phone) if is_renter else bool(renter_phone),
+        "renterId": renter_id,
+        "renterName": str((renter_user or {}).get("name") or booking.get("userName") or "Renter"),
+        "renterPhone": renter_phone,
+    }
+
+
+@router.get("/{booking_id}/notifications")
+def list_booking_notifications(
+    booking_id: str,
+    _admin: Dict = Depends(verify_admin_token),
+):
+    """Admin debugging endpoint listing all notifications sent for an order."""
+    all_notifs = store.list_collection("notifications", limit=300, order_by_desc="createdAt")
+    matched = [
+        n for n in all_notifs
+        if str(n.get("bookingId") or n.get("refId") or "") == str(booking_id)
+    ]
+    matched.sort(key=lambda x: str(x.get("createdAt", "")), reverse=True)
+    return {"bookingId": booking_id, "items": matched, "count": len(matched)}
+
+
+class ReturnRequestPayload(BaseModel):
+    returnDate: str = Field(..., pattern="^\\d{4}-\\d{2}-\\d{2}$")
+    returnTimeSlot: Optional[str] = "10:00 AM - 02:00 PM"
+    returnMode: str = Field(default="provider_pickup", pattern="^(provider_pickup|self_handover)$")
+    reason: Optional[str] = ""
+    conditionNotes: Optional[str] = ""
+
+
+class ReturnActionPayload(BaseModel):
+    action: str = Field(..., pattern="^(schedule_pickup|mark_received|inspect|complete)$")
+    pickupDate: Optional[str] = None
+    condition: Optional[str] = Field(default="ok", pattern="^(ok|damaged)$")
+    notes: Optional[str] = ""
+    damageDeduction: int = Field(default=0, ge=0)
+    returnPhotos: Optional[List[str]] = None
+
+
+@router.post("/{booking_id}/return-request")
+def create_return_request(
+    booking_id: str,
+    payload: ReturnRequestPayload,
+    caller: Dict = Depends(verify_user_token),
+):
+    """Renter requests product return; server enforces policy and calculates early/late adjustment."""
+    booking = store.get_doc("bookings", booking_id)
+    if not booking:
+        raise HTTPException(status_code=404, detail="Booking not found")
+    uid = caller["uid"]
+    is_admin = caller.get("admin") is True or caller.get("role") in ALLOWED_ADMIN_ROLES
+    if not (is_admin or uid == booking.get("userId")):
+        raise HTTPException(status_code=403, detail="Only the renter can request a return")
+
+    current_stage = str(booking.get("stage") or "").lower()
+    if current_stage not in ("in_use", "overdue"):
+        raise HTTPException(
+            status_code=409,
+            detail=f"Return cannot be requested while order is '{current_stage}'.",
+        )
+
+    policy = _load_return_policy()
+    end_date_str = str(booking.get("endDateIso") or booking.get("endDate") or "")[:10]
+    daily_rate = _booking_daily_rate(booking)
+    adj = compute_return_policy_adjustment(
+        end_date_str=end_date_str,
+        return_date_str=payload.returnDate,
+        daily_rate=daily_rate,
+        policy=policy,
+    )
+    if adj["isEarly"] and not policy["earlyReturnAllowed"]:
+        raise HTTPException(status_code=400, detail="Early returns are not allowed under current policy.")
+
+    now = now_iso()
+    return_tl = dict(booking.get("returnTimeline") or {})
+    return_tl["requested"] = now
+    timeline = list(booking.get("timeline") or [])
+    if "return_requested" not in timeline:
+        timeline.append("return_requested")
+
+    updates = {
+        "stage": "return_requested",
+        "returnDate": payload.returnDate,
+        "returnTimeSlot": payload.returnTimeSlot or "10:00 AM - 02:00 PM",
+        "returnMode": payload.returnMode,
+        "returnReason": (payload.reason or "").strip(),
+        "returnNotes": (payload.conditionNotes or "").strip(),
+        "returnAdjustment": adj,
+        "lateFeeAmount": adj["lateFeeAmount"],
+        "earlyReturnRefundAmount": adj["earlyRefundAmount"],
+        "returnTimeline": return_tl,
+        "timeline": timeline,
+        "updatedAt": now,
+    }
+    updated = store.update_doc("bookings", booking_id, updates) or {**booking, **updates}
+
+    from app.services.notifications_service import notify as _notify
+
+    data = {
+        "orderCode": str(booking.get("orderCode") or booking_id),
+        "productTitle": str(booking.get("productTitle") or "Rental"),
+        "date": payload.returnDate,
+    }
+    _notify(str(booking["userId"]), "return_requested", data=data, target_role="user", booking_id=booking_id)
+    _notify(str(booking["providerId"]), "provider_return_requested", data=data, target_role="provider", booking_id=booking_id)
+    store.add_audit(f"Return requested for {data['orderCode']} ({payload.returnMode})")
+    return updated
+
+
+@router.post("/{booking_id}/return-action")
+def handle_return_action(
+    booking_id: str,
+    payload: ReturnActionPayload,
+    caller: Dict = Depends(verify_user_token),
+):
+    """Provider/Admin advances return workflow: schedule -> received -> inspect -> complete."""
+    booking = store.get_doc("bookings", booking_id)
+    if not booking:
+        raise HTTPException(status_code=404, detail="Booking not found")
+    uid = caller["uid"]
+    is_admin = caller.get("admin") is True or caller.get("role") in ALLOWED_ADMIN_ROLES
+    if not (is_admin or uid == booking.get("providerId")):
+        raise HTTPException(status_code=403, detail="Only provider or admin can update return progress")
+
+    current_stage = str(booking.get("stage") or "").lower()
+    if current_stage in ("cancelled", "completed", "returned"):
+        raise HTTPException(
+            status_code=409,
+            detail=f"Order is already '{current_stage}'.",
+        )
+
+    from app.services.notifications_service import notify as _notify
+
+    now = now_iso()
+    return_tl = dict(booking.get("returnTimeline") or {})
+    order_code = str(booking.get("orderCode") or booking_id)
+    product_title = str(booking.get("productTitle") or "Rental")
+    data = {"orderCode": order_code, "productTitle": product_title, "date": payload.pickupDate or str(booking.get("returnDate") or "")}
+    updates: Dict[str, Any] = {"updatedAt": now}
+
+    if payload.action == "schedule_pickup":
+        return_tl["pickup_scheduled"] = now
+        updates.update({
+            "stage": "return_requested",
+            "returnPickupDate": payload.pickupDate or booking.get("returnDate"),
+            "returnTimeline": return_tl,
+        })
+        _notify(str(booking["userId"]), "return_pickup_scheduled", data=data, target_role="user", booking_id=booking_id)
+    elif payload.action == "mark_received":
+        return_tl["picked_up"] = now
+        updates.update({
+            "stage": "return_inspection",
+            "returnTimeline": return_tl,
+        })
+        _notify(str(booking["userId"]), "return_picked_up", data=data, target_role="user", booking_id=booking_id)
+        _notify(str(booking["providerId"]), "provider_return_received", data=data, target_role="provider", booking_id=booking_id)
+    elif payload.action == "inspect":
+        return_tl["inspected"] = now
+        updates.update({
+            "stage": "return_inspection",
+            "returnCondition": payload.condition or "ok",
+            "returnInspectionNotes": (payload.notes or "").strip(),
+            "returnPhotos": list(payload.returnPhotos or booking.get("returnPhotos") or []),
+            "damageDeduction": max(0, int(payload.damageDeduction or 0)),
+            "returnTimeline": return_tl,
+        })
+    elif payload.action == "complete":
+        return_tl["inspected"] = return_tl.get("inspected") or now
+        return_tl["completed"] = now
+        return_tl["deposit_refunded"] = now
+        settlement = _complete_return_settlement(
+            booking=booking,
+            condition=str(payload.condition or booking.get("returnCondition") or "ok"),
+            damage_deduction=max(0, int(payload.damageDeduction or booking.get("damageDeduction") or 0)),
+            return_photos=list(payload.returnPhotos or booking.get("returnPhotos") or []),
+        )
+        updates = {
+            **updates,
+            **settlement,
+            "returnInspectionNotes": (payload.notes or booking.get("returnInspectionNotes") or "").strip(),
+            "returnTimeline": return_tl,
+        }
+        _notify(str(booking["userId"]), "returned", data=data, target_role="user", booking_id=booking_id)
+        _notify(str(booking["userId"]), "deposit_refunded", data=data, target_role="user", booking_id=booking_id)
+
+    return store.update_doc("bookings", booking_id, updates) or {**booking, **updates}
 
 
 @router.post("/internal/advance-tracking")

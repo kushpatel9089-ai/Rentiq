@@ -3,6 +3,7 @@ import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 import '../../../core/constants/app_assets.dart';
 import '../../../core/constants/app_spacing.dart';
+import '../../../core/services/runtime_config_provider.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../core/theme/app_text_styles.dart';
 import '../../../core/widgets/high_quality_image.dart';
@@ -12,13 +13,40 @@ import '../../../routes/app_router.dart';
 import '../domain/provider_notification.dart';
 import '../providers/provider_notifications_provider.dart';
 
-/// Provider Notification Center supporting unread dots, mark all read, swipe dismiss & tap navigation.
-class ProviderNotificationsScreen extends ConsumerWidget {
+/// Provider Notification Center — strictly read-only cards when
+/// `notificationNavigationEnabled` is false (default), auto-marked read on open.
+class ProviderNotificationsScreen extends ConsumerStatefulWidget {
   const ProviderNotificationsScreen({super.key});
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  ConsumerState<ProviderNotificationsScreen> createState() =>
+      _ProviderNotificationsScreenState();
+}
+
+class _ProviderNotificationsScreenState
+    extends ConsumerState<ProviderNotificationsScreen> {
+  bool _autoMarkedRead = false;
+
+  @override
+  Widget build(BuildContext context) {
     final notificationsAsync = ref.watch(providerNotificationsProvider);
+    final navEnabled = ref
+            .watch(runtimeAppConfigProvider)
+            .value
+            ?.notificationNavigationEnabled ??
+        false;
+
+    final currentItems = notificationsAsync.value;
+    if (!_autoMarkedRead &&
+        currentItems != null &&
+        currentItems.any((n) => !n.isRead)) {
+      _autoMarkedRead = true;
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) {
+          ref.read(providerNotificationsProvider.notifier).markAllRead();
+        }
+      });
+    }
 
     return Scaffold(
       backgroundColor: AppColors.background,
@@ -98,14 +126,15 @@ class ProviderNotificationsScreen extends ConsumerWidget {
                       if (today.isNotEmpty) ...[
                         Text('Today', style: AppTextStyles.cardTitle),
                         const SizedBox(height: 10),
-                        for (final n in today) _buildDismissible(context, ref, n),
+                        for (final n in today)
+                          _buildDismissible(context, ref, n, navEnabled),
                         const SizedBox(height: 10),
                       ],
                       if (earlier.isNotEmpty) ...[
                         Text('Earlier', style: AppTextStyles.cardTitle),
                         const SizedBox(height: 10),
                         for (final n in earlier)
-                          _buildDismissible(context, ref, n),
+                          _buildDismissible(context, ref, n, navEnabled),
                       ],
                     ],
                   );
@@ -130,6 +159,7 @@ class ProviderNotificationsScreen extends ConsumerWidget {
     BuildContext context,
     WidgetRef ref,
     ProviderNotification n,
+    bool navEnabled,
   ) {
     final (icon, bgColor) = switch (n.type) {
       ProviderNotificationType.bookingRequest => (
@@ -153,6 +183,68 @@ class ProviderNotificationsScreen extends ConsumerWidget {
           AppColors.lavenderSoft,
         ),
     };
+
+    final cardBody = Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 13),
+      child: Row(
+        children: [
+          Container(
+            width: 40,
+            height: 40,
+            decoration: BoxDecoration(
+              color: bgColor,
+              shape: BoxShape.circle,
+            ),
+            alignment: Alignment.center,
+            child: Icon(icon, size: 19, color: AppColors.primaryDark),
+          ),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  children: [
+                    if (!n.isRead) ...[
+                      Container(
+                        width: 8,
+                        height: 8,
+                        decoration: const BoxDecoration(
+                          color: AppColors.emerald,
+                          shape: BoxShape.circle,
+                        ),
+                      ),
+                      const SizedBox(width: 6),
+                    ],
+                    Expanded(
+                      child: Text(
+                        n.title,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: AppTextStyles.cardTitle.copyWith(
+                          fontVariations: [
+                            FontVariation('wght', n.isRead ? 500 : 700),
+                          ],
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    Text(n.timeLabel, style: AppTextStyles.caption),
+                  ],
+                ),
+                const SizedBox(height: 3),
+                Text(
+                  n.message,
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                  style: AppTextStyles.subtitle,
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
 
     return Padding(
       padding: const EdgeInsets.only(bottom: 10),
@@ -180,87 +272,31 @@ class ProviderNotificationsScreen extends ConsumerWidget {
             side: const BorderSide(color: AppColors.border, width: 1),
           ),
           clipBehavior: Clip.antiAlias,
-          child: InkWell(
-            onTap: () {
-              ref.read(providerNotificationsProvider.notifier).markRead(n.id);
-              if (n.targetRoute.isNotEmpty) {
-                const shellPaths = {
-                  AppRoutes.providerDashboard,
-                  AppRoutes.providerListings,
-                  AppRoutes.providerOrders,
-                  AppRoutes.providerEarnings,
-                  AppRoutes.providerMessages,
-                  AppRoutes.providerProfile,
-                };
-                if (shellPaths.contains(n.targetRoute)) {
-                  context.go(n.targetRoute);
-                } else {
-                  context.push(n.targetRoute);
-                }
-              }
-            },
-            child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 13),
-              child: Row(
-                children: [
-                  Container(
-                    width: 40,
-                    height: 40,
-                    decoration: BoxDecoration(
-                      color: bgColor,
-                      shape: BoxShape.circle,
-                    ),
-                    alignment: Alignment.center,
-                    child: Icon(icon, size: 19, color: AppColors.primaryDark),
-                  ),
-                  const SizedBox(width: 12),
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Row(
-                          children: [
-                            if (!n.isRead) ...[
-                              Container(
-                                width: 8,
-                                height: 8,
-                                decoration: const BoxDecoration(
-                                  color: AppColors.emerald,
-                                  shape: BoxShape.circle,
-                                ),
-                              ),
-                              const SizedBox(width: 6),
-                            ],
-                            Expanded(
-                              child: Text(
-                                n.title,
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                style: AppTextStyles.cardTitle.copyWith(
-                                  fontVariations: [
-                                    FontVariation('wght', n.isRead ? 500 : 700),
-                                  ],
-                                ),
-                              ),
-                            ),
-                            const SizedBox(width: 8),
-                            Text(n.timeLabel, style: AppTextStyles.caption),
-                          ],
-                        ),
-                        const SizedBox(height: 3),
-                        Text(
-                          n.message,
-                          maxLines: 2,
-                          overflow: TextOverflow.ellipsis,
-                          style: AppTextStyles.subtitle,
-                        ),
-                      ],
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          ),
+          child: navEnabled
+              ? InkWell(
+                  onTap: () {
+                    ref
+                        .read(providerNotificationsProvider.notifier)
+                        .markRead(n.id);
+                    if (n.targetRoute.isNotEmpty) {
+                      const shellPaths = {
+                        AppRoutes.providerDashboard,
+                        AppRoutes.providerListings,
+                        AppRoutes.providerOrders,
+                        AppRoutes.providerEarnings,
+                        AppRoutes.providerMessages,
+                        AppRoutes.providerProfile,
+                      };
+                      if (shellPaths.contains(n.targetRoute)) {
+                        context.go(n.targetRoute);
+                      } else {
+                        context.push(n.targetRoute);
+                      }
+                    }
+                  },
+                  child: cardBody,
+                )
+              : cardBody,
         ),
       ),
     );

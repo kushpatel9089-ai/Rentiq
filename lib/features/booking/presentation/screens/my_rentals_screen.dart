@@ -18,6 +18,7 @@ import '../../../../core/widgets/status_badge.dart';
 import '../../../../core/widgets/state_views.dart';
 import '../../../../routes.dart';
 import '../../domain/booking.dart';
+import '../../domain/booking_actions.dart';
 import '../providers/booking_provider.dart';
 
 enum _RentalsFilter { active, completed, cancelled }
@@ -261,97 +262,127 @@ class _RentalItemCard extends ConsumerWidget {
       tone = StatusBadgeTone.neutral;
     }
 
-    return OrderSummaryCard(
-      imageAsset: booking.product.imageAsset,
-      details: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text(
-            booking.product.name,
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            style: AppTypography.cardTitle().copyWith(fontSize: 14.5),
-          ),
-          const SizedBox(height: 2),
-          RichText(
-            text: TextSpan(
-              text: '$durationText  •  ',
-              style: AppTypography.bodySmall(
-                color: AppColors.textSecondary,
-              ).copyWith(fontSize: 12.5),
-              children: [
-                TextSpan(
-                  text: CurrencyFormatter.format(unitPrice),
-                  style: AppTypography.cardTitle().copyWith(
-                    fontSize: 12.5,
-                    fontWeight: FontWeight.w700,
-                  ),
-                ),
-                TextSpan(
-                  text: '/$unitName',
-                  style: AppTypography.bodySmall(
-                    color: AppColors.textSecondary,
-                  ).copyWith(fontSize: 12),
-                ),
-              ],
+    final actions = resolveActionsForBooking(booking);
+    final encodedId = Uri.encodeComponent(booking.id);
+
+    return GestureDetector(
+      onTap: () => context.push('/rental-details/$encodedId'),
+      child: OrderSummaryCard(
+        imageAsset: booking.product.imageAsset,
+        details: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              booking.product.name,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: AppTypography.cardTitle().copyWith(fontSize: 14.5),
             ),
-          ),
-          const SizedBox(height: 6),
-          StatusBadge(
-            label: statusLabel,
-            tone: tone,
-            showCheckIcon: booking.isActive,
-          ),
-          const SizedBox(height: 6),
-          Text(
-            '$startStr - $endStr',
-            style: AppTypography.caption(
-              color: AppColors.textSecondary,
-            ).copyWith(fontSize: 11.5),
-          ),
-        ],
-      ),
-      footer: Row(
-        children: [
-          Expanded(
-            child: OutlinedPillButton(
-              label: 'View Details',
-              height: 40,
-              borderRadius: 10,
-              onPressed: () {
-                final encoded = Uri.encodeComponent(booking.id);
-                if (booking.isActive) {
-                  context.push('/tracking/$encoded');
-                } else if (booking.isCompleted && !booking.hasReviewed) {
-                  context.push('/review/$encoded');
-                } else {
-                  context.push('/invoice/$encoded');
-                }
-              },
-            ),
-          ),
-          if (booking.canCancel) ...[
-            const SizedBox(width: 10),
-            Expanded(
-              child: OutlinedButton(
-                onPressed: () => _confirmCancel(context, ref),
-                style: OutlinedButton.styleFrom(
-                  foregroundColor: AppColors.danger,
-                  side: const BorderSide(color: AppColors.danger),
-                  minimumSize: const Size(0, 40),
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(10),
+            const SizedBox(height: 2),
+            RichText(
+              text: TextSpan(
+                text: '$durationText  •  ',
+                style: AppTypography.bodySmall(
+                  color: AppColors.textSecondary,
+                ).copyWith(fontSize: 12.5),
+                children: [
+                  TextSpan(
+                    text: CurrencyFormatter.format(unitPrice),
+                    style: AppTypography.cardTitle().copyWith(
+                      fontSize: 12.5,
+                      fontWeight: FontWeight.w700,
+                    ),
                   ),
-                ),
-                child: const Text(
-                  'Cancel Order',
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                ),
+                  TextSpan(
+                    text: '/$unitName',
+                    style: AppTypography.bodySmall(
+                      color: AppColors.textSecondary,
+                    ).copyWith(fontSize: 12),
+                  ),
+                ],
               ),
             ),
+            const SizedBox(height: 6),
+            StatusBadge(
+              label: statusLabel,
+              tone: tone,
+              showCheckIcon: booking.isActive,
+            ),
+            const SizedBox(height: 6),
+            Text(
+              '$startStr - $endStr',
+              style: AppTypography.caption(
+                color: AppColors.textSecondary,
+              ).copyWith(fontSize: 11.5),
+            ),
           ],
-        ],
+        ),
+        footer: Row(
+          children: [
+            Expanded(
+              child: OutlinedPillButton(
+                label: 'View Details',
+                height: 40,
+                borderRadius: 10,
+                onPressed: () => context.push('/rental-details/$encodedId'),
+              ),
+            ),
+            if (actions.showTrack) ...[
+              const SizedBox(width: 8),
+              Expanded(
+                child: OutlinedPillButton(
+                  label: 'Track',
+                  height: 40,
+                  borderRadius: 10,
+                  onPressed: () => context.push('/tracking/$encodedId'),
+                ),
+              ),
+            ],
+            if (actions.showTrackReturn) ...[
+              const SizedBox(width: 8),
+              Expanded(
+                child: OutlinedPillButton(
+                  label: 'Track Return',
+                  height: 40,
+                  borderRadius: 10,
+                  onPressed: () => context.push('/tracking/$encodedId'),
+                ),
+              ),
+            ],
+            if (actions.showReturn) ...[
+              const SizedBox(width: 8),
+              Expanded(
+                child: OutlinedPillButton(
+                  label: 'Return',
+                  height: 40,
+                  borderRadius: 10,
+                  onPressed: () => context.push('/return/$encodedId'),
+                ),
+              ),
+            ],
+            if (actions.showCancel) ...[
+              const SizedBox(width: 8),
+              Expanded(
+                child: OutlinedButton(
+                  onPressed: () => _confirmCancel(context, ref),
+                  style: OutlinedButton.styleFrom(
+                    foregroundColor: AppColors.danger,
+                    side: const BorderSide(color: AppColors.danger),
+                    minimumSize: const Size(0, 40),
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(10),
+                    ),
+                  ),
+                  child: const Text(
+                    'Cancel',
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                ),
+              ),
+            ],
+          ],
+        ),
       ),
     );
   }

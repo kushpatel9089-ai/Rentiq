@@ -6,6 +6,7 @@ import 'package:go_router/go_router.dart';
 import 'package:intl/intl.dart';
 import 'package:latlong2/latlong.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:url_launcher/url_launcher.dart';
 import '../../../../core/constants/app_spacing.dart';
 import '../../../../core/services/api_client.dart';
 import '../../../../core/theme/app_colors.dart';
@@ -19,6 +20,7 @@ import '../../../../core/widgets/state_views.dart';
 import '../../../../core/widgets/status_timeline.dart';
 import '../../../../routes.dart';
 import '../../domain/booking.dart';
+import '../../domain/booking_actions.dart';
 import '../providers/booking_provider.dart';
 
 /// Screen 17: Server-driven Delivery Tracking with lazy API sync on open.
@@ -38,6 +40,8 @@ class DeliveryTrackingScreen extends ConsumerStatefulWidget {
 class _DeliveryTrackingScreenState
     extends ConsumerState<DeliveryTrackingScreen> {
   bool _isCancelling = false;
+  bool _openingChat = false;
+  Map<String, dynamic>? _contact;
 
   static const List<String> _cancelReasons = [
     'Changed my mind',
@@ -50,7 +54,8 @@ class _DeliveryTrackingScreenState
   @override
   void initState() {
     super.initState();
-    // Ask the Render server to perform a safe lazy tracking check (no client timers).
+    // Ask the Render server to perform a safe lazy tracking check (no client timers)
+    // and load privacy-scoped provider contact info for this order.
     final cleanId = Uri.decodeComponent(widget.orderId);
     if (cleanId.isNotEmpty) {
       unawaited(
@@ -59,6 +64,57 @@ class _DeliveryTrackingScreenState
             .get('/bookings/${Uri.encodeComponent(cleanId)}/live')
             .catchError((_) => <String, dynamic>{}),
       );
+      unawaited(_loadContact(cleanId));
+    }
+  }
+
+  Future<void> _loadContact(String cleanId) async {
+    try {
+      final res = await ref
+          .read(apiClientProvider)
+          .get('/bookings/${Uri.encodeComponent(cleanId)}/contact');
+      if (mounted) {
+        setState(() => _contact = res);
+      }
+    } catch (_) {}
+  }
+
+  Future<void> _callPhone(String phone) async {
+    final cleaned = phone.replaceAll(RegExp(r'[^0-9+]'), '');
+    if (cleaned.isEmpty) return;
+    await launchUrl(
+      Uri(scheme: 'tel', path: cleaned),
+      mode: LaunchMode.externalApplication,
+    );
+  }
+
+  Future<void> _openProviderChat(RentalBooking booking) async {
+    if (_openingChat || booking.providerId.isEmpty) return;
+    setState(() => _openingChat = true);
+    try {
+      final res = await ref.read(apiClientProvider).post(
+        '/chats/start',
+        body: {
+          'providerId': booking.providerId,
+          'productId': booking.product.id,
+          'productTitle': booking.product.name,
+          'bookingId': booking.id,
+        },
+      );
+      if (!mounted) return;
+      final chatId = res['id']?.toString() ?? '';
+      if (chatId.isNotEmpty) {
+        context.push('/chat/${Uri.encodeComponent(chatId)}');
+      } else {
+        context.push(AppRoutes.chats);
+      }
+    } catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Could not open chat: $e')),
+      );
+    } finally {
+      if (mounted) setState(() => _openingChat = false);
     }
   }
 
@@ -265,6 +321,20 @@ class _DeliveryTrackingScreenState
         }
         final startStr = DateFormat('dd MMM').format(booking.startDate);
         final endStr = DateFormat('dd MMM, yyyy').format(booking.endDate);
+        final actions = resolveActionsForBooking(booking);
+        final providerName = (_contact?['providerName']?.toString() ?? '')
+                .trim()
+                .isNotEmpty
+            ? _contact!['providerName'].toString().trim()
+            : (booking.product.ownerName.isNotEmpty
+                ? booking.product.ownerName
+                : 'Rentiq Provider');
+        final rawRating = _contact?['providerRating'];
+        final providerRating =
+            rawRating is num && rawRating > 0 ? rawRating.toDouble() : null;
+        final providerPhone = actions.showProviderPhone
+            ? (_contact?['providerPhone']?.toString().trim() ?? '')
+            : '';
 
         return Scaffold(
           backgroundColor: AppColors.background,
@@ -277,7 +347,9 @@ class _DeliveryTrackingScreenState
                 child: Column(
                   children: [
                     AppHeaderBar(
-                      title: 'Delivery Tracking',
+                      title: actions.showTrackReturn
+                          ? 'Return Tracking'
+                          : 'Delivery Tracking',
                       onBack: () => popOrGo(context, AppRoutes.bookings),
                       trailing: CircleIconButton(
                         icon: Icons.notifications_none_rounded,
@@ -294,64 +366,65 @@ class _DeliveryTrackingScreenState
                         ),
                         child: Column(
                           children: [
-                            Container(
-                              height: 210,
-                              width: double.infinity,
-                              decoration: BoxDecoration(
-                                color: AppColors.surface,
-                                borderRadius: BorderRadius.circular(18),
-                                border: Border.all(
-                                  color: AppColors.policyCardBorder,
-                                  width: 1.4,
+                            // Show map ONLY while active; never mount map/tiles after Return, Complete, or Cancelled.
+                            if (actions.showMap)
+                              Container(
+                                height: 210,
+                                width: double.infinity,
+                                decoration: BoxDecoration(
+                                  color: AppColors.surface,
+                                  borderRadius: BorderRadius.circular(18),
+                                  border: Border.all(
+                                    color: AppColors.policyCardBorder,
+                                    width: 1.4,
+                                  ),
                                 ),
-                              ),
-                              clipBehavior: Clip.antiAlias,
-                              child: Stack(
-                                children: [
-                                  Positioned.fill(
-                                    child: Builder(
-                                      builder: (_) {
-                                        final origin =
-                                            const LatLng(19.0760, 72.8777);
-                                        final dest =
-                                            const LatLng(19.1197, 72.8464);
-                                        final poly = [origin, dest];
-                                        final progress =
-                                            computeEstimatedRouteProgress(
-                                          confirmedAt: booking.startDate,
-                                          etaAt: booking.endDate,
-                                          isCancelled: booking.isCancelled,
-                                        );
-                                        final estPoint =
-                                            interpolatePolyline(poly, progress);
-                                        return RentiqFreeMap(
-                                          center: estPoint,
-                                          zoom: 12,
-                                          showEstimatedBadge: true,
-                                          fitPolylineBounds: true,
-                                          polylinePoints: poly,
-                                          markers: [
-                                            Marker(
-                                              point: origin,
-                                              width: 28,
-                                              height: 28,
-                                              child: const Icon(
-                                                Icons.storefront_rounded,
-                                                color: AppColors.accentPurple,
-                                                size: 24,
+                                clipBehavior: Clip.antiAlias,
+                                child: Stack(
+                                  children: [
+                                    Positioned.fill(
+                                      child: Builder(
+                                        builder: (_) {
+                                          const origin =
+                                              LatLng(19.0760, 72.8777);
+                                          const dest =
+                                              LatLng(19.1197, 72.8464);
+                                          const poly = [origin, dest];
+                                          final progress =
+                                              computeEstimatedRouteProgress(
+                                            confirmedAt: booking.startDate,
+                                            etaAt: booking.endDate,
+                                            isCancelled: booking.isCancelled,
+                                          );
+                                          final estPoint =
+                                              interpolatePolyline(poly, progress);
+                                          return RentiqFreeMap(
+                                            center: estPoint,
+                                            zoom: 12,
+                                            showEstimatedBadge: true,
+                                            fitPolylineBounds: true,
+                                            polylinePoints: poly,
+                                            markers: [
+                                              const Marker(
+                                                point: origin,
+                                                width: 28,
+                                                height: 28,
+                                                child: Icon(
+                                                  Icons.storefront_rounded,
+                                                  color: AppColors.accentPurple,
+                                                  size: 24,
+                                                ),
                                               ),
-                                            ),
-                                            Marker(
-                                              point: dest,
-                                              width: 30,
-                                              height: 30,
-                                              child: const Icon(
-                                                Icons.home_rounded,
-                                                color: AppColors.walletBadgeAccent,
-                                                size: 26,
+                                              const Marker(
+                                                point: dest,
+                                                width: 30,
+                                                height: 30,
+                                                child: Icon(
+                                                  Icons.home_rounded,
+                                                  color: AppColors.walletBadgeAccent,
+                                                  size: 26,
+                                                ),
                                               ),
-                                            ),
-                                            if (!booking.isCancelled)
                                               Marker(
                                                 point: estPoint,
                                                 width: 32,
@@ -372,50 +445,103 @@ class _DeliveryTrackingScreenState
                                                   ),
                                                 ),
                                               ),
-                                          ],
-                                        );
-                                      },
+                                            ],
+                                          );
+                                        },
+                                      ),
                                     ),
-                                  ),
-                                  if (booking.status ==
-                                      BookingStatus.outForDelivery)
-                                    Positioned(
-                                      top: 10,
-                                      right: 10,
-                                      child: Container(
-                                        padding: const EdgeInsets.symmetric(
-                                          horizontal: 12,
-                                          vertical: 6,
-                                        ),
-                                        decoration: BoxDecoration(
-                                          color: AppColors.surface,
-                                          borderRadius: BorderRadius.circular(
-                                            AppSpacing.radiusPill,
+                                    if (booking.status ==
+                                        BookingStatus.outForDelivery)
+                                      Positioned(
+                                        top: 10,
+                                        right: 10,
+                                        child: Container(
+                                          padding: const EdgeInsets.symmetric(
+                                            horizontal: 12,
+                                            vertical: 6,
                                           ),
-                                          boxShadow: [
-                                            BoxShadow(
-                                              color: AppColors.primaryDark
-                                                  .withValues(alpha: 0.08),
-                                              blurRadius: 8,
-                                              offset: const Offset(0, 2),
+                                          decoration: BoxDecoration(
+                                            color: AppColors.surface,
+                                            borderRadius: BorderRadius.circular(
+                                              AppSpacing.radiusPill,
                                             ),
-                                          ],
-                                        ),
-                                        child: Text(
-                                          'Out for delivery',
-                                          style: AppTypography.caption(
-                                            color: AppColors.textPrimary,
-                                          ).copyWith(
-                                            fontSize: 11.5,
-                                            fontWeight: FontWeight.w600,
+                                            boxShadow: [
+                                              BoxShadow(
+                                                color: AppColors.primaryDark
+                                                    .withValues(alpha: 0.08),
+                                                blurRadius: 8,
+                                                offset: const Offset(0, 2),
+                                              ),
+                                            ],
+                                          ),
+                                          child: Text(
+                                            'Out for delivery',
+                                            style: AppTypography.caption(
+                                              color: AppColors.textPrimary,
+                                            ).copyWith(
+                                              fontSize: 11.5,
+                                              fontWeight: FontWeight.w600,
+                                            ),
                                           ),
                                         ),
                                       ),
+                                  ],
+                                ),
+                              )
+                            else
+                              Container(
+                                width: double.infinity,
+                                padding: const EdgeInsets.all(16),
+                                decoration: BoxDecoration(
+                                  color: booking.isCancelled
+                                      ? AppColors.dangerSoft
+                                      : AppColors.surface,
+                                  borderRadius: BorderRadius.circular(18),
+                                  border: Border.all(
+                                    color: booking.isCancelled
+                                        ? AppColors.dangerRed.withValues(alpha: 0.35)
+                                        : AppColors.borderLight,
+                                  ),
+                                ),
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    Text(
+                                      booking.isCancelled
+                                          ? 'Order Cancelled'
+                                          : (actions.showTrackReturn
+                                              ? 'Return in Progress'
+                                              : 'Order Completed'),
+                                      style: AppTypography.sectionTitle(
+                                        color: booking.isCancelled
+                                            ? AppColors.dangerRed
+                                            : AppColors.textPrimary,
+                                      ),
                                     ),
-                                ],
+                                    const SizedBox(height: 6),
+                                    Text(
+                                      booking.isCancelled &&
+                                              booking.cancellationReason.isNotEmpty
+                                          ? 'Reason: ${booking.cancellationReason}'
+                                          : 'Rental window: $startStr – $endStr',
+                                      style: AppTypography.bodySmall(
+                                        color: AppColors.textSecondary,
+                                      ),
+                                    ),
+                                    if (booking.refundStatus.isNotEmpty) ...[
+                                      const SizedBox(height: 4),
+                                      Text(
+                                        'Refund status: ${booking.refundStatus.replaceAll('_', ' ')}',
+                                        style: AppTypography.caption(
+                                          color: AppColors.textSecondary,
+                                        ),
+                                      ),
+                                    ],
+                                  ],
+                                ),
                               ),
-                            ),
                             const SizedBox(height: 14),
+                            // Privacy-scoped Provider contact card
                             Container(
                               padding: const EdgeInsets.all(12),
                               decoration: BoxDecoration(
@@ -432,12 +558,13 @@ class _DeliveryTrackingScreenState
                                       borderRadius: BorderRadius.circular(12),
                                       color: AppColors.surfaceTile,
                                     ),
-                                    clipBehavior: Clip.antiAlias,
-                                    child: const Center(
-                                      child: Icon(
-                                        Icons.delivery_dining_rounded,
-                                        size: 24,
-                                        color: AppColors.primaryDark,
+                                    alignment: Alignment.center,
+                                    child: Text(
+                                      providerName.isNotEmpty
+                                          ? providerName[0].toUpperCase()
+                                          : 'P',
+                                      style: AppTypography.sectionTitle(
+                                        color: AppColors.primaryBlue,
                                       ),
                                     ),
                                   ),
@@ -448,7 +575,7 @@ class _DeliveryTrackingScreenState
                                           CrossAxisAlignment.start,
                                       children: [
                                         Text(
-                                          booking.deliveryPartnerName,
+                                          providerName,
                                           maxLines: 1,
                                           overflow: TextOverflow.ellipsis,
                                           style: AppTypography.cardTitle()
@@ -456,60 +583,45 @@ class _DeliveryTrackingScreenState
                                         ),
                                         const SizedBox(height: 1),
                                         Text(
-                                          'Delivery Partner',
+                                          'Rental Provider',
                                           style: AppTypography.bodySmall(
                                             color: AppColors.textSecondary,
                                           ).copyWith(fontSize: 12),
                                         ),
-                                        const SizedBox(height: 2),
-                                        Row(
-                                          children: [
-                                            Text(
-                                              booking.deliveryPartnerRating
-                                                  .toStringAsFixed(1),
-                                              style: AppTypography.caption(
-                                                color: AppColors.textPrimary,
-                                              ).copyWith(
-                                                fontWeight: FontWeight.w700,
+                                        if (providerRating != null) ...[
+                                          const SizedBox(height: 2),
+                                          Row(
+                                            children: [
+                                              Text(
+                                                providerRating.toStringAsFixed(1),
+                                                style: AppTypography.caption(
+                                                  color: AppColors.textPrimary,
+                                                ).copyWith(
+                                                  fontWeight: FontWeight.w700,
+                                                ),
                                               ),
-                                            ),
-                                            const SizedBox(width: 3),
-                                            const Icon(
-                                              Icons.star_rounded,
-                                              size: 14,
-                                              color: AppColors.starGold,
-                                            ),
-                                          ],
-                                        ),
+                                              const SizedBox(width: 3),
+                                              const Icon(
+                                                Icons.star_rounded,
+                                                size: 14,
+                                                color: AppColors.starGold,
+                                              ),
+                                            ],
+                                          ),
+                                        ],
                                       ],
                                     ),
                                   ),
-                                  _PartnerActionButton(
-                                    icon: Icons.call_rounded,
-                                    onTap: () {
-                                      ScaffoldMessenger.of(context)
-                                          .showSnackBar(
-                                        SnackBar(
-                                          content: Text(
-                                            'Calling ${booking.deliveryPartnerName}...',
-                                          ),
-                                        ),
-                                      );
-                                    },
-                                  ),
-                                  const SizedBox(width: 8),
+                                  if (providerPhone.isNotEmpty) ...[
+                                    _PartnerActionButton(
+                                      icon: Icons.call_rounded,
+                                      onTap: () => _callPhone(providerPhone),
+                                    ),
+                                    const SizedBox(width: 8),
+                                  ],
                                   _PartnerActionButton(
                                     icon: Icons.chat_bubble_rounded,
-                                    onTap: () {
-                                      ScaffoldMessenger.of(context)
-                                          .showSnackBar(
-                                        SnackBar(
-                                          content: Text(
-                                            'Chat opened with ${booking.deliveryPartnerName}',
-                                          ),
-                                        ),
-                                      );
-                                    },
+                                    onTap: () => _openProviderChat(booking),
                                   ),
                                 ],
                               ),

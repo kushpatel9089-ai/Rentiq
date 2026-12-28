@@ -21,6 +21,8 @@ class RuntimeAppConfig {
     this.instantUpiCheckout = true,
     this.emergencyMaintenance = false,
     this.showDemoReviews = false,
+    this.notificationNavigationEnabled = false,
+    this.returnPolicy = const {},
     this.heroBanner = const {},
     this.policyCards = const [],
     this.impactMetrics = const [],
@@ -42,6 +44,8 @@ class RuntimeAppConfig {
   final bool instantUpiCheckout;
   final bool emergencyMaintenance;
   final bool showDemoReviews;
+  final bool notificationNavigationEnabled;
+  final Map<String, dynamic> returnPolicy;
   final Map<String, dynamic> heroBanner;
   final List<Map<String, dynamic>> policyCards;
   final List<Map<String, dynamic>> impactMetrics;
@@ -124,6 +128,11 @@ class RuntimeAppConfig {
       instantUpiCheckout: map['instantUpiCheckout'] as bool? ?? true,
       emergencyMaintenance: map['emergencyMaintenance'] as bool? ?? false,
       showDemoReviews: map['showDemoReviews'] as bool? ?? false,
+      notificationNavigationEnabled:
+          map['notificationNavigationEnabled'] as bool? ?? false,
+      returnPolicy: map['returnPolicy'] is Map
+          ? (map['returnPolicy'] as Map).cast<String, dynamic>()
+          : const {},
       heroBanner: map['heroBanner'] is Map
           ? (map['heroBanner'] as Map).cast<String, dynamic>()
           : const {},

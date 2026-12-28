@@ -261,6 +261,11 @@ class RentalBooking {
     this.deliveryFee = 0,
     this.discountAmount = 0,
     this.taxAmount = 0,
+    this.rawStage = '',
+    this.refundStatus = '',
+    this.returnMode = '',
+    this.returnDate = '',
+    this.returnTimeline = const {},
   });
 
   final String id;
@@ -290,6 +295,11 @@ class RentalBooking {
   final int deliveryFee;
   final int discountAmount;
   final int taxAmount;
+  final String rawStage;
+  final String refundStatus;
+  final String returnMode;
+  final String returnDate;
+  final Map<String, dynamic> returnTimeline;
 
   AppPaymentStatus get resolvedPaymentStatus => resolvePaymentStatus(
         rawPaymentStatus: paymentStatus,
@@ -499,6 +509,13 @@ class RentalBooking {
       deliveryFee: resolvedDelivery,
       discountAmount: resolvedDiscount,
       taxAmount: resolvedTax,
+      rawStage: stageRaw,
+      refundStatus: map['refundStatus']?.toString() ?? '',
+      returnMode: map['returnMode']?.toString() ?? '',
+      returnDate: map['returnDate']?.toString() ?? '',
+      returnTimeline: map['returnTimeline'] is Map
+          ? (map['returnTimeline'] as Map).cast<String, dynamic>()
+          : const {},
     );
   }
 

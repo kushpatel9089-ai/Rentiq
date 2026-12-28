@@ -7,16 +7,21 @@ import 'package:flutter/foundation.dart';
 import '../config/app_backend_config.dart';
 import 'api_client.dart';
 
-/// Handles Firebase Cloud Messaging permissions, token sync, and tap routing.
+/// Handles Firebase Cloud Messaging permissions, token sync, foreground display,
+/// and tap handling. Push taps open the app on its normal start screen without
+/// deep-linking unless [navigationEnabled] is explicitly true.
 class FcmService {
   FcmService(this._apiClient);
 
   final ApiClient _apiClient;
   StreamSubscription<String>? _tokenSub;
   StreamSubscription<RemoteMessage>? _openedSub;
+  StreamSubscription<RemoteMessage>? _foregroundSub;
   bool _started = false;
   String _activeRole = 'user';
+  bool _navigationEnabled = false;
   void Function(String route)? _onNavigateRoute;
+  void Function(String title, String body)? _onForegroundBanner;
 
   Future<String?> getCurrentTokenSafe() async {
     if (Firebase.apps.isEmpty) return null;
@@ -36,6 +41,8 @@ class FcmService {
   Future<void> initializeForUser({
     required String role,
     required void Function(String route) onNavigateRoute,
+    void Function(String title, String body)? onForegroundBanner,
+    bool navigationEnabled = false,
   }) async {
     if (Firebase.apps.isEmpty) return;
     final messaging = FirebaseMessaging.instance;
@@ -55,7 +62,9 @@ class FcmService {
             : null,
       );
       _activeRole = role;
+      _navigationEnabled = navigationEnabled;
       _onNavigateRoute = onNavigateRoute;
+      _onForegroundBanner = onForegroundBanner;
       if (token != null && token.isNotEmpty) {
         await _uploadToken(token, _activeRole);
       }
@@ -66,18 +75,29 @@ class FcmService {
         _tokenSub = messaging.onTokenRefresh.listen((newToken) {
           unawaited(_uploadToken(newToken, _activeRole));
         });
+        _foregroundSub = FirebaseMessaging.onMessage.listen((msg) {
+          final title = msg.notification?.title?.trim() ?? 'Rentiq Update';
+          final body = msg.notification?.body?.trim() ?? '';
+          if (title.isNotEmpty || body.isNotEmpty) {
+            _onForegroundBanner?.call(title, body);
+          }
+        });
+        // Push taps only open the app on its normal start screen unless flag is explicitly enabled.
         _openedSub = FirebaseMessaging.onMessageOpenedApp.listen((msg) {
+          if (!_navigationEnabled) return;
           final route = msg.data['route']?.toString();
           if (route != null && route.isNotEmpty && route.startsWith('/')) {
             _onNavigateRoute?.call(route);
           }
         });
         final initial = await messaging.getInitialMessage();
-        final initRoute = initial?.data['route']?.toString();
-        if (initRoute != null &&
-            initRoute.isNotEmpty &&
-            initRoute.startsWith('/')) {
-          _onNavigateRoute?.call(initRoute);
+        if (_navigationEnabled) {
+          final initRoute = initial?.data['route']?.toString();
+          if (initRoute != null &&
+              initRoute.isNotEmpty &&
+              initRoute.startsWith('/')) {
+            _onNavigateRoute?.call(initRoute);
+          }
         }
       }
     } catch (err) {
@@ -111,5 +131,6 @@ class FcmService {
   void dispose() {
     unawaited(_tokenSub?.cancel());
     unawaited(_openedSub?.cancel());
+    unawaited(_foregroundSub?.cancel());
   }
 }

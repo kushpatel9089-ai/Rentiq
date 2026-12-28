@@ -1,7 +1,9 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
+import 'package:url_launcher/url_launcher.dart';
 import '../../../core/constants/app_spacing.dart';
+import '../../../core/services/api_client.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../core/theme/app_text_styles.dart';
 import '../../../core/widgets/provider_bottom_nav.dart';
@@ -151,7 +153,7 @@ class _OrderManagementScreenState extends ConsumerState<OrderManagementScreen> {
   }
 }
 
-class _OrderCard extends StatelessWidget {
+class _OrderCard extends ConsumerWidget {
   const _OrderCard({
     required this.order,
     required this.onActionTap,
@@ -160,8 +162,35 @@ class _OrderCard extends StatelessWidget {
   final ProviderOrder order;
   final VoidCallback onActionTap;
 
+  Future<void> _callRenter(BuildContext context, WidgetRef ref) async {
+    try {
+      final res = await ref
+          .read(apiClientProvider)
+          .get('/bookings/${Uri.encodeComponent(order.id)}/contact');
+      final phone = res['renterPhone']?.toString().trim() ?? '';
+      if (phone.isEmpty) {
+        if (!context.mounted) return;
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Renter phone is hidden for this status.')),
+        );
+        return;
+      }
+      final cleaned = phone.replaceAll(RegExp(r'[^0-9+]'), '');
+      await launchUrl(
+        Uri(scheme: 'tel', path: cleaned),
+        mode: LaunchMode.externalApplication,
+      );
+    } catch (_) {
+      if (!context.mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Unable to fetch contact number.')),
+      );
+    }
+  }
+
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
+    final showContactRow = order.stage != OrderStage.completed;
     final isMint = order.stage == OrderStage.readyForHandover ||
         order.stage == OrderStage.completed;
     final badgeBg = isMint ? AppColors.mintSoft : AppColors.lavenderSoft;
@@ -204,10 +233,37 @@ class _OrderCard extends StatelessWidget {
                       style: AppTextStyles.caption,
                     ),
                     const SizedBox(height: 6),
-                    ProviderStatusPill(
-                      label: order.statusLabel,
-                      backgroundColor: badgeBg,
-                      textColor: badgeText,
+                    Row(
+                      children: [
+                        ProviderStatusPill(
+                          label: order.statusLabel,
+                          backgroundColor: badgeBg,
+                          textColor: badgeText,
+                        ),
+                        if (showContactRow) ...[
+                          const Spacer(),
+                          IconButton(
+                            tooltip: 'Call renter',
+                            visualDensity: VisualDensity.compact,
+                            onPressed: () => _callRenter(context, ref),
+                            icon: const Icon(
+                              Icons.call_outlined,
+                              size: 18,
+                              color: AppColors.primaryBlue,
+                            ),
+                          ),
+                          IconButton(
+                            tooltip: 'Chat with renter',
+                            visualDensity: VisualDensity.compact,
+                            onPressed: () => context.push(AppRoutes.providerMessages),
+                            icon: const Icon(
+                              Icons.chat_bubble_outline_rounded,
+                              size: 18,
+                              color: AppColors.primaryBlue,
+                            ),
+                          ),
+                        ],
+                      ],
                     ),
                   ],
                 ),

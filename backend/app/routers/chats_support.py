@@ -134,6 +134,7 @@ def reply_support_ticket(
             body=payload.adminReply[:140],
             target_route="/support",
             ref_id=ticket_id,
+            event_type="ticket_updated",
         )
     store.add_audit(f"Updated ticket {ticket_id} -> {payload.status}")
     return updated

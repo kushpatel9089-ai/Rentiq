@@ -26,6 +26,8 @@ import '../features/booking/presentation/screens/booking_confirmation_screen.dar
 import '../features/booking/presentation/screens/delivery_tracking_screen.dart';
 import '../features/booking/presentation/screens/invoice_screen.dart';
 import '../features/booking/presentation/screens/my_rentals_screen.dart';
+import '../features/booking/presentation/screens/rental_details_screen.dart';
+import '../features/booking/presentation/screens/return_request_screen.dart';
 import '../features/booking/presentation/screens/payment_screen.dart';
 import '../features/booking/presentation/screens/rental_duration_screen.dart';
 import '../features/booking/presentation/screens/rental_history_screen.dart';
@@ -98,6 +100,8 @@ abstract final class AppRoutes {
   static const String kycVerification = '/kyc-verification';
   static const String wishlist = '/wishlist';
   static const String tracking = '/tracking/:orderId';
+  static const String rentalDetails = '/rental-details/:orderId';
+  static const String returnRequest = '/return/:orderId';
   static const String review = '/review/:orderId';
   static const String support = '/support';
   static const String myTickets = '/my-tickets';
@@ -136,6 +140,8 @@ abstract final class AppRoutes {
     payment,
     confirmation,
     tracking,
+    rentalDetails,
+    returnRequest,
     chatDetail,
     productDetails,
     productNotAvailable,
@@ -640,6 +646,18 @@ final GoRouter appRouter = GoRouter(
       path: AppRoutes.tracking,
       builder: (context, state) => DeliveryTrackingScreen(
         orderId: state.pathParameters['orderId'] ?? '%23RLX-8492',
+      ),
+    ),
+    GoRoute(
+      path: AppRoutes.rentalDetails,
+      builder: (context, state) => RentalDetailsScreen(
+        orderId: state.pathParameters['orderId'] ?? '',
+      ),
+    ),
+    GoRoute(
+      path: AppRoutes.returnRequest,
+      builder: (context, state) => ReturnRequestScreen(
+        orderId: state.pathParameters['orderId'] ?? '',
       ),
     ),
     GoRoute(

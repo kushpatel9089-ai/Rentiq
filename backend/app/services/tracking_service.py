@@ -3,7 +3,7 @@ from datetime import datetime, timedelta, timezone
 from typing import Any, Dict, List, Optional, Tuple
 
 from app.core.config import get_settings
-from app.services.notifications_service import create_and_push_notification
+from app.services.notifications_service import notify
 from app.services.store import store
 
 
@@ -291,32 +291,90 @@ def apply_lazy_tracking_advance(
 
     if send_notifications and events:
         user_id = str(booking.get("userId", ""))
+        provider_id = str(booking.get("providerId", ""))
         order_code = str(booking.get("orderCode", f"#{booking_id}"))
-        title_map = {
-            "qr_verified": ("Quality Check Passed", f"Order {order_code} passed quality inspection."),
-            "out_for_delivery": ("Out for Delivery", f"Order {order_code} is on the way!"),
-            "in_use": ("Delivered", f"Order {order_code} has been delivered. Enjoy your rental!"),
+        product_title = str(booking.get("productTitle", "Rental"))
+        event_map = {
+            "qr_verified": "quality_check_completed",
+            "out_for_delivery": "out_for_delivery",
+            "in_use": "delivered",
         }
         for ev in events:
-            t, body = title_map.get(ev, ("Order Update", f"Order {order_code} updated."))
+            ev_type = event_map.get(ev, "provider_stage_changed")
             try:
-                create_and_push_notification(
-                    recipient_uid=user_id,
+                notify(
+                    user_id,
+                    ev_type,
+                    data={"orderCode": order_code, "productTitle": product_title, "status": ev},
                     target_role="user",
-                    category="delivery",
-                    title=t,
-                    body=body,
+                    booking_id=booking_id,
                     target_route=f"/tracking/{booking_id}",
-                    ref_id=booking_id,
                 )
+                if provider_id:
+                    notify(
+                        provider_id,
+                        "provider_stage_changed",
+                        data={"orderCode": order_code, "productTitle": product_title, "status": ev.replace("_", " ").title()},
+                        target_role="provider",
+                        booking_id=booking_id,
+                        dedupe_key=f"{booking_id}:provider_stage_{ev}:{provider_id}",
+                        target_route="/provider-orders",
+                    )
             except Exception:
                 pass
 
     return updated
 
 
+def send_return_reminders(*, now_dt: Optional[datetime] = None) -> Dict[str, int]:
+    """Idempotent scheduler task firing due_in_1_day, due_today, and overdue notices once."""
+    now = (now_dt or datetime.now(timezone.utc)).astimezone(timezone.utc)
+    today_date = now.date()
+    sent = 0
+    overdue_marked = 0
+
+    for booking in store.list_collection("bookings"):
+        stage = str(booking.get("stage", "")).lower()
+        if stage not in ("in_use", "overdue"):
+            continue
+        end_dt = _parse_iso(booking.get("endDateIso") or booking.get("endDate"))
+        if end_dt is None:
+            continue
+        days_left = (end_dt.date() - today_date).days
+        b_id = str(booking.get("id", ""))
+        user_id = str(booking.get("userId", ""))
+        provider_id = str(booking.get("providerId", ""))
+        order_code = str(booking.get("orderCode", f"#{b_id}"))
+        product_title = str(booking.get("productTitle", "Rental"))
+        date_str = end_dt.strftime("%d %b %Y")
+        data = {"orderCode": order_code, "productTitle": product_title, "date": date_str}
+
+        if days_left == 1 and user_id:
+            res = notify(user_id, "return_due_in_1_day", data=data, target_role="user", booking_id=b_id)
+            if not res.get("deduplicated"):
+                sent += 1
+        elif days_left == 0 and user_id:
+            res = notify(user_id, "return_due_today", data=data, target_role="user", booking_id=b_id)
+            if not res.get("deduplicated"):
+                sent += 1
+        elif days_left < 0:
+            if stage != "overdue" and b_id:
+                store.update_doc("bookings", b_id, {"stage": "overdue", "updatedAt": now.isoformat()})
+                overdue_marked += 1
+            if user_id:
+                res = notify(user_id, "return_overdue", data=data, target_role="user", booking_id=b_id)
+                if not res.get("deduplicated"):
+                    sent += 1
+            if provider_id:
+                res_p = notify(provider_id, "provider_return_overdue", data=data, target_role="provider", booking_id=b_id)
+                if not res_p.get("deduplicated"):
+                    sent += 1
+
+    return {"remindersSent": sent, "overdueMarked": overdue_marked}
+
+
 def advance_all_active_bookings() -> Dict[str, Any]:
-    """Batch processor invoked by Render scheduled cron endpoint."""
+    """Batch processor invoked by Render scheduled `/jobs/tick` endpoint."""
     all_bookings = store.list_collection("bookings")
     checked = 0
     advanced = 0
@@ -329,4 +387,10 @@ def advance_all_active_bookings() -> Dict[str, Any]:
         if events:
             apply_lazy_tracking_advance(booking, send_notifications=True)
             advanced += 1
-    return {"checked": checked, "advanced": advanced, "fastTestMode": bool(get_settings().tracking_fast_test_mode)}
+    reminders = send_return_reminders()
+    return {
+        "checked": checked,
+        "advanced": advanced,
+        **reminders,
+        "fastTestMode": bool(get_settings().tracking_fast_test_mode),
+    }
