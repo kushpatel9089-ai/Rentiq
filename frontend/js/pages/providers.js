@@ -188,6 +188,18 @@ function renderControlPanel(p) {
   const ifscCode = String(bank.ifscCode || bank.ifsc || '').trim();
   const upiId = String(bank.upiId || '').trim();
   const hasAnyBank = Boolean(bankAccMasked || bankName || holderName || ifscCode || upiId);
+  const missingKycFields = [
+    !gstinVal ? 'GSTIN Number' : '',
+    !bankAccMasked ? 'Bank Account' : '',
+    !bankName ? 'Bank Name' : '',
+    !holderName ? 'Account Holder' : '',
+    !ifscCode ? 'IFSC Code' : '',
+    !upiId ? 'UPI ID' : '',
+  ].filter(Boolean);
+  const canDecideKyc = missingKycFields.length === 0;
+  const missingKycTooltip = canDecideKyc
+    ? ''
+    : `Complete all provider details first. Missing: ${missingKycFields.join(', ')}`;
 
   const infoRow = (label, value, extra = '') => `
     <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;padding:3px 0;">
@@ -237,11 +249,14 @@ function renderControlPanel(p) {
           ${upiId ? infoRow('UPI ID', upiId) : ''}
         `
         : infoRow('Bank Details', 'Not added yet')}
+      ${!canDecideKyc
+        ? `<div style="margin-top:8px;padding:7px 9px;border-radius:8px;background:var(--status-pending-bg);color:var(--status-pending-text);font-size:11px;line-height:1.35;"><strong>Incomplete details:</strong> Missing ${escapeHtml(missingKycFields.join(', '))}. Approve/Reject KYC is enabled once all details are provided.</div>`
+        : ''}
     </div>
 
     <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:12px;">
-      <button type="button" class="btn btn-dark btn-sm" id="approveProviderKycBtn">✓ Approve KYC</button>
-      <button type="button" class="btn btn-outline btn-sm" id="rejectProviderKycBtn">✕ Reject KYC</button>
+      <button type="button" class="btn btn-dark btn-sm" id="approveProviderKycBtn" ${canDecideKyc ? '' : `disabled title="${escapeHtml(missingKycTooltip)}"`}>✓ Approve KYC</button>
+      <button type="button" class="btn btn-outline btn-sm" id="rejectProviderKycBtn" ${canDecideKyc ? '' : `disabled title="${escapeHtml(missingKycTooltip)}"`}>✕ Reject KYC</button>
     </div>
 
     <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:12px;">
@@ -285,6 +300,10 @@ function renderControlPanel(p) {
   }
 
   panel.querySelector('#approveProviderKycBtn').onclick = async (e) => {
+    if (!canDecideKyc) {
+      showToast(missingKycTooltip, 'error');
+      return;
+    }
     const btn = e.currentTarget;
     btn.disabled = true;
     try {
@@ -300,6 +319,10 @@ function renderControlPanel(p) {
   };
 
   panel.querySelector('#rejectProviderKycBtn').onclick = () => {
+    if (!canDecideKyc) {
+      showToast(missingKycTooltip, 'error');
+      return;
+    }
     openModal({
       title: `Reject Provider KYC — ${p.businessName}`,
       bodyHtml: `

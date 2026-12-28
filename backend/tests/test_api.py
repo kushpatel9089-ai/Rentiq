@@ -433,13 +433,34 @@ def test_chart_ranges_and_pending_admin_actions_e2e():
     assert "status=unresolved" in actions["act_disp"]["route"]
     assert "openBatch=1" in actions["act_pay"]["route"]
 
-    # 2. Provider KYC approve & reject with structured audit logs
+    # 2. Provider KYC approve & reject require complete GSTIN & bank details and write structured audit logs
     prv = store.create_doc(
         "providers",
         {"businessName": "Audit Test Rentals", "ownerName": "Test Owner", "kycStatus": "kyc_pending", "status": "pending"},
         doc_id="PRV-TEST-KYC",
     )
     try:
+        # Incomplete provider details -> MUST return 400 on both approve & reject
+        inc_app = client.post(f"/api/v1/providers/{prv['id']}/kyc-approve", headers=AUTH_HEADERS)
+        assert inc_app.status_code == 400 and "Missing" in inc_app.json()["detail"]
+        inc_rej = client.post(f"/api/v1/providers/{prv['id']}/kyc-reject", headers=AUTH_HEADERS, json={"reason": "Test"})
+        assert inc_rej.status_code == 400 and "Missing" in inc_rej.json()["detail"]
+
+        # Populate all required GSTIN & bank fields -> now approve/reject allowed
+        store.update_doc(
+            "providers",
+            prv["id"],
+            {
+                "gstin": "24AAACR0000A1Z0",
+                "bankAccount": {
+                    "accountNumberMasked": "XXXXXXXXXXXX4949",
+                    "bankName": "SBI",
+                    "holderName": "Test Owner",
+                    "ifscCode": "SBIN0073836",
+                    "upiId": "test@upi",
+                },
+            },
+        )
         rej_empty = client.post(f"/api/v1/providers/{prv['id']}/kyc-reject", headers=AUTH_HEADERS, json={"reason": ""})
         assert rej_empty.status_code == 400
         rej_ok = client.post(f"/api/v1/providers/{prv['id']}/kyc-reject", headers=AUTH_HEADERS, json={"reason": "Blurry GSTIN"})

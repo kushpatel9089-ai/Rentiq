@@ -142,8 +142,26 @@ export function mountKycReviewQueue({ mountId, target }) {
       docs = await apiFetch(`/admin/kyc/${encodeURIComponent(uid)}/docs`, { noCache: true });
     } catch (_) {}
 
+    const provRow = isProvider ? kycRows.find((x) => x.id === uid) : null;
+    const provBank = provRow?.bankAccount || provRow?.bankDetails || {};
+    const provMissing = isProvider
+      ? [
+          !String(provRow?.gstin || '').trim() ? 'GSTIN Number' : '',
+          !(String(provBank.accountNumberMasked || provBank.accountLast4 || provBank.accountNumber || '').trim()) ? 'Bank Account' : '',
+          !String(provBank.bankName || '').trim() ? 'Bank Name' : '',
+          !String(provBank.holderName || provBank.accountHolderName || '').trim() ? 'Account Holder' : '',
+          !String(provBank.ifscCode || provBank.ifsc || '').trim() ? 'IFSC Code' : '',
+          !String(provBank.upiId || '').trim() ? 'UPI ID' : '',
+        ].filter(Boolean)
+      : [];
+
     const docsHtml = isProvider
-      ? `<p style="font-size:12.5px;">Reviewing provider KYC &amp; GSTIN verification for <strong>${escapeHtml(name)}</strong>.</p>`
+      ? `
+        <p style="font-size:12.5px;margin-bottom:8px;">Reviewing provider KYC &amp; GSTIN verification for <strong>${escapeHtml(name)}</strong>.</p>
+        ${provMissing.length
+          ? `<div style="padding:8px 10px;border-radius:8px;background:var(--status-pending-bg);color:var(--status-pending-text);font-size:11.5px;margin-bottom:10px;"><strong>Incomplete provider details:</strong> Missing ${escapeHtml(provMissing.join(', '))}. Approve/Reject KYC is disabled until all details are provided.</div>`
+          : ''}
+      `
       : `
         <div style="font-size:12.5px;margin-bottom:10px;">
           <strong>Aadhaar Last 4 Digits:</strong> ${escapeHtml(docs.aadhaarLast4 || 'Not provided')}
@@ -191,6 +209,10 @@ export function mountKycReviewQueue({ mountId, target }) {
           </div>
         `,
         onConfirm: async (modal) => {
+          if (isProvider && provMissing.length) {
+            showToast(`Missing provider details: ${provMissing.join(', ')}`, 'error');
+            return false;
+          }
           const approved = modal.querySelector('#kycDecisionSelect').value === 'approve';
           const reason = modal.querySelector('#kycReasonInput').value.trim();
           if (!approved && !reason) {
@@ -210,6 +232,13 @@ export function mountKycReviewQueue({ mountId, target }) {
     }
 
     setTimeout(() => {
+      if (!isLocked && isProvider && provMissing.length) {
+        const confirmBtn = document.getElementById('modalConfirmBtn');
+        if (confirmBtn) {
+          confirmBtn.disabled = true;
+          confirmBtn.title = `Missing: ${provMissing.join(', ')}`;
+        }
+      }
       document.querySelectorAll('.kyc-zoom-img').forEach((im) => {
         im.onclick = () => openDocViewer({ title: im.dataset.title, url: im.dataset.url });
       });

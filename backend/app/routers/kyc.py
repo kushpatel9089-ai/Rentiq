@@ -131,9 +131,17 @@ def decide_kyc(
     actor = str(admin.get("email") or admin.get("uid") or "admin")
     admin_uid = str(admin.get("uid") or actor)
     if payload.target == "provider":
+        from app.routers.providers import missing_provider_kyc_fields
+
         existing_prov = store.get_doc("providers", uid)
         if not existing_prov:
             raise HTTPException(status_code=404, detail="Provider not found")
+        missing = missing_provider_kyc_fields(existing_prov)
+        if missing:
+            raise HTTPException(
+                status_code=400,
+                detail=f"All provider details are required before approving or rejecting KYC. Missing: {', '.join(missing)}.",
+            )
         prev_status = str(existing_prov.get("kycStatus", existing_prov.get("status", "pending")))
         updates = (
             {

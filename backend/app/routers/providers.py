@@ -11,6 +11,34 @@ from app.services.store import now_iso, paginate_items, store
 router = APIRouter(prefix="/providers", tags=["Providers"])
 
 
+def missing_provider_kyc_fields(provider: Dict) -> list[str]:
+    """Return labels of required GSTIN & bank fields missing on a provider document."""
+    bank = provider.get("bankAccount") or provider.get("bankDetails") or {}
+    if not isinstance(bank, dict):
+        bank = {}
+    missing: list[str] = []
+    if not str(provider.get("gstin") or "").strip():
+        missing.append("GSTIN Number")
+    acc = (
+        str(bank.get("accountNumberMasked") or "").strip()
+        or str(bank.get("accountLast4") or "").strip()
+        or str(bank.get("accountNumber") or "").strip()
+    )
+    if not acc:
+        missing.append("Bank Account")
+    if not str(bank.get("bankName") or "").strip():
+        missing.append("Bank Name")
+    holder = str(bank.get("holderName") or bank.get("accountHolderName") or "").strip()
+    if not holder:
+        missing.append("Account Holder")
+    ifsc = str(bank.get("ifscCode") or bank.get("ifsc") or "").strip()
+    if not ifsc:
+        missing.append("IFSC Code")
+    if not str(bank.get("upiId") or "").strip():
+        missing.append("UPI ID")
+    return missing
+
+
 @router.get("")
 def list_providers(
     tab: str = Query(default="all"),
@@ -185,6 +213,12 @@ def approve_provider_kyc(provider_id: str, admin: Dict = Depends(require_roles([
     existing = store.get_doc("providers", provider_id)
     if not existing:
         raise HTTPException(status_code=404, detail="Provider not found")
+    missing = missing_provider_kyc_fields(existing)
+    if missing:
+        raise HTTPException(
+            status_code=400,
+            detail=f"All provider details are required before approving KYC. Missing: {', '.join(missing)}.",
+        )
     prev_status = str(existing.get("kycStatus", existing.get("status", "pending")))
     ts = now_iso()
     actor = str(admin.get("email") or admin.get("uid") or "admin")
@@ -227,6 +261,12 @@ def reject_provider_kyc(
     existing = store.get_doc("providers", provider_id)
     if not existing:
         raise HTTPException(status_code=404, detail="Provider not found")
+    missing = missing_provider_kyc_fields(existing)
+    if missing:
+        raise HTTPException(
+            status_code=400,
+            detail=f"All provider details are required before rejecting KYC. Missing: {', '.join(missing)}.",
+        )
     reason = str((payload or {}).get("reason", "")).strip()
     if not reason:
         raise HTTPException(status_code=400, detail="Rejection reason is required.")
