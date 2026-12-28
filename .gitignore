@@ -82,3 +82,4 @@ playwright-report/
 test-results/
 tests/playwright/screenshots/
 backend/tools/.image-cache/
+admin-login/dist/

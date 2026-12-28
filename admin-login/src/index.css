@@ -1,0 +1,207 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  html,
+  body,
+  #root {
+    min-height: 100%;
+    margin: 0;
+    font-family: 'Plus Jakarta Sans', 'Inter', system-ui, -apple-system, sans-serif;
+  }
+
+  * {
+    box-sizing: border-box;
+  }
+
+  @media (min-width: 768px) {
+    html,
+    body,
+    #root {
+      background-color: #05060F;
+      color: #FFFFFF;
+    }
+  }
+
+  @media (max-width: 767px) {
+    html,
+    body,
+    #root {
+      background-color: #F4F6FB;
+      color: #0F172A;
+    }
+  }
+}
+
+/* Slow-moving aurora wave curtains */
+.aurora-wave-1 {
+  animation: aurora-flow-1 22s ease-in-out infinite alternate;
+}
+
+.aurora-wave-2 {
+  animation: aurora-flow-2 27s ease-in-out infinite alternate;
+}
+
+.aurora-wave-3 {
+  animation: aurora-flow-3 19s ease-in-out infinite alternate;
+}
+
+.aurora-wave-lime {
+  animation: aurora-flow-lime 24s ease-in-out infinite alternate;
+}
+
+@keyframes aurora-flow-1 {
+  0% { transform: translate3d(-6%, -4%, 0) rotate(-6deg) scale(1.02); opacity: 0.56; }
+  50% { transform: translate3d(5%, 3%, 0) rotate(2deg) scale(1.12); opacity: 0.72; }
+  100% { transform: translate3d(10%, -2%, 0) rotate(-3deg) scale(1.06); opacity: 0.52; }
+}
+
+@keyframes aurora-flow-2 {
+  0% { transform: translate3d(6%, 5%, 0) rotate(5deg) scale(1.05); opacity: 0.5; }
+  50% { transform: translate3d(-4%, -4%, 0) rotate(-4deg) scale(1.15); opacity: 0.68; }
+  100% { transform: translate3d(-9%, 2%, 0) rotate(3deg) scale(1.02); opacity: 0.48; }
+}
+
+@keyframes aurora-flow-3 {
+  0% { transform: translate3d(-4%, 6%, 0) rotate(-3deg) scale(1); opacity: 0.42; }
+  50% { transform: translate3d(7%, -3%, 0) rotate(4deg) scale(1.14); opacity: 0.62; }
+  100% { transform: translate3d(2%, 5%, 0) rotate(-1deg) scale(1.06); opacity: 0.38; }
+}
+
+@keyframes aurora-flow-lime {
+  0% { transform: translate3d(0%, 0%, 0) scale(0.95); opacity: 0.22; }
+  50% { transform: translate3d(-5%, -4%, 0) scale(1.1); opacity: 0.34; }
+  100% { transform: translate3d(6%, 3%, 0) scale(1.0); opacity: 0.2; }
+}
+
+/* Animated luxury gradient text for "Better" */
+.aurora-gradient-text {
+  background: linear-gradient(
+    90deg,
+    #8B5CF6 0%,
+    #3B82F6 26%,
+    #22D3EE 52%,
+    #C6F432 76%,
+    #8B5CF6 100%
+  );
+  background-size: 240% 100%;
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  animation: aurora-text-shift 7.5s linear infinite;
+}
+
+@keyframes aurora-text-shift {
+  0% { background-position: 0% 50%; }
+  100% { background-position: 240% 50%; }
+}
+
+@layer utilities {
+  /* Frosted aurora glass panel with thin luminous edge */
+  .aurora-glass-panel {
+    background: linear-gradient(
+      145deg,
+      rgba(16, 20, 44, 0.62) 0%,
+      rgba(8, 11, 26, 0.72) 55%,
+      rgba(12, 16, 36, 0.78) 100%
+    );
+    backdrop-filter: blur(22px) saturate(140%);
+    -webkit-backdrop-filter: blur(22px) saturate(140%);
+  }
+
+  .aurora-glass-border-glow {
+    background: linear-gradient(
+      135deg,
+      rgba(139, 92, 246, 0.72) 0%,
+      rgba(59, 130, 246, 0.42) 32%,
+      rgba(34, 211, 238, 0.62) 68%,
+      rgba(198, 244, 50, 0.46) 100%
+    );
+  }
+}
+
+.aurora-glass-chip {
+  background: linear-gradient(
+    145deg,
+    rgba(22, 26, 54, 0.68) 0%,
+    rgba(11, 14, 32, 0.78) 100%
+  );
+  backdrop-filter: blur(18px) saturate(140%);
+  -webkit-backdrop-filter: blur(18px) saturate(140%);
+  border: 1px solid rgba(255, 255, 255, 0.14);
+}
+
+/* Button shine sweep on hover */
+.shine-sweep-btn::after {
+  content: '';
+  position: absolute;
+  top: -20%;
+  left: -130%;
+  width: 65%;
+  height: 140%;
+  background: linear-gradient(
+    108deg,
+    transparent 0%,
+    rgba(255, 255, 255, 0.06) 35%,
+    rgba(255, 255, 255, 0.34) 50%,
+    rgba(198, 244, 50, 0.14) 58%,
+    transparent 100%
+  );
+  transform: skewX(-18deg);
+  transition: left 0.72s cubic-bezier(0.22, 1, 0.36, 1);
+  pointer-events: none;
+}
+
+.shine-sweep-btn:hover:not(:disabled)::after {
+  left: 165%;
+}
+
+/* Autofill styling matching desktop dark glass vs mobile light form */
+@media (min-width: 768px) {
+  .aurora-input:-webkit-autofill,
+  .aurora-input:-webkit-autofill:hover,
+  .aurora-input:-webkit-autofill:focus {
+    -webkit-text-fill-color: #FFFFFF;
+    -webkit-box-shadow: 0 0 0 1000px rgba(10, 14, 32, 0.96) inset;
+    transition: background-color 9999s ease-in-out 0s;
+  }
+}
+
+@media (max-width: 767px) {
+  .aurora-input:-webkit-autofill,
+  .aurora-input:-webkit-autofill:hover,
+  .aurora-input:-webkit-autofill:focus {
+    -webkit-text-fill-color: #0F172A;
+    -webkit-box-shadow: 0 0 0 1000px #FFFFFF inset;
+    transition: background-color 9999s ease-in-out 0s;
+  }
+}
+
+/* Keyboard accessible focus ring */
+.focus-ring-aurora:focus-visible {
+  outline: 2px solid #22D3EE;
+  outline-offset: 2px;
+}
+
+/* Subtle dot field on dark background */
+.aurora-star-grid {
+  background-image: radial-gradient(rgba(255, 255, 255, 0.22) 1px, transparent 1px);
+  background-size: 46px 46px;
+  mask-image: radial-gradient(ellipse 90% 80% at 50% 50%, rgba(0, 0, 0, 0.5) 0%, transparent 100%);
+  -webkit-mask-image: radial-gradient(ellipse 90% 80% at 50% 50%, rgba(0, 0, 0, 0.5) 0%, transparent 100%);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .aurora-wave-1,
+  .aurora-wave-2,
+  .aurora-wave-3,
+  .aurora-wave-lime,
+  .aurora-gradient-text {
+    animation: none !important;
+  }
+
+  .shine-sweep-btn::after {
+    display: none;
+  }
+}
