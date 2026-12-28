@@ -261,6 +261,7 @@ def update_my_provider_profile(payload: ProviderProfileMeUpdate, user: Dict = De
             updates["kycSubmittedOnce"] = True
             updates["kycSubmittedAt"] = provider.get("kycSubmittedAt") or now
             updates["kycRejectedReason"] = ""
+            updates["kycRejectedAt"] = ""
             updates["kycHistory"] = history
 
     if "pickupZone" in updates and updates["pickupZone"]:
@@ -276,6 +277,8 @@ def update_my_provider_profile(payload: ProviderProfileMeUpdate, user: Dict = De
         user_updates["avatar"] = updates["avatarUrl"]
     if "kycStatus" in updates:
         user_updates["kycStatus"] = "pending"
+        user_updates["kycRejectedReason"] = ""
+        user_updates["kycRejectedAt"] = ""
     if len(user_updates) > 1:
         store.update_doc("users", uid, user_updates)
 

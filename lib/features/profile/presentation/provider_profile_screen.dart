@@ -279,6 +279,72 @@ class ProviderProfileScreen extends ConsumerWidget {
                     ),
                   ),
                   const SizedBox(height: 14),
+                  if (profile.isKycRejected) ...[
+                    Material(
+                      color: AppColors.dangerSoft,
+                      borderRadius: AppRadius.brLg,
+                      child: InkWell(
+                        borderRadius: AppRadius.brLg,
+                        onTap: () =>
+                            context.push(AppRoutes.providerBusinessDetails),
+                        child: Container(
+                          width: double.infinity,
+                          padding: const EdgeInsets.all(14),
+                          decoration: BoxDecoration(
+                            borderRadius: AppRadius.brLg,
+                            border: Border.all(
+                              color: AppColors.dangerRed.withValues(alpha: 0.35),
+                            ),
+                          ),
+                          child: Row(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              const Icon(
+                                Icons.error_outline_rounded,
+                                color: AppColors.dangerRed,
+                                size: 22,
+                              ),
+                              const SizedBox(width: 10),
+                              Expanded(
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    Text(
+                                      'KYC Rejected — Action Required',
+                                      style: AppTextStyles.cardTitle.copyWith(
+                                        color: AppColors.dangerRed,
+                                      ),
+                                    ),
+                                    const SizedBox(height: 4),
+                                    Text(
+                                      profile.kycRejectedReason.trim().isNotEmpty
+                                          ? 'Reason: ${profile.kycRejectedReason.trim()}'
+                                          : 'Please review your GSTIN and bank details and resubmit.',
+                                      style: AppTextStyles.caption.copyWith(
+                                        color: AppColors.dangerRed,
+                                        height: 1.35,
+                                      ),
+                                    ),
+                                    const SizedBox(height: 6),
+                                    Text(
+                                      'Tap to update & resubmit →',
+                                      style: AppTextStyles.caption.copyWith(
+                                        color: AppColors.dangerRed,
+                                        fontVariations: const [
+                                          FontVariation('wght', 700),
+                                        ],
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
+                    ),
+                    const SizedBox(height: 14),
+                  ],
                   Container(
                     decoration: BoxDecoration(
                       color: AppColors.surface,

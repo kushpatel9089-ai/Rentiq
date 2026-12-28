@@ -539,7 +539,14 @@ def test_provider_one_time_kyc_lifecycle():
         )
         assert dup.status_code == 409
 
-        # 3) Admin rejects -> status becomes rejected with reason
+        # 3) Admin rejects without reason -> 400; with reason -> rejected + notification route
+        rej_empty = client.patch(
+            "/api/v1/admin/kyc/PRV-001",
+            headers=ADMIN_HEADERS,
+            json={"target": "provider", "approved": False, "reason": "   "},
+        )
+        assert rej_empty.status_code == 400
+
         rej = client.post(
             "/api/v1/providers/PRV-001/kyc-reject",
             headers=ADMIN_HEADERS,
@@ -548,6 +555,7 @@ def test_provider_one_time_kyc_lifecycle():
         assert rej.status_code == 200
         assert rej.json()["kycStatus"] == "rejected"
         assert rej.json()["kycRejectedReason"] == "GSTIN certificate unclear"
+        assert bool(rej.json().get("kycRejectedAt"))
 
         # 4) Resubmission after rejection IS allowed -> back to kyc_pending
         resub = client.patch(

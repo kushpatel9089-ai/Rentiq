@@ -209,13 +209,20 @@ function renderControlPanel(p) {
     !upiId ? 'UPI ID' : '',
   ].filter(Boolean);
   const kycStatusLower = String(p.kycStatus || '').trim().toLowerCase();
-  const isKycLocked = ['verified', 'gstin_verified', 'approved'].includes(kycStatusLower);
-  const canDecideKyc = !isKycLocked && missingKycFields.length === 0;
-  const missingKycTooltip = isKycLocked
+  const isKycApproved = ['verified', 'gstin_verified', 'approved'].includes(kycStatusLower);
+  const isKycPending = ['pending', 'kyc_pending', 'pending_kyc', 'under_review'].includes(kycStatusLower);
+  const isKycRejected = kycStatusLower === 'rejected';
+  const kycRejectedReason = String(p.kycRejectedReason || '').trim();
+  const canDecideKyc = isKycPending && missingKycFields.length === 0;
+  const missingKycTooltip = isKycApproved
     ? 'KYC is already approved and permanently locked.'
-    : (canDecideKyc
-      ? ''
-      : `Complete all provider details first. Missing: ${missingKycFields.join(', ')}`);
+    : (isKycRejected
+      ? 'KYC was rejected. Waiting for provider corrections & resubmission.'
+      : (!isKycPending
+        ? 'Waiting for provider to submit KYC details.'
+        : (canDecideKyc
+          ? ''
+          : `Complete all provider details first. Missing: ${missingKycFields.join(', ')}`)));
 
   const infoRow = (label, value, extra = '') => `
     <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;padding:3px 0;">
@@ -265,17 +272,27 @@ function renderControlPanel(p) {
           ${upiId ? infoRow('UPI ID', upiId) : ''}
         `
         : infoRow('Bank Details', 'Not added yet')}
-      ${isKycLocked
-        ? `<div style="margin-top:8px;padding:7px 9px;border-radius:8px;background:var(--accent-mint-soft);color:var(--accent-mint-text);font-size:11px;font-weight:600;line-height:1.35;">✓ KYC Approved &amp; Permanently Locked — One-time verification is complete.</div>`
-        : (!canDecideKyc
-          ? `<div style="margin-top:8px;padding:7px 9px;border-radius:8px;background:var(--status-pending-bg);color:var(--status-pending-text);font-size:11px;line-height:1.35;"><strong>Incomplete details:</strong> Missing ${escapeHtml(missingKycFields.join(', '))}. Approve/Reject KYC is enabled once all details are provided.</div>`
-          : '')}
+      ${isKycApproved
+        ? `<div style="margin-top:8px;padding:8px 10px;border-radius:8px;background:var(--accent-mint-soft);color:var(--accent-mint-text);font-size:11.5px;font-weight:700;line-height:1.35;">✓ KYC Approved &amp; Permanently Locked</div>`
+        : (isKycRejected
+          ? `<div style="margin-top:8px;padding:8px 10px;border-radius:8px;background:var(--status-rejected-bg);color:var(--status-rejected-text);font-size:11.5px;line-height:1.4;">
+              <div style="font-weight:700;margin-bottom:2px;">KYC Rejected</div>
+              <div><strong>Reason:</strong> ${escapeHtml(kycRejectedReason || 'No rejection reason recorded.')}</div>
+              <div style="margin-top:3px;opacity:0.9;">Provider can correct the details and resubmit for review.</div>
+            </div>`
+          : (isKycPending && !canDecideKyc
+            ? `<div style="margin-top:8px;padding:7px 9px;border-radius:8px;background:var(--status-pending-bg);color:var(--status-pending-text);font-size:11px;line-height:1.35;"><strong>Incomplete details:</strong> Missing ${escapeHtml(missingKycFields.join(', '))}. Approve/Reject KYC is enabled once all details are provided.</div>`
+            : (!isKycPending
+              ? `<div style="margin-top:8px;padding:7px 9px;border-radius:8px;background:var(--bg-card);border:1px solid var(--border-subtle);color:var(--text-secondary);font-size:11px;line-height:1.35;">Waiting for provider to submit KYC details.</div>`
+              : '')))}
     </div>
 
-    <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:10px;">
-      <button type="button" class="btn btn-dark btn-sm" id="approveProviderKycBtn" ${canDecideKyc ? '' : `disabled title="${escapeHtml(missingKycTooltip)}"`}>${isKycLocked ? '✓ Approved' : '✓ Approve KYC'}</button>
-      <button type="button" class="btn btn-outline btn-sm" id="rejectProviderKycBtn" ${canDecideKyc ? '' : `disabled title="${escapeHtml(missingKycTooltip)}"`}>✕ Reject KYC</button>
-    </div>
+    ${isKycPending
+      ? `<div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:10px;">
+          <button type="button" class="btn btn-dark btn-sm" id="approveProviderKycBtn" ${canDecideKyc ? '' : `disabled title="${escapeHtml(missingKycTooltip)}"`}>✓ Approve KYC</button>
+          <button type="button" class="btn btn-outline btn-sm" id="rejectProviderKycBtn" ${canDecideKyc ? '' : `disabled title="${escapeHtml(missingKycTooltip)}"`}>✕ Reject KYC</button>
+        </div>`
+      : ''}
 
     <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:8px;">
       <span style="font-size:12.5px;font-weight:500;">Custom Commission Rate</span>
@@ -317,63 +334,69 @@ function renderControlPanel(p) {
     };
   }
 
-  panel.querySelector('#approveProviderKycBtn').onclick = async (e) => {
-    if (!canDecideKyc) {
-      showToast(missingKycTooltip, 'error');
-      return;
-    }
-    const btn = e.currentTarget;
-    btn.disabled = true;
-    try {
-      const updated = await apiFetch(`/providers/${encodeURIComponent(p.id)}/kyc-approve`, { method: 'POST' });
-      Object.assign(p, updated);
-      clearApiCache();
-      await loadProviders();
-      showToast(`KYC approved for ${p.businessName}`);
-    } catch (err) {
-      showToast(err.message, 'error');
-      btn.disabled = false;
-    }
-  };
+  const approveKycBtn = panel.querySelector('#approveProviderKycBtn');
+  if (approveKycBtn) {
+    approveKycBtn.onclick = async (e) => {
+      if (!canDecideKyc) {
+        showToast(missingKycTooltip, 'error');
+        return;
+      }
+      const btn = e.currentTarget;
+      btn.disabled = true;
+      try {
+        const updated = await apiFetch(`/providers/${encodeURIComponent(p.id)}/kyc-approve`, { method: 'POST' });
+        Object.assign(p, updated);
+        clearApiCache();
+        await loadProviders();
+        showToast(`KYC approved & permanently locked for ${p.businessName}`);
+      } catch (err) {
+        showToast(err.message, 'error');
+        btn.disabled = false;
+      }
+    };
+  }
 
-  panel.querySelector('#rejectProviderKycBtn').onclick = () => {
-    if (!canDecideKyc) {
-      showToast(missingKycTooltip, 'error');
-      return;
-    }
-    openModal({
-      title: `Reject Provider KYC — ${p.businessName}`,
-      bodyHtml: `
-        <div class="form-group">
-          <label class="form-label">Rejection Reason *</label>
-          <input class="form-control" id="provKycRej" placeholder="e.g. Invalid GSTIN certificate or bank proof mismatch" required>
-        </div>
-      `,
-      confirmLabel: 'Reject KYC',
-      confirmVariant: 'btn-danger-soft',
-      onConfirm: async (modal) => {
-        const reason = modal.querySelector('#provKycRej').value.trim();
-        if (!reason) {
-          showToast('Please enter a reason', 'error');
-          return false;
-        }
-        try {
-          const updated = await apiFetch(`/providers/${encodeURIComponent(p.id)}/kyc-reject`, {
-            method: 'POST',
-            body: JSON.stringify({ reason }),
-          });
-          Object.assign(p, updated);
-          clearApiCache();
-          await loadProviders();
-          showToast(`${p.businessName} KYC rejected`);
-          return true;
-        } catch (err) {
-          showToast(err.message, 'error');
-          return false;
-        }
-      },
-    });
-  };
+  const rejectKycBtn = panel.querySelector('#rejectProviderKycBtn');
+  if (rejectKycBtn) {
+    rejectKycBtn.onclick = () => {
+      if (!canDecideKyc) {
+        showToast(missingKycTooltip, 'error');
+        return;
+      }
+      openModal({
+        title: `Reject Provider KYC — ${p.businessName}`,
+        bodyHtml: `
+          <div class="form-group">
+            <label class="form-label">Rejection Reason *</label>
+            <input class="form-control" id="provKycRej" placeholder="e.g. Invalid GSTIN certificate or bank proof mismatch" required>
+          </div>
+        `,
+        confirmLabel: 'Reject KYC',
+        confirmVariant: 'btn-danger-soft',
+        onConfirm: async (modal) => {
+          const reason = modal.querySelector('#provKycRej').value.trim();
+          if (!reason) {
+            showToast('Please enter a rejection reason', 'error');
+            return false;
+          }
+          try {
+            const updated = await apiFetch(`/providers/${encodeURIComponent(p.id)}/kyc-reject`, {
+              method: 'POST',
+              body: JSON.stringify({ reason }),
+            });
+            Object.assign(p, updated);
+            clearApiCache();
+            await loadProviders();
+            showToast(`${p.businessName} KYC rejected`);
+            return true;
+          } catch (err) {
+            showToast(err.message, 'error');
+            return false;
+          }
+        },
+      });
+    };
+  }
 
   panel.querySelector('#commMinus').onclick = () => {
     p.commissionRate = Math.max(0, (p.commissionRate ?? 12) - 1);

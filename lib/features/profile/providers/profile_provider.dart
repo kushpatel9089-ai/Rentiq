@@ -79,10 +79,26 @@ class ProfileNotifier extends Notifier<ProviderProfile> {
     if (allowGstinUpdate) {
       body['gstin'] = gstinNumber;
     }
-    await ref.read(apiClientProvider).patch(
+    final resp = await ref.read(apiClientProvider).patch(
           '/providers/me',
           body: body,
         );
+    final nextKyc = resp['kycStatus']?.toString() ?? state.kycStatus;
+    final nextBadge = switch (nextKyc.trim().toLowerCase()) {
+      'verified' || 'gstin_verified' || 'approved' => 'KYC Approved',
+      'rejected' => 'KYC Rejected',
+      'not_uploaded' || 'not_submitted' => 'KYC Not Uploaded',
+      _ => 'KYC Under Review',
+    };
+    state = state.copyWith(
+      businessName: resp['businessName']?.toString() ?? businessName,
+      ownerName: resp['ownerName']?.toString() ?? ownerName,
+      gstinNumber: resp['gstin']?.toString() ??
+          (allowGstinUpdate ? gstinNumber : state.gstinNumber),
+      kycStatus: nextKyc,
+      kycBadge: nextBadge,
+      kycRejectedReason: resp['kycRejectedReason']?.toString() ?? '',
+    );
     await ref.read(authProvider.notifier).updateProfile(
           name: ownerName,
           email: email,

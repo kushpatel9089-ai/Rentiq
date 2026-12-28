@@ -246,6 +246,7 @@ def approve_provider_kyc(provider_id: str, admin: Dict = Depends(require_roles([
         "kycStatus": "gstin_verified",
         "kycSubmittedOnce": True,
         "kycRejectedReason": "",
+        "kycRejectedAt": "",
         "kycVerifiedAt": ts,
         "kycHistory": history,
         "status": "live",
@@ -255,14 +256,14 @@ def approve_provider_kyc(provider_id: str, admin: Dict = Depends(require_roles([
     })
     owner_uid = str(existing.get("ownerUid") or provider_id)
     if store.get_doc("users", owner_uid):
-        store.update_doc("users", owner_uid, {"kycStatus": "verified", "kycVerifiedAt": ts, "updatedAt": ts})
+        store.update_doc("users", owner_uid, {"kycStatus": "verified", "kycRejectedReason": "", "kycRejectedAt": "", "kycVerifiedAt": ts, "updatedAt": ts})
     create_and_push_notification(
         recipient_uid=owner_uid,
         target_role="provider",
         category="product",
         title="Provider KYC Approved",
         body=f"{updated['businessName']} is now verified and live.",
-        target_route="/provider-profile",
+        target_route="/provider-business-details",
         ref_id=provider_id,
     )
     store.add_audit(
@@ -318,20 +319,21 @@ def reject_provider_kyc(
     updated = store.update_doc("providers", provider_id, {
         "kycStatus": "rejected",
         "kycRejectedReason": reason[:300],
+        "kycRejectedAt": ts,
         "kycHistory": history,
         "status": "paused",
         "updatedAt": ts,
     })
     owner_uid = str(existing.get("ownerUid") or provider_id)
     if store.get_doc("users", owner_uid):
-        store.update_doc("users", owner_uid, {"kycStatus": "rejected", "kycRejectedReason": reason[:300], "updatedAt": ts})
+        store.update_doc("users", owner_uid, {"kycStatus": "rejected", "kycRejectedReason": reason[:300], "kycRejectedAt": ts, "updatedAt": ts})
     create_and_push_notification(
         recipient_uid=owner_uid,
         target_role="provider",
         category="product",
         title="Provider KYC Rejected",
-        body=f"KYC update needed: {reason[:200]}",
-        target_route="/provider-profile",
+        body=f"Reason: {reason[:200]}",
+        target_route="/provider-business-details",
         ref_id=provider_id,
     )
     store.add_audit(

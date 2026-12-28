@@ -130,13 +130,11 @@ class _BusinessDetailsScreenState
                 ? Icons.schedule_rounded
                 : Icons.upload_file_outlined));
     final bannerHelper = profile.isKycApproved
-        ? 'One-time KYC is approved and permanently locked. You will not be asked to submit documents again.'
+        ? 'Your KYC verification is approved and permanently locked. You will not be asked to submit documents again.'
         : (profile.isKycPending
             ? 'Your KYC application is currently under admin review. Duplicate submissions are disabled.'
             : (profile.isKycRejected
-                ? (profile.kycRejectedReason.isNotEmpty
-                    ? 'Reason: ${profile.kycRejectedReason}. Please correct your GSTIN and resubmit.'
-                    : 'Your KYC was rejected. Please correct your GSTIN and resubmit.')
+                ? 'Please fix the issue mentioned below and resubmit your KYC details for review.'
                 : 'Submit your 15-character GSTIN once for admin verification.'));
 
     return Scaffold(
@@ -170,16 +168,19 @@ class _BusinessDetailsScreenState
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
-                            Row(
+                            Wrap(
+                              spacing: 8,
+                              runSpacing: 6,
+                              crossAxisAlignment: WrapCrossAlignment.center,
                               children: [
-                                Expanded(
-                                  child: Text(
-                                    'Verification Status',
-                                    style: AppTextStyles.cardTitle,
-                                  ),
+                                Text(
+                                  'Verification Status',
+                                  style: AppTextStyles.cardTitle,
                                 ),
                                 ProviderStatusPill(
-                                  label: profile.kycBadge,
+                                  label: profile.isKycApproved
+                                      ? 'KYC Approved & Permanently Locked'
+                                      : profile.kycBadge,
                                   backgroundColor: AppColors.surface,
                                   textColor: bannerAccent,
                                   leadingIcon: bannerIcon,
@@ -194,6 +195,46 @@ class _BusinessDetailsScreenState
                                 height: 1.35,
                               ),
                             ),
+                            if (profile.isKycRejected) ...[
+                              const SizedBox(height: 10),
+                              Container(
+                                width: double.infinity,
+                                padding: const EdgeInsets.all(10),
+                                decoration: BoxDecoration(
+                                  color: AppColors.surface,
+                                  borderRadius:
+                                      BorderRadius.circular(AppSpacing.radiusMd),
+                                  border: Border.all(
+                                    color: AppColors.dangerRed
+                                        .withValues(alpha: 0.35),
+                                  ),
+                                ),
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    Text(
+                                      'Rejection Reason',
+                                      style: AppTextStyles.caption.copyWith(
+                                        color: AppColors.dangerRed,
+                                        fontVariations: const [
+                                          FontVariation('wght', 700),
+                                        ],
+                                      ),
+                                    ),
+                                    const SizedBox(height: 3),
+                                    Text(
+                                      profile.kycRejectedReason.trim().isNotEmpty
+                                          ? profile.kycRejectedReason.trim()
+                                          : 'Your submitted KYC details need correction.',
+                                      style: AppTextStyles.bodyRegular.copyWith(
+                                        color: AppColors.textPrimary,
+                                        fontSize: 13,
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                            ],
                           ],
                         ),
                       ),
@@ -268,6 +309,9 @@ class _BusinessDetailsScreenState
                         validator: (v) {
                           if (isGstinLocked) return null;
                           final t = (v ?? '').trim();
+                          if (profile.isKycRejected && t.isEmpty) {
+                            return 'Enter your 15-character GSTIN to resubmit';
+                          }
                           if (t.isNotEmpty && t.length != 15) {
                             return 'GSTIN must be 15 alphanumeric characters';
                           }

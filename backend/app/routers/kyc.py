@@ -191,6 +191,9 @@ def decide_kyc(
                 status_code=400,
                 detail=f"All provider details are required before approving or rejecting KYC. Missing: {', '.join(missing)}.",
             )
+        reason_clean = str(payload.reason or "").strip()
+        if not payload.approved and not reason_clean:
+            raise HTTPException(status_code=400, detail="Rejection reason is required.")
         history = list(existing_prov.get("kycHistory") or [])
         history.append(
             {
@@ -198,7 +201,7 @@ def decide_kyc(
                 "status": "gstin_verified" if payload.approved else "rejected",
                 "adminId": admin_uid,
                 "adminEmail": actor,
-                "reason": "" if payload.approved else (payload.reason or "Documents need clearer upload"),
+                "reason": "" if payload.approved else reason_clean[:300],
                 "timestamp": now,
             }
         )
@@ -208,6 +211,7 @@ def decide_kyc(
                 "kycSubmittedOnce": True,
                 "status": "live",
                 "kycRejectedReason": "",
+                "kycRejectedAt": "",
                 "kycHistory": history,
                 "docs": {"gstinCert": True, "panCard": True, "bankProof": True},
                 "controls": {
@@ -222,7 +226,8 @@ def decide_kyc(
             else {
                 "kycStatus": "rejected",
                 "status": "paused",
-                "kycRejectedReason": payload.reason or "Documents need clearer upload",
+                "kycRejectedReason": reason_clean[:300],
+                "kycRejectedAt": now,
                 "kycHistory": history,
                 "updatedAt": now,
             }
@@ -235,7 +240,8 @@ def decide_kyc(
                 owner_uid,
                 {
                     "kycStatus": "verified" if payload.approved else "rejected",
-                    "kycRejectedReason": "" if payload.approved else (payload.reason or "Documents need clearer upload"),
+                    "kycRejectedReason": "" if payload.approved else reason_clean[:300],
+                    "kycRejectedAt": "" if payload.approved else now,
                     **({"kycVerifiedAt": now} if payload.approved else {}),
                     "updatedAt": now,
                 },
@@ -248,9 +254,9 @@ def decide_kyc(
             body=(
                 f"{updated.get('businessName', 'Your storefront')} is now verified and live."
                 if payload.approved
-                else f"KYC update needed: {payload.reason or 'Please re-submit clear GSTIN details.'}"
+                else f"Reason: {reason_clean[:200]}"
             ),
-            target_route="/provider-profile",
+            target_route="/provider-business-details",
             ref_id=uid,
         )
         store.add_audit(
@@ -273,6 +279,9 @@ def decide_kyc(
             status_code=409,
             detail="User KYC is already verified and permanently locked.",
         )
+    user_reason = str(payload.reason or "").strip()
+    if not payload.approved and not user_reason:
+        raise HTTPException(status_code=400, detail="Rejection reason is required.")
     new_status = "verified" if payload.approved else "rejected"
     history = list(existing_user.get("kycHistory") or [])
     history.append(
@@ -281,13 +290,14 @@ def decide_kyc(
             "status": new_status,
             "adminId": admin_uid,
             "adminEmail": actor,
-            "reason": "" if payload.approved else (payload.reason or "Verification unsuccessful"),
+            "reason": "" if payload.approved else user_reason[:300],
             "timestamp": now,
         }
     )
     user_updates = {
         "kycStatus": new_status,
-        "kycRejectedReason": "" if payload.approved else (payload.reason or "Verification unsuccessful"),
+        "kycRejectedReason": "" if payload.approved else user_reason[:300],
+        "kycRejectedAt": "" if payload.approved else now,
         "kycHistory": history,
         "updatedAt": now,
     }
