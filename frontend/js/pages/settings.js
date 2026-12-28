@@ -5,6 +5,7 @@ import { DEFAULT_PAGE_SIZE, paginateArray, renderPagination } from '../component
 import { isModalOpen, openModal } from '../components/modal.js';
 import { showToast } from '../components/toast.js';
 import { escapeHtml, formatDateIST } from '../utils/format.js';
+import { buildCityOptionsHtml, fetchActiveCities } from '../utils/validation.js';
 
 if (!requireAuth()) throw new Error('Unauthorized');
 
@@ -27,18 +28,51 @@ renderHeader({
   `,
 });
 
+const DEFAULT_MAINT_MSG =
+  'We are performing scheduled maintenance to improve Rentiq. Please try again shortly.';
+
+function updateHeaderMaintenancePill(enabled) {
+  const pill = document.querySelector('.header-left .badge, .page-header .badge, header .badge');
+  if (!pill) return;
+  if (enabled) {
+    pill.className = 'badge badge-warning';
+    pill.textContent = '• Under Maintenance';
+  } else {
+    pill.className = 'badge badge-success';
+    pill.textContent = '• All Systems Operational';
+  }
+}
+
 async function loadSettings() {
   try {
     const data = await apiFetch('/settings');
     const c = data.settings?.platformControls || {};
     const maintEl = document.getElementById('ctrlMaint');
+    const msgEl = document.getElementById('ctrlMaintMsg');
+    const hintEl = document.getElementById('ctrlMaintCharHint');
     if (maintEl) maintEl.checked = !!c.emergencyMaintenance;
+    if (msgEl) {
+      msgEl.value = c.maintenanceMessage || '';
+      if (hintEl) hintEl.textContent = `${msgEl.value.length} / 240 characters`;
+    }
+    updateHeaderMaintenancePill(!!c.emergencyMaintenance);
 
     initRealtimeSessions();
+    loadBroadcastCities();
   } catch (err) {
     showToast(err.message, 'error');
   }
 }
+
+async function loadBroadcastCities() {
+  const sel = document.getElementById('bcCityInput');
+  if (!sel) return;
+  const prev = sel.value;
+  const cities = await fetchActiveCities();
+  sel.innerHTML = buildCityOptionsHtml(cities, prev, 'Select city...');
+}
+
+window.addEventListener('rentiq:cities-updated', loadBroadcastCities);
 
 function renderSessionRows(items) {
   const tbody = document.getElementById('sessionsTableBody');
@@ -182,8 +216,10 @@ window.addEventListener('pagehide', () => {
 });
 
 function getControlsPayload() {
+  const rawMsg = (document.getElementById('ctrlMaintMsg')?.value || '').trim().slice(0, 240);
   return {
     emergencyMaintenance: Boolean(document.getElementById('ctrlMaint')?.checked),
+    maintenanceMessage: rawMsg || DEFAULT_MAINT_MSG,
   };
 }
 
@@ -203,6 +239,7 @@ async function savePlatformControls({ reload = false } = {}) {
     if (!auth) throw apiErr;
     const { getFirestore, doc, setDoc } = await import('https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js');
     const db = getFirestore(auth.app);
+    const now = new Date().toISOString();
     await setDoc(
       doc(db, 'settings', 'global'),
       {
@@ -212,26 +249,88 @@ async function savePlatformControls({ reload = false } = {}) {
       },
       { merge: true }
     );
+    await setDoc(
+      doc(db, 'app_config', 'public'),
+      {
+        emergencyMaintenance: payload.emergencyMaintenance,
+        maintenanceMessage: payload.maintenanceMessage,
+        updatedAt: now,
+      },
+      { merge: true }
+    );
   }
-  showToast('Global platform controls saved');
+  updateHeaderMaintenancePill(payload.emergencyMaintenance);
+  showToast(
+    payload.emergencyMaintenance
+      ? 'Maintenance Mode enabled'
+      : 'Global platform controls saved'
+  );
   if (reload) loadSettings();
 }
 
-['ctrlMaint'].forEach((id) => {
-  const el = document.getElementById(id);
-  if (!el) return;
-  el.addEventListener('change', async () => {
-    const prev = el.type === 'checkbox' ? !el.checked : el.dataset.prevValue;
+const maintToggle = document.getElementById('ctrlMaint');
+if (maintToggle) {
+  maintToggle.addEventListener('change', async () => {
+    const turningOn = maintToggle.checked;
+    if (turningOn) {
+      // Revert visual switch until admin confirms in modal.
+      maintToggle.checked = false;
+      let confirmed = false;
+      const previewMsg = (document.getElementById('ctrlMaintMsg')?.value || '').trim() || DEFAULT_MAINT_MSG;
+      openModal({
+        title: 'Enable Maintenance Mode?',
+        bodyHtml: `
+          <p style="margin-bottom:10px;">Turning Maintenance Mode <strong>ON</strong> will immediately show a full-screen <em>Under Maintenance</em> page to all User and Provider apps, and pause new bookings, extensions, payment orders, and withdrawals.</p>
+          <div style="background:var(--bg-input);border:1px solid var(--border-subtle);border-radius:10px;padding:10px 12px;font-size:12.5px;">
+            <strong>Message shown:</strong> ${escapeHtml(previewMsg)}
+          </div>
+          <p class="ctrl-sub" style="margin-top:10px;">In-flight payment callbacks and the Admin Panel will keep working so you can turn it off anytime.</p>
+        `,
+        confirmLabel: 'Turn On Maintenance',
+        confirmVariant: 'btn-danger-soft',
+        onConfirm: async () => {
+          confirmed = true;
+          maintToggle.checked = true;
+          try {
+            await savePlatformControls({ reload: false });
+            return true;
+          } catch (err) {
+            maintToggle.checked = false;
+            showToast(err.message || 'Failed to enable Maintenance Mode', 'error');
+            return false;
+          }
+        },
+      });
+      // Keep unchecked if cancelled (no-op since we already reverted).
+      void confirmed;
+      return;
+    }
+
     try {
       await savePlatformControls({ reload: false });
-      if (el.type !== 'checkbox') el.dataset.prevValue = el.value;
     } catch (err) {
-      if (el.type === 'checkbox') el.checked = prev;
-      else if (prev !== undefined) el.value = prev;
-      showToast(err.message || 'Failed to save control', 'error');
+      maintToggle.checked = true;
+      showToast(err.message || 'Failed to disable Maintenance Mode', 'error');
     }
   });
-  if (el.type !== 'checkbox') el.dataset.prevValue = el.value;
+}
+
+const maintMsgInput = document.getElementById('ctrlMaintMsg');
+const maintCharHint = document.getElementById('ctrlMaintCharHint');
+maintMsgInput?.addEventListener('input', () => {
+  if (maintCharHint) maintCharHint.textContent = `${maintMsgInput.value.length} / 240 characters`;
+});
+
+document.getElementById('saveMaintMsgBtn')?.addEventListener('click', async (e) => {
+  const btn = e.currentTarget;
+  btn.disabled = true;
+  try {
+    await savePlatformControls({ reload: false });
+  } catch (err) {
+    showToast(err.message || 'Failed to save message', 'error');
+  } finally {
+    btn.disabled = false;
+  }
 });
 
 document.getElementById('saveAllBtn').onclick = async (e) => {
@@ -264,7 +363,7 @@ async function dispatchBroadcast(scheduleAt = null) {
     return false;
   }
   if (audience === 'city' && !city) {
-    showToast('Please enter a target city', 'error');
+    showToast('Please select a target city', 'error');
     return false;
   }
   const sendBtn = document.getElementById('sendBroadcastBtn');

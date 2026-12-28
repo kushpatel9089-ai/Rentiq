@@ -82,6 +82,8 @@ def list_providers(
 
 @router.post("")
 def onboard_provider(payload: ProviderCreate, _admin: Dict = Depends(require_roles(["kyc_officer"]))):
+    if payload.city:
+        store.assert_valid_city(payload.city)
     provider = store.create_doc("providers", {
         **payload.model_dump(),
         "kycStatus": "kyc_pending",
@@ -106,6 +108,8 @@ def update_provider_controls(
         raise HTTPException(status_code=404, detail="Provider not found")
 
     updates = {k: v for k, v in payload.model_dump().items() if v is not None}
+    if "city" in updates and updates["city"]:
+        store.assert_valid_city(updates["city"])
     if "email" in updates:
         for p in store.list_collection("providers"):
             if p.get("id") != provider_id and str(p.get("email", "")).lower() == str(updates["email"]).lower():
@@ -213,26 +217,47 @@ def approve_provider_kyc(provider_id: str, admin: Dict = Depends(require_roles([
     existing = store.get_doc("providers", provider_id)
     if not existing:
         raise HTTPException(status_code=404, detail="Provider not found")
+    prev_status = str(existing.get("kycStatus", existing.get("status", "pending"))).strip().lower()
+    if prev_status in ("verified", "gstin_verified", "approved"):
+        raise HTTPException(
+            status_code=409,
+            detail="Provider KYC is already approved and permanently locked.",
+        )
     missing = missing_provider_kyc_fields(existing)
     if missing:
         raise HTTPException(
             status_code=400,
             detail=f"All provider details are required before approving KYC. Missing: {', '.join(missing)}.",
         )
-    prev_status = str(existing.get("kycStatus", existing.get("status", "pending")))
     ts = now_iso()
     actor = str(admin.get("email") or admin.get("uid") or "admin")
+    admin_uid = str(admin.get("uid") or actor)
+    history = list(existing.get("kycHistory") or [])
+    history.append(
+        {
+            "action": "approved",
+            "status": "gstin_verified",
+            "adminId": admin_uid,
+            "adminEmail": actor,
+            "timestamp": ts,
+        }
+    )
     updated = store.update_doc("providers", provider_id, {
         "kycStatus": "gstin_verified",
+        "kycSubmittedOnce": True,
         "kycRejectedReason": "",
         "kycVerifiedAt": ts,
+        "kycHistory": history,
         "status": "live",
         "docs": {"gstinCert": True, "panCard": True, "bankProof": True},
         "controls": {"storefrontLive": True, "autoApproveListings": True, "featuredPartner": False, "payoutsEnabled": True},
         "updatedAt": ts,
     })
+    owner_uid = str(existing.get("ownerUid") or provider_id)
+    if store.get_doc("users", owner_uid):
+        store.update_doc("users", owner_uid, {"kycStatus": "verified", "kycVerifiedAt": ts, "updatedAt": ts})
     create_and_push_notification(
-        recipient_uid=str(existing.get("ownerUid") or provider_id),
+        recipient_uid=owner_uid,
         target_role="provider",
         category="product",
         title="Provider KYC Approved",
@@ -242,7 +267,7 @@ def approve_provider_kyc(provider_id: str, admin: Dict = Depends(require_roles([
     )
     store.add_audit(
         f"{actor} approved KYC for {updated['businessName']}",
-        admin_id=str(admin.get("uid") or actor),
+        admin_id=admin_uid,
         action="provider_kyc_approve",
         collection="providers",
         doc_id=provider_id,
@@ -261,6 +286,12 @@ def reject_provider_kyc(
     existing = store.get_doc("providers", provider_id)
     if not existing:
         raise HTTPException(status_code=404, detail="Provider not found")
+    prev_status = str(existing.get("kycStatus", existing.get("status", "pending"))).strip().lower()
+    if prev_status in ("verified", "gstin_verified", "approved"):
+        raise HTTPException(
+            status_code=409,
+            detail="Provider KYC is already approved and permanently locked.",
+        )
     missing = missing_provider_kyc_fields(existing)
     if missing:
         raise HTTPException(
@@ -270,17 +301,32 @@ def reject_provider_kyc(
     reason = str((payload or {}).get("reason", "")).strip()
     if not reason:
         raise HTTPException(status_code=400, detail="Rejection reason is required.")
-    prev_status = str(existing.get("kycStatus", existing.get("status", "pending")))
     ts = now_iso()
     actor = str(admin.get("email") or admin.get("uid") or "admin")
+    admin_uid = str(admin.get("uid") or actor)
+    history = list(existing.get("kycHistory") or [])
+    history.append(
+        {
+            "action": "rejected",
+            "status": "rejected",
+            "adminId": admin_uid,
+            "adminEmail": actor,
+            "reason": reason[:300],
+            "timestamp": ts,
+        }
+    )
     updated = store.update_doc("providers", provider_id, {
         "kycStatus": "rejected",
         "kycRejectedReason": reason[:300],
+        "kycHistory": history,
         "status": "paused",
         "updatedAt": ts,
     })
+    owner_uid = str(existing.get("ownerUid") or provider_id)
+    if store.get_doc("users", owner_uid):
+        store.update_doc("users", owner_uid, {"kycStatus": "rejected", "kycRejectedReason": reason[:300], "updatedAt": ts})
     create_and_push_notification(
-        recipient_uid=str(existing.get("ownerUid") or provider_id),
+        recipient_uid=owner_uid,
         target_role="provider",
         category="product",
         title="Provider KYC Rejected",
@@ -290,7 +336,7 @@ def reject_provider_kyc(
     )
     store.add_audit(
         f"{actor} rejected KYC for {updated['businessName']}: {reason[:160]}",
-        admin_id=str(admin.get("uid") or actor),
+        admin_id=admin_uid,
         action="provider_kyc_reject",
         collection="providers",
         doc_id=provider_id,

@@ -49,7 +49,7 @@ export function mountKycReviewQueue({ mountId, target }) {
     const tbody = document.getElementById('kycQueueBody');
     const footer = document.getElementById('kycQueueFooter');
     if (!kycRows.length) {
-      tbody.innerHTML = `<tr><td colspan="${isProvider ? 6 : 5}" style="color:var(--text-muted);">No KYC records found.</td></tr>`;
+      tbody.innerHTML = `<tr><td colspan="${isProvider ? 6 : 5}" style="color:var(--text-muted);">No pending KYC submissions right now.</td></tr>`;
       renderPagination(footer, { page: 1, totalPages: 1, total: 0, label: 'KYC records', onPageChange: () => {} });
       return;
     }
@@ -57,7 +57,8 @@ export function mountKycReviewQueue({ mountId, target }) {
     kycPage = paged.page;
     tbody.innerHTML = paged.items.map((r) => {
         const st = String(r.kycStatus || (isProvider ? 'not_uploaded' : 'not_submitted'));
-        const badgeClass = (st === 'verified' || st === 'gstin_verified')
+        const isApproved = st === 'verified' || st === 'gstin_verified' || st === 'approved';
+        const badgeClass = isApproved
           ? 'badge-success'
           : (st === 'rejected'
             ? 'badge-danger'
@@ -75,11 +76,10 @@ export function mountKycReviewQueue({ mountId, target }) {
             <td><span class="badge ${badgeClass}">${escapeHtml(st)}</span></td>
             <td>${escapeHtml(formatDateIST(r.kycSubmittedAt || r.updatedAt || r.createdAt))}</td>
             <td style="text-align:right;white-space:nowrap;">
-              ${(st === 'verified' || st === 'gstin_verified')
+              ${isApproved
                 ? `<button type="button" class="btn btn-outline btn-sm kyc-inspect-btn" data-id="${escapeHtml(r.id)}" data-name="${escapeHtml(name)}" data-locked="1">View KYC</button>`
                 : `<button type="button" class="btn btn-dark btn-sm kyc-inspect-btn" data-id="${escapeHtml(r.id)}" data-name="${escapeHtml(name)}" data-locked="0">Review KYC</button>`
               }
-              ${!isProvider ? `<button type="button" class="btn btn-outline btn-sm user-logout-btn" data-id="${escapeHtml(r.id)}" style="margin-left:6px;">Force Logout</button>` : ''}
             </td>
           </tr>
         `;
@@ -87,16 +87,6 @@ export function mountKycReviewQueue({ mountId, target }) {
 
     tbody.querySelectorAll('.kyc-inspect-btn').forEach((btn) => {
       btn.onclick = () => openKycModal(btn.dataset.id, btn.dataset.name, btn.dataset.locked === '1');
-    });
-    tbody.querySelectorAll('.user-logout-btn').forEach((btn) => {
-      btn.onclick = async () => {
-        try {
-          await apiFetch(`/users/${encodeURIComponent(btn.dataset.id)}/force-logout`, { method: 'POST' });
-          showToast('User tokens revoked & logged out.', 'success');
-        } catch (err) {
-          showToast(err.message, 'error');
-        }
-      };
     });
     renderPagination(footer, {
       page: paged.page,
@@ -115,20 +105,14 @@ export function mountKycReviewQueue({ mountId, target }) {
     try {
       const res = await apiFetch(endpoint, forceRefresh ? { noCache: true } : undefined);
       const rows = (res.items || []).filter((item) => {
-        const st = String(item.kycStatus || 'not_uploaded').toLowerCase();
-        if (isProvider) {
-          return true; // Show all providers including not_uploaded, kyc_pending, and under_review
-        }
-        return st === 'pending' || st === 'pending_kyc' || st === 'rejected' || st === 'verified' || st === 'gstin_verified';
+        const st = String(item.kycStatus || '').trim().toLowerCase();
+        return st === 'pending' || st === 'kyc_pending' || st === 'pending_kyc' || st === 'under_review';
       });
-      const rank = (status) => {
-        const s = String(status || '').toLowerCase();
-        if (s.includes('pending') || s === 'under_review') return 0;
-        if (s === 'not_uploaded' || s === 'not_submitted') return 1;
-        if (s === 'rejected') return 2;
-        return 3;
-      };
-      rows.sort((a, b) => rank(a.kycStatus) - rank(b.kycStatus));
+      rows.sort((a, b) =>
+        String(b.kycSubmittedAt || b.updatedAt || b.createdAt || '').localeCompare(
+          String(a.kycSubmittedAt || a.updatedAt || a.createdAt || '')
+        )
+      );
       kycRows = rows;
       renderQueue();
     } catch (err) {
@@ -139,25 +123,88 @@ export function mountKycReviewQueue({ mountId, target }) {
   async function openKycModal(uid, name, isLocked = false) {
     let docs = {};
     try {
-      docs = await apiFetch(`/admin/kyc/${encodeURIComponent(uid)}/docs`, { noCache: true });
+      docs = await apiFetch(
+        `/admin/kyc/${encodeURIComponent(uid)}/docs?target=${isProvider ? 'provider' : 'user'}`,
+        { noCache: true }
+      );
     } catch (_) {}
 
-    const provRow = isProvider ? kycRows.find((x) => x.id === uid) : null;
-    const provBank = provRow?.bankAccount || provRow?.bankDetails || {};
+    const provRow = isProvider ? (kycRows.find((x) => x.id === uid) || {}) : null;
+    const provBank = isProvider
+      ? (docs.bankAccount || provRow?.bankAccount || provRow?.bankDetails || {})
+      : {};
+    const gstinVal = isProvider ? String(docs.gstin ?? provRow?.gstin ?? '').trim() : '';
+    const gstStatusRaw = isProvider
+      ? String(docs.kycStatus || provRow?.kycStatus || 'not_uploaded').trim().toLowerCase()
+      : '';
+    const gstStatusLabel = (gstStatusRaw === 'verified' || gstStatusRaw === 'gstin_verified' || gstStatusRaw === 'approved')
+      ? 'Verified'
+      : (gstStatusRaw === 'rejected'
+        ? 'Rejected'
+        : ((gstStatusRaw === 'not_uploaded' || gstStatusRaw === 'not_submitted') ? 'Not Uploaded' : 'Pending Review'));
+    const gstBadgeClass = (gstStatusRaw === 'verified' || gstStatusRaw === 'gstin_verified' || gstStatusRaw === 'approved')
+      ? 'badge-success'
+      : (gstStatusRaw === 'rejected'
+        ? 'badge-danger'
+        : ((gstStatusRaw === 'not_uploaded' || gstStatusRaw === 'not_submitted') ? 'badge-not-uploaded' : 'badge-warning'));
+
+    const rawAccMasked = String(provBank.accountNumberMasked || '').trim()
+      || (provBank.accountLast4 ? `XXXXXX${String(provBank.accountLast4).slice(-4)}` : '');
+    const bankNameVal = String(provBank.bankName || '').trim();
+    const holderVal = String(provBank.holderName || provBank.accountHolderName || '').trim();
+    const ifscVal = String(provBank.ifscCode || provBank.ifsc || '').trim().toUpperCase();
+    const upiVal = String(provBank.upiId || '').trim();
+
     const provMissing = isProvider
-      ? [
-          !String(provRow?.gstin || '').trim() ? 'GSTIN Number' : '',
-          !(String(provBank.accountNumberMasked || provBank.accountLast4 || provBank.accountNumber || '').trim()) ? 'Bank Account' : '',
-          !String(provBank.bankName || '').trim() ? 'Bank Name' : '',
-          !String(provBank.holderName || provBank.accountHolderName || '').trim() ? 'Account Holder' : '',
-          !String(provBank.ifscCode || provBank.ifsc || '').trim() ? 'IFSC Code' : '',
-          !String(provBank.upiId || '').trim() ? 'UPI ID' : '',
-        ].filter(Boolean)
+      ? (Array.isArray(docs.missingFields)
+          ? docs.missingFields
+          : [
+              !gstinVal ? 'GSTIN Number' : '',
+              !rawAccMasked ? 'Bank Account' : '',
+              !bankNameVal ? 'Bank Name' : '',
+              !holderVal ? 'Account Holder' : '',
+              !ifscVal ? 'IFSC Code' : '',
+              !upiVal ? 'UPI ID' : '',
+            ].filter(Boolean))
       : [];
+
+    const detailRow = (label, value, extraHtml = '') => {
+      const missing = !value;
+      return `
+        <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;padding:5px 0;flex-wrap:wrap;border-bottom:1px solid var(--border-subtle);">
+          <span style="color:var(--text-muted);font-size:12px;">${escapeHtml(label)}</span>
+          <span class="tabular-nums" style="display:inline-flex;align-items:center;gap:6px;font-size:12.5px;font-weight:${missing ? 500 : 600};color:${missing ? 'var(--text-muted)' : 'var(--text-primary)'};text-align:right;word-break:break-all;">
+            ${missing ? 'Not provided' : escapeHtml(value)}${extraHtml}
+          </span>
+        </div>
+      `;
+    };
 
     const docsHtml = isProvider
       ? `
-        <p style="font-size:12.5px;margin-bottom:8px;">Reviewing provider KYC &amp; GSTIN verification for <strong>${escapeHtml(name)}</strong>.</p>
+        <div style="background:var(--bg-page);border:1px solid var(--border-subtle);border-radius:12px;padding:12px 14px;margin-bottom:12px;">
+          <div style="font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:0.04em;color:var(--text-secondary);margin-bottom:6px;">GSTIN Details</div>
+          ${detailRow(
+            'GSTIN Number',
+            gstinVal,
+            gstinVal ? `<button type="button" id="modalCopyGstinBtn" style="font-size:10.5px;font-weight:600;color:var(--brand-primary);background:none;border:0;padding:0;cursor:pointer;">Copy</button>` : ''
+          )}
+          <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;padding:6px 0 2px;flex-wrap:wrap;">
+            <span style="color:var(--text-muted);font-size:12px;">GST Verification Status</span>
+            <span class="badge ${gstBadgeClass}">${escapeHtml(gstStatusLabel)}</span>
+          </div>
+        </div>
+        <div style="background:var(--bg-page);border:1px solid var(--border-subtle);border-radius:12px;padding:12px 14px;margin-bottom:12px;">
+          <div style="font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:0.04em;color:var(--text-secondary);margin-bottom:6px;">Bank Details</div>
+          ${detailRow('Bank Account Number', rawAccMasked)}
+          ${detailRow('Bank Name', bankNameVal)}
+          ${detailRow('Account Holder Name', holderVal)}
+          ${detailRow('IFSC Code', ifscVal)}
+          <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;padding:5px 0 0;flex-wrap:wrap;">
+            <span style="color:var(--text-muted);font-size:12px;">UPI ID</span>
+            <span class="tabular-nums" style="font-size:12.5px;font-weight:${upiVal ? 600 : 500};color:${upiVal ? 'var(--text-primary)' : 'var(--text-muted)'};text-align:right;word-break:break-all;">${upiVal ? escapeHtml(upiVal) : 'Not provided'}</span>
+          </div>
+        </div>
         ${provMissing.length
           ? `<div style="padding:8px 10px;border-radius:8px;background:var(--status-pending-bg);color:var(--status-pending-text);font-size:11.5px;margin-bottom:10px;"><strong>Incomplete provider details:</strong> Missing ${escapeHtml(provMissing.join(', '))}. Approve/Reject KYC is disabled until all details are provided.</div>`
           : ''}
@@ -232,6 +279,13 @@ export function mountKycReviewQueue({ mountId, target }) {
     }
 
     setTimeout(() => {
+      const copyGstin = document.getElementById('modalCopyGstinBtn');
+      if (copyGstin && gstinVal) {
+        copyGstin.onclick = () => {
+          navigator.clipboard?.writeText(gstinVal);
+          showToast('GSTIN number copied', 'success');
+        };
+      }
       if (!isLocked && isProvider && provMissing.length) {
         const confirmBtn = document.getElementById('modalConfirmBtn');
         if (confirmBtn) {

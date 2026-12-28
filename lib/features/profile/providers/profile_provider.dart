@@ -70,21 +70,25 @@ class ProfileNotifier extends Notifier<ProviderProfile> {
     required String email,
     required String gstinNumber,
   }) async {
+    final body = <String, dynamic>{
+      'businessName': businessName,
+      'ownerName': ownerName,
+      'email': email,
+    };
+    final allowGstinUpdate = !state.isKycApproved && !state.isKycPending;
+    if (allowGstinUpdate) {
+      body['gstin'] = gstinNumber;
+    }
     await ref.read(apiClientProvider).patch(
           '/providers/me',
-          body: {
-            'businessName': businessName,
-            'ownerName': ownerName,
-            'email': email,
-            'gstin': gstinNumber,
-          },
+          body: body,
         );
     await ref.read(authProvider.notifier).updateProfile(
           name: ownerName,
           email: email,
           phone: ref.read(authProvider).currentUser.phone,
           companyName: businessName,
-          gstin: gstinNumber,
+          gstin: allowGstinUpdate ? gstinNumber : state.gstinNumber,
         );
   }
 

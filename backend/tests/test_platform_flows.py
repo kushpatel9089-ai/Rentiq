@@ -84,7 +84,7 @@ def test_otp_flow_and_attempt_cap():
             "email": "otp_test@rentiq.in",
             "otp": otp,
             "role": "user",
-            "registration": {"fullName": "OTP Tester", "phone": "+919876543210"},
+            "registration": {"fullName": "OTP Tester", "phone": "9876543210"},
         },
     )
     assert ok.status_code == 200
@@ -300,6 +300,312 @@ def test_withdrawal_completed_status_is_permanent():
     assert int(store.get_doc("wallets", "PRV-001")["availableBalance"]) == wallet_before
     if orig_bank is not None:
         store.update_doc("providers", "PRV-001", {"bankAccount": orig_bank})
+
+
+def test_maintenance_mode_blocks_new_actions_but_allows_callbacks_and_admin():
+    # Non-admin users cannot toggle maintenance mode (403)
+    user_try = client.patch(
+        "/api/v1/settings/controls",
+        headers=USER_HEADERS,
+        json={"emergencyMaintenance": True},
+    )
+    assert user_try.status_code == 403
+
+    # Admin enables maintenance mode with a custom message
+    custom_msg = "Upgrading Rentiq servers. Back in 15 minutes!"
+    on_res = client.patch(
+        "/api/v1/settings/controls",
+        headers=ADMIN_HEADERS,
+        json={"emergencyMaintenance": True, "maintenanceMessage": custom_msg},
+    )
+    assert on_res.status_code == 200
+    pub_cfg = store.get_doc("app_config", "public") or {}
+    assert pub_cfg.get("emergencyMaintenance") is True
+    assert pub_cfg.get("maintenanceMessage") == custom_msg
+
+    try:
+        # New booking is blocked (503 with admin message)
+        b_res = client.post(
+            "/api/v1/bookings",
+            headers=USER_HEADERS,
+            json={
+                "productId": "nonexistent_ok",
+                "planType": "days",
+                "startDate": "2027-02-10",
+                "endDate": "2027-02-12",
+                "quantity": 1,
+                "paymentMethod": "upi",
+                "addressSnapshot": {"name": "Farhan", "city": "Ahmedabad"},
+            },
+        )
+        assert b_res.status_code == 503
+        assert custom_msg in b_res.json()["detail"]
+
+        # New payment order creation is blocked (503)
+        pay_res = client.post(
+            "/api/v1/payments/create-order",
+            headers=USER_HEADERS,
+            json={"bookingId": "RLX-1234"},
+        )
+        assert pay_res.status_code == 503
+        assert custom_msg in pay_res.json()["detail"]
+
+        # Provider withdrawal request is blocked (503)
+        wd_res = client.post(
+            "/api/v1/withdrawals",
+            headers=PROVIDER_HEADERS,
+            json={"amount": 1000, "destinationKind": "upi"},
+        )
+        assert wd_res.status_code == 503
+        assert custom_msg in wd_res.json()["detail"]
+
+        # Extending an existing booking as a regular renter is blocked (503)
+        seeded = store.create_doc(
+            "bookings",
+            {
+                "id": "RLX-MNT-1",
+                "userId": "USR-90412",
+                "providerId": "PRV-001",
+                "productId": "PRD-1",
+                "stage": "active",
+                "startDateIso": "2027-02-01",
+                "endDateIso": "2027-02-03",
+            },
+            doc_id="RLX-MNT-1",
+        )
+        ext_res = client.post(
+            f"/api/v1/bookings/{seeded['id']}/extend",
+            headers=USER_HEADERS,
+            json={"newEndDate": "2027-02-06"},
+        )
+        assert ext_res.status_code == 503
+        assert custom_msg in ext_res.json()["detail"]
+
+        # Signed Razorpay payment webhook MUST still succeed during maintenance
+        payload_bytes = json.dumps({"event": "ping"}).encode("utf-8")
+        sig = hmac.new(b"whsec_demo789", payload_bytes, hashlib.sha256).hexdigest()
+        wh_res = client.post(
+            "/api/v1/payments/webhook",
+            content=payload_bytes,
+            headers={"X-Razorpay-Signature": sig},
+        )
+        assert wh_res.status_code == 200
+        assert wh_res.json()["received"] is True
+    finally:
+        # Admin can always turn maintenance mode back OFF
+        off_res = client.patch(
+            "/api/v1/settings/controls",
+            headers=ADMIN_HEADERS,
+            json={"emergencyMaintenance": False},
+        )
+        assert off_res.status_code == 200
+        assert (store.get_doc("app_config", "public") or {}).get("emergencyMaintenance") is False
+
+
+def test_targeted_notification_audience_and_city_filtering():
+    store.set_doc(
+        "users",
+        "USR-CITY-AHD",
+        {"id": "USR-CITY-AHD", "name": "Ahm Renter", "role": "user", "city": "Ahmedabad"},
+        merge=True,
+    )
+    store.set_doc(
+        "users",
+        "USR-CITY-SRT",
+        {"id": "USR-CITY-SRT", "name": "Sur Renter", "role": "user", "city": "Surat"},
+        merge=True,
+    )
+    store.set_doc(
+        "providers",
+        "PRV-CITY-MUM",
+        {"id": "PRV-CITY-MUM", "businessName": "Mumbai Gear", "city": "Mumbai"},
+        merge=True,
+    )
+    store.set_doc(
+        "providers",
+        "PRV-CITY-AHD",
+        {"id": "PRV-CITY-AHD", "businessName": "Ahm Gear", "city": "Ahmedabad"},
+        merge=True,
+    )
+
+    # Specific user
+    r_one = client.post(
+        "/api/v1/notifications/send",
+        headers=ADMIN_HEADERS,
+        json={"recipientUid": "USR-CITY-AHD", "title": "Hi", "body": "Direct message"},
+    )
+    assert r_one.status_code == 200
+    assert r_one.json()["sent"] == 1
+
+    # All users filtered by Ahmedabad
+    r_ucity = client.post(
+        "/api/v1/notifications/send",
+        headers=ADMIN_HEADERS,
+        json={"audience": "all_users", "city": "Ahmedabad", "title": "Ahm Offer", "body": "10% off"},
+    )
+    assert r_ucity.status_code == 200
+    assert r_ucity.json()["sent"] >= 1
+    sent_ucity = [
+        n["recipientUid"]
+        for n in store.list_collection("notifications")
+        if n.get("title") == "Ahm Offer"
+    ]
+    assert "USR-CITY-AHD" in sent_ucity
+    assert "USR-CITY-SRT" not in sent_ucity
+    assert "PRV-CITY-AHD" not in sent_ucity
+
+    # All providers (no city) includes providers collection docs
+    r_provs = client.post(
+        "/api/v1/notifications/send",
+        headers=ADMIN_HEADERS,
+        json={"audience": "all_providers", "title": "All Provs", "body": "Policy update"},
+    )
+    assert r_provs.status_code == 200
+    sent_provs = [
+        n["recipientUid"]
+        for n in store.list_collection("notifications")
+        if n.get("title") == "All Provs"
+    ]
+    assert "PRV-CITY-MUM" in sent_provs
+    assert "PRV-CITY-AHD" in sent_provs
+    assert "USR-CITY-AHD" not in sent_provs
+
+    # All providers filtered by Mumbai
+    r_pcity = client.post(
+        "/api/v1/notifications/send",
+        headers=ADMIN_HEADERS,
+        json={"audience": "all_providers", "city": "Mumbai", "title": "Mum Provs", "body": "Pickup alert"},
+    )
+    assert r_pcity.status_code == 200
+    sent_pcity = [
+        n["recipientUid"]
+        for n in store.list_collection("notifications")
+        if n.get("title") == "Mum Provs"
+    ]
+    assert "PRV-CITY-MUM" in sent_pcity
+    assert "PRV-CITY-AHD" not in sent_pcity
+
+
+def test_provider_one_time_kyc_lifecycle():
+    orig_prov = dict(store.get_doc("providers", "PRV-001") or {})
+    try:
+        # Reset provider to not_uploaded with complete bank details
+        store.update_doc(
+            "providers",
+            "PRV-001",
+            {
+                "kycStatus": "not_uploaded",
+                "kycSubmittedOnce": False,
+                "kycRejectedReason": "",
+                "kycHistory": [],
+                "gstin": "",
+                "bankAccount": {
+                    "bankName": "HDFC Bank",
+                    "holderName": "Aarav Shah",
+                    "accountLast4": "1234",
+                    "ifscCode": "HDFC0001234",
+                    "upiId": "aarav@okhdfcbank",
+                },
+            },
+        )
+        # 1) Initial submission moves to kyc_pending
+        sub = client.patch(
+            "/api/v1/providers/me",
+            headers=PROVIDER_HEADERS,
+            json={"gstin": "24AAACR0000A1Z5"},
+        )
+        assert sub.status_code == 200
+        assert sub.json()["kycStatus"] == "kyc_pending"
+        assert sub.json()["kycSubmittedOnce"] is True
+
+        # Admin KYC details endpoint returns live masked provider GSTIN & bank details
+        prov_docs = client.get("/api/v1/admin/kyc/PRV-001/docs?target=provider", headers=ADMIN_HEADERS)
+        assert prov_docs.status_code == 200
+        pd = prov_docs.json()
+        assert pd["gstin"] == "24AAACR0000A1Z5"
+        assert pd["kycStatus"] == "kyc_pending"
+        assert pd["bankAccount"]["accountNumberMasked"].endswith("1234")
+        assert pd["bankAccount"]["bankName"] == "HDFC Bank"
+        assert pd["bankAccount"]["holderName"] == "Aarav Shah"
+        assert pd["bankAccount"]["ifscCode"] == "HDFC0001234"
+        assert pd["bankAccount"]["upiId"] == "aarav@okhdfcbank"
+        assert pd["missingFields"] == []
+
+        # 2) Duplicate submission while pending is blocked (409)
+        dup = client.patch(
+            "/api/v1/providers/me",
+            headers=PROVIDER_HEADERS,
+            json={"gstin": "24BBBCR0000A1Z6"},
+        )
+        assert dup.status_code == 409
+
+        # 3) Admin rejects -> status becomes rejected with reason
+        rej = client.post(
+            "/api/v1/providers/PRV-001/kyc-reject",
+            headers=ADMIN_HEADERS,
+            json={"reason": "GSTIN certificate unclear"},
+        )
+        assert rej.status_code == 200
+        assert rej.json()["kycStatus"] == "rejected"
+        assert rej.json()["kycRejectedReason"] == "GSTIN certificate unclear"
+
+        # 4) Resubmission after rejection IS allowed -> back to kyc_pending
+        resub = client.patch(
+            "/api/v1/providers/me",
+            headers=PROVIDER_HEADERS,
+            json={"gstin": "24AAACR1111A1Z9"},
+        )
+        assert resub.status_code == 200
+        assert resub.json()["kycStatus"] == "kyc_pending"
+        assert resub.json()["kycRejectedReason"] == ""
+        assert any(h.get("action") == "resubmitted" for h in resub.json().get("kycHistory", []))
+
+        # 5) Admin approves -> gstin_verified & permanently locked
+        app_res = client.post(
+            "/api/v1/providers/PRV-001/kyc-approve",
+            headers=ADMIN_HEADERS,
+        )
+        assert app_res.status_code == 200
+        assert app_res.json()["kycStatus"] == "gstin_verified"
+
+        # 6) Provider cannot change GSTIN once approved (403)
+        post_app = client.patch(
+            "/api/v1/providers/me",
+            headers=PROVIDER_HEADERS,
+            json={"gstin": "24CCCCR2222A1Z1"},
+        )
+        assert post_app.status_code == 403
+
+        # 7) Non-KYC profile update still succeeds without changing kycStatus
+        name_upd = client.patch(
+            "/api/v1/providers/me",
+            headers=PROVIDER_HEADERS,
+            json={"businessName": "Updated Store Name"},
+        )
+        assert name_upd.status_code == 200
+        assert name_upd.json()["kycStatus"] == "gstin_verified"
+
+        # 8) Admin cannot re-approve or reject already-approved provider KYC (409)
+        assert client.post("/api/v1/providers/PRV-001/kyc-approve", headers=ADMIN_HEADERS).status_code == 409
+        assert (
+            client.post(
+                "/api/v1/providers/PRV-001/kyc-reject",
+                headers=ADMIN_HEADERS,
+                json={"reason": "Retry"},
+            ).status_code
+            == 409
+        )
+        assert (
+            client.patch(
+                "/api/v1/admin/kyc/PRV-001",
+                headers=ADMIN_HEADERS,
+                json={"target": "provider", "approved": False, "reason": "Retry"},
+            ).status_code
+            == 409
+        )
+    finally:
+        if orig_prov:
+            store.set_doc("providers", "PRV-001", orig_prov, merge=False)
 
 
 def test_role_enforcement_and_razorpay_verify_and_kyc():
@@ -691,6 +997,100 @@ def test_google_session_sync_roles_and_blocking():
         assert "Policy violation" in res_banned.json()["detail"]
     finally:
         app.dependency_overrides.clear()
+
+
+def test_global_phone_price_and_city_validation():
+    # 1) Invalid phone formats rejected (422) on registration, user, provider, app-config
+    for bad_phone in ["+919876543210", "987654321", "98765432101", "98765abcde", "98765 43210"]:
+        r_user = client.post(
+            "/api/v1/users",
+            headers=ADMIN_HEADERS,
+            json={"name": "Phone Check", "email": "pc@rentiq.in", "phone": bad_phone, "city": "Ahmedabad"},
+        )
+        assert r_user.status_code == 422, f"Expected 422 for phone={bad_phone}, got {r_user.status_code}"
+
+        r_otp = client.post(
+            "/api/v1/auth/verify-otp",
+            json={
+                "email": "otp_bad@rentiq.in",
+                "otp": "12345",
+                "role": "user",
+                "registration": {"fullName": "Bad Phone", "phone": bad_phone},
+            },
+        )
+        assert r_otp.status_code == 422
+
+    # 2) Price > 999999 (7 digits) rejected (422)
+    r_prod = client.post(
+        "/api/v1/provider/products",
+        headers=PROVIDER_HEADERS,
+        json={
+            "title": "Overpriced Rig",
+            "categoryId": "cat_cameras",
+            "categoryName": "Cameras",
+            "pricePerDay": 1000000,
+            "depositAmount": 5000,
+            "stock": 1,
+        },
+    )
+    assert r_prod.status_code == 422
+
+    r_wdl = client.post(
+        "/api/v1/withdrawals",
+        headers=PROVIDER_HEADERS,
+        json={"amount": 1000000, "destinationKind": "upi"},
+    )
+    assert r_wdl.status_code == 422
+
+    # 3) Cities CRUD + active filtering + invalid manual city rejection
+    r_create = client.post(
+        "/api/v1/admin/cities",
+        headers=ADMIN_HEADERS,
+        json={"name": "Vadodara", "state": "Gujarat", "active": True},
+    )
+    assert r_create.status_code == 200
+    cid = r_create.json()["id"]
+
+    # Duplicate city blocked (409)
+    r_dup = client.post(
+        "/api/v1/admin/cities",
+        headers=ADMIN_HEADERS,
+        json={"name": "vadodara", "state": "Gujarat", "active": True},
+    )
+    assert r_dup.status_code == 409
+
+    active_names = [c["name"] for c in client.get("/api/v1/cities").json()["items"]]
+    assert "Vadodara" in active_names
+
+    # Deactivate city -> excluded from active GET /cities
+    r_off = client.patch(
+        f"/api/v1/admin/cities/{cid}",
+        headers=ADMIN_HEADERS,
+        json={"active": False},
+    )
+    assert r_off.status_code == 200
+    assert "Vadodara" not in [c["name"] for c in client.get("/api/v1/cities").json()["items"]]
+    assert "Vadodara" in [c["name"] for c in client.get("/api/v1/cities?includeInactive=true").json()["items"]]
+
+    # Invalid / inactive city rejected on user creation
+    r_bad_city = client.post(
+        "/api/v1/users",
+        headers=ADMIN_HEADERS,
+        json={"name": "Bad City", "email": "bc@rentiq.in", "phone": "9876543210", "city": "AtlantisCity"},
+    )
+    assert r_bad_city.status_code in (400, 422)
+
+    r_inact_city = client.post(
+        "/api/v1/users",
+        headers=ADMIN_HEADERS,
+        json={"name": "Inactive City", "email": "ic@rentiq.in", "phone": "9876543210", "city": "Vadodara"},
+    )
+    assert r_inact_city.status_code in (400, 422)
+
+    # Delete city cleans up
+    r_del = client.delete(f"/api/v1/admin/cities/{cid}", headers=ADMIN_HEADERS)
+    assert r_del.status_code == 200
+
 
 
 

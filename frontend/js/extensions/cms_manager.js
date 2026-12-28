@@ -4,6 +4,7 @@ import { openModal } from '../components/modal.js';
 import { DEFAULT_PAGE_SIZE, paginateArray, renderPagination } from '../components/pagination.js';
 import { showToast } from '../components/toast.js';
 import { escapeHtml } from '../utils/format.js';
+import { buildCategoryOptionsHtml, fetchActiveCategories } from '../utils/validation.js';
 
 async function syncBannerFirestore(bannerId, payload) {
   const auth = await getFirebaseAuth();
@@ -206,12 +207,17 @@ export function mountCmsManagers({ mountId }) {
     }
   }
 
-  function openBannerModal(existing = null) {
+  async function openBannerModal(existing = null) {
     const initialTargetType = existing?.targetType || (existing?.productId ? 'product' : existing?.targetCategoryName ? 'category' : 'sale');
     const initialTargetVal = existing?.targetId || existing?.productId || existing?.targetCategoryName || existing?.targetUrl || '';
     const initialAccent = existing?.accentColorHex || existing?.accentColor || '#391D48';
     const initialHideOverlay = existing ? Boolean(existing.hideTextOverlay) : true;
     const oldImageUrl = existing?.imageUrl || '';
+    const activeCats = await fetchActiveCategories();
+    const catSelectOpts = buildCategoryOptionsHtml(activeCats, initialTargetVal, {
+      valueKey: 'name',
+      placeholder: 'Select active category...',
+    });
 
     openModal({
       title: existing ? `Edit Banner — ${existing.title}` : 'Create Carousel Banner',
@@ -258,17 +264,27 @@ export function mountCmsManagers({ mountId }) {
             <option value="external" ${initialTargetType === 'external' ? 'selected' : ''}>External Link</option>
           </select>
         </div>
-        <div class="form-group" style="margin-top:8px;"><label class="form-label">Target ID / Category Name / URL</label><input class="form-control" id="bTargetId" value="${escapeHtml(initialTargetVal)}" placeholder="flashSale or seed_gaming_devices_01 or https://..."></div>
+        <div class="form-group" id="bTargetCatWrap" style="margin-top:8px;display:${initialTargetType === 'category' ? 'block' : 'none'};">
+          <label class="form-label" for="bTargetCatSelect">Target Category (Active Only)</label>
+          <select class="form-control" id="bTargetCatSelect">${catSelectOpts}</select>
+        </div>
+        <div class="form-group" id="bTargetIdWrap" style="margin-top:8px;display:${initialTargetType === 'category' ? 'none' : 'block'};"><label class="form-label">Target ID / URL</label><input class="form-control" id="bTargetId" value="${escapeHtml(initialTargetVal)}" placeholder="flashSale or seed_gaming_devices_01 or https://..."></div>
       `,
       onConfirm: async (modal) => {
         const title = modal.querySelector('#bTitle').value.trim();
         const imageUrl = modal.querySelector('#bImg').value.trim();
         const targetType = modal.querySelector('#bTargetType').value;
-        const targetVal = modal.querySelector('#bTargetId').value.trim();
+        const targetVal = targetType === 'category'
+          ? (modal.querySelector('#bTargetCatSelect')?.value || '').trim()
+          : modal.querySelector('#bTargetId').value.trim();
         const hideTextOverlay = Boolean(modal.querySelector('#bHideOverlay')?.checked);
         const accentColorHex = modal.querySelector('#bAccent')?.value.trim() || '#391D48';
         if (!title || !imageUrl) {
           showToast('Title and Image URL are required.', 'error');
+          return false;
+        }
+        if (targetType === 'category' && !targetVal) {
+          showToast('Please select an active category.', 'error');
           return false;
         }
         const payload = {
@@ -341,6 +357,13 @@ export function mountCmsManagers({ mountId }) {
       bImg?.addEventListener('input', syncBannerPrev);
       bHide?.addEventListener('change', syncBannerPrev);
       bAccent?.addEventListener('input', syncBannerPrev);
+      document.getElementById('bTargetType')?.addEventListener('change', (ev) => {
+        const isCat = ev.target.value === 'category';
+        const cw = document.getElementById('bTargetCatWrap');
+        const iw = document.getElementById('bTargetIdWrap');
+        if (cw) cw.style.display = isCat ? 'block' : 'none';
+        if (iw) iw.style.display = isCat ? 'none' : 'block';
+      });
       async function cropAndUploadBanner(src, fname) {
         const cropped = await openImageCropper({
           source: src,

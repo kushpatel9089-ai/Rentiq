@@ -9,6 +9,7 @@ class ProviderProfile {
     this.email = '',
     this.kycStatus = 'pending_kyc',
     this.kycBadge = 'KYC Pending',
+    this.kycRejectedReason = '',
     this.rating = 0.0,
     this.reviewCount = 0,
     this.gstinNumber = '',
@@ -31,6 +32,7 @@ class ProviderProfile {
   final String email;
   final String kycStatus;
   final String kycBadge;
+  final String kycRejectedReason;
   final double rating;
   final int reviewCount;
   final String gstinNumber;
@@ -45,6 +47,18 @@ class ProviderProfile {
   final bool sameDayHandoff;
   final String avatarUrl;
   final Uint8List? avatarBytes;
+
+  bool get isKycApproved {
+    final s = kycStatus.trim().toLowerCase();
+    return s == 'verified' || s == 'gstin_verified' || s == 'approved';
+  }
+
+  bool get isKycPending {
+    final s = kycStatus.trim().toLowerCase();
+    return s == 'pending' || s == 'kyc_pending' || s == 'under_review';
+  }
+
+  bool get isKycRejected => kycStatus.trim().toLowerCase() == 'rejected';
 
   bool get hasBankAccount =>
       bankName.trim().isNotEmpty &&
@@ -76,8 +90,8 @@ class ProviderProfile {
         ? serverMasked
         : (last4.isNotEmpty ? maskAccountNumber(last4) : '');
     final kyc = map['kycStatus']?.toString() ?? 'not_uploaded';
-    final badge = switch (kyc) {
-      'verified' || 'gstin_verified' => 'KYC & GSTIN Verified',
+    final badge = switch (kyc.trim().toLowerCase()) {
+      'verified' || 'gstin_verified' || 'approved' => 'KYC & GSTIN Verified',
       'rejected' => 'KYC Rejected',
       'not_uploaded' || 'not_submitted' => 'KYC Not Uploaded',
       _ => 'KYC Under Review',
@@ -90,6 +104,7 @@ class ProviderProfile {
       email: map['email']?.toString() ?? '',
       kycStatus: kyc,
       kycBadge: badge,
+      kycRejectedReason: map['kycRejectedReason']?.toString() ?? '',
       rating: (map['rating'] as num?)?.toDouble() ?? 0.0,
       reviewCount: (map['reviewCount'] as num?)?.toInt() ?? 0,
       gstinNumber: map['gstin']?.toString() ?? '',
@@ -112,6 +127,7 @@ class ProviderProfile {
     String? email,
     String? kycStatus,
     String? kycBadge,
+    String? kycRejectedReason,
     double? rating,
     int? reviewCount,
     String? gstinNumber,
@@ -134,6 +150,7 @@ class ProviderProfile {
       email: email ?? this.email,
       kycStatus: kycStatus ?? this.kycStatus,
       kycBadge: kycBadge ?? this.kycBadge,
+      kycRejectedReason: kycRejectedReason ?? this.kycRejectedReason,
       rating: rating ?? this.rating,
       reviewCount: reviewCount ?? this.reviewCount,
       gstinNumber: gstinNumber ?? this.gstinNumber,

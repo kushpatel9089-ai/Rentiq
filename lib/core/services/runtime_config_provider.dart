@@ -3,6 +3,9 @@ import 'package:firebase_core/firebase_core.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'firestore_quota_guard.dart';
 
+const String kDefaultMaintenanceMessage =
+    'We are performing scheduled maintenance to improve Rentiq. Please try again shortly.';
+
 class RuntimeAppConfig {
   const RuntimeAppConfig({
     this.helplinePhone = '',
@@ -20,6 +23,7 @@ class RuntimeAppConfig {
     this.ordersServedLabel = '1K+ Orders',
     this.instantUpiCheckout = true,
     this.emergencyMaintenance = false,
+    this.maintenanceMessage = kDefaultMaintenanceMessage,
     this.showDemoReviews = false,
     this.notificationNavigationEnabled = false,
     this.returnPolicy = const {},
@@ -43,6 +47,7 @@ class RuntimeAppConfig {
   final String ordersServedLabel;
   final bool instantUpiCheckout;
   final bool emergencyMaintenance;
+  final String maintenanceMessage;
   final bool showDemoReviews;
   final bool notificationNavigationEnabled;
   final Map<String, dynamic> returnPolicy;
@@ -127,6 +132,10 @@ class RuntimeAppConfig {
           : '1K+ Orders',
       instantUpiCheckout: map['instantUpiCheckout'] as bool? ?? true,
       emergencyMaintenance: map['emergencyMaintenance'] as bool? ?? false,
+      maintenanceMessage:
+          (map['maintenanceMessage']?.toString().trim().isNotEmpty == true)
+              ? map['maintenanceMessage'].toString().trim()
+              : kDefaultMaintenanceMessage,
       showDemoReviews: map['showDemoReviews'] as bool? ?? false,
       notificationNavigationEnabled:
           map['notificationNavigationEnabled'] as bool? ?? false,

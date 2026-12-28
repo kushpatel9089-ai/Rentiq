@@ -28,6 +28,22 @@ void main() {
     });
   });
 
+  group('AppValidators.price6', () {
+    test('accepts numeric values up to 6 digits within bounds', () {
+      expect(AppValidators.price6('1', min: 1), isNull);
+      expect(AppValidators.price6('999999', min: 1), isNull);
+      expect(AppValidators.price6('0', min: 0), isNull);
+    });
+
+    test('rejects 7 digits, non-numeric, and out-of-range values', () {
+      expect(AppValidators.price6(''), isNotNull);
+      expect(AppValidators.price6('0', min: 1), isNotNull);
+      expect(AppValidators.price6('1000000', min: 0), isNotNull);
+      expect(AppValidators.price6('12a3', min: 0), isNotNull);
+      expect(AppValidators.price6('12 34', min: 0), isNotNull);
+    });
+  });
+
   group('AppValidators.ifsc', () {
     test('accepts valid 11-char RBI IFSC codes regardless of case/trim', () {
       expect(AppValidators.ifsc('HDFC0001234'), isNull);

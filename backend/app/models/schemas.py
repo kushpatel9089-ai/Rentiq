@@ -1,25 +1,49 @@
+import re
 from typing import Any, Dict, List, Optional
-from pydantic import BaseModel, EmailStr, Field
+from pydantic import BaseModel, EmailStr, Field, field_validator
+
+PHONE_10_RE = re.compile(r"^[0-9]{10}$")
+
+
+def _validate_phone_10(v: Optional[str], *, allow_empty: bool = False) -> Optional[str]:
+    if v is None:
+        return None
+    s = str(v)
+    if allow_empty and s == "":
+        return ""
+    if not PHONE_10_RE.match(s):
+        raise ValueError("Phone number must be exactly 10 digits (numbers only).")
+    return s
 
 
 class UserCreate(BaseModel):
     name: str = Field(..., min_length=2, max_length=120)
     email: EmailStr
-    phone: str = Field(..., min_length=8, max_length=20)
+    phone: str = Field(..., min_length=10, max_length=10)
     city: str = Field(..., min_length=2, max_length=80)
     kycStatus: str = "pending"
+
+    @field_validator("phone")
+    @classmethod
+    def check_phone(cls, v: str) -> str:
+        return _validate_phone_10(v) or ""
 
 
 class UserUpdate(BaseModel):
     name: Optional[str] = Field(default=None, min_length=2, max_length=120)
     email: Optional[EmailStr] = None
-    phone: Optional[str] = Field(default=None, min_length=10, max_length=20)
+    phone: Optional[str] = Field(default=None, min_length=10, max_length=10)
     city: Optional[str] = Field(default=None, min_length=2, max_length=80)
     kycStatus: Optional[str] = None
     status: Optional[str] = None
     statusReason: Optional[str] = None
     trustScore: Optional[int] = Field(default=None, ge=0, le=100)
     permissions: Optional[Dict[str, bool]] = None
+
+    @field_validator("phone")
+    @classmethod
+    def check_phone(cls, v: Optional[str]) -> Optional[str]:
+        return _validate_phone_10(v)
 
 
 class StatusActionRequest(BaseModel):
@@ -28,7 +52,7 @@ class StatusActionRequest(BaseModel):
 
 
 class DepositAdjustRequest(BaseModel):
-    amount: int = Field(..., ge=0)
+    amount: int = Field(..., ge=0, le=999999)
     action: str = Field(..., pattern="^(refund|adjust)$")
     reason: Optional[str] = ""
 
@@ -39,8 +63,14 @@ class ProviderCreate(BaseModel):
     email: Optional[EmailStr] = None
     phone: Optional[str] = None
     category: str
+    city: Optional[str] = None
     gstin: str = Field(..., min_length=10, max_length=20)
     commissionRate: int = Field(default=12, ge=0, le=50)
+
+    @field_validator("phone")
+    @classmethod
+    def check_phone(cls, v: Optional[str]) -> Optional[str]:
+        return _validate_phone_10(v, allow_empty=True)
 
 
 class ProviderControlsUpdate(BaseModel):
@@ -61,6 +91,11 @@ class ProviderControlsUpdate(BaseModel):
     kycRejectedReason: Optional[str] = None
     controls: Optional[Dict[str, bool]] = None
 
+    @field_validator("phone")
+    @classmethod
+    def check_phone(cls, v: Optional[str]) -> Optional[str]:
+        return _validate_phone_10(v, allow_empty=True)
+
 
 class AdminProfileUpdate(BaseModel):
     name: Optional[str] = Field(default=None, min_length=2, max_length=120)
@@ -76,10 +111,10 @@ class ProductCreate(BaseModel):
     categoryId: str
     categoryName: str
     customCategory: Optional[str] = Field(default=None, max_length=80)
-    pricePerDay: int = Field(..., ge=1)
-    pricePerWeek: Optional[int] = Field(default=None, ge=0)
-    pricePerMonth: Optional[int] = Field(default=None, ge=0)
-    depositAmount: int = Field(..., ge=0)
+    pricePerDay: int = Field(..., ge=1, le=999999)
+    pricePerWeek: Optional[int] = Field(default=None, ge=0, le=999999)
+    pricePerMonth: Optional[int] = Field(default=None, ge=0, le=999999)
+    depositAmount: int = Field(..., ge=0, le=999999)
     stock: int = Field(default=1, ge=0)
     available: bool = True
     specs: Optional[str] = ""
@@ -99,10 +134,10 @@ class ProductUpdate(BaseModel):
     customCategory: Optional[str] = Field(default=None, max_length=80)
     providerId: Optional[str] = None
     providerName: Optional[str] = None
-    pricePerDay: Optional[int] = Field(default=None, ge=1)
-    pricePerWeek: Optional[int] = Field(default=None, ge=0)
-    pricePerMonth: Optional[int] = Field(default=None, ge=0)
-    depositAmount: Optional[int] = Field(default=None, ge=0)
+    pricePerDay: Optional[int] = Field(default=None, ge=1, le=999999)
+    pricePerWeek: Optional[int] = Field(default=None, ge=0, le=999999)
+    pricePerMonth: Optional[int] = Field(default=None, ge=0, le=999999)
+    depositAmount: Optional[int] = Field(default=None, ge=0, le=999999)
     stock: Optional[int] = Field(default=None, ge=0)
     available: Optional[bool] = None
     specs: Optional[str] = None
@@ -123,8 +158,8 @@ class CategoryCreate(BaseModel):
     name: str = Field(..., min_length=2, max_length=80)
     description: Optional[str] = ""
     sortOrder: int = Field(default=0, ge=0)
-    maxDailyRate: int = Field(default=2500, ge=0)
-    minDepositMultiplier: int = Field(default=10, ge=1)
+    maxDailyRate: int = Field(default=2500, ge=0, le=999999)
+    minDepositMultiplier: int = Field(default=10, ge=1, le=999999)
     kycLevelRequired: str = "KYC Level 1"
     depositLock: bool = False
     imageUrl: Optional[str] = ""
@@ -135,8 +170,8 @@ class CategoryUpdate(BaseModel):
     name: Optional[str] = Field(default=None, min_length=2, max_length=80)
     description: Optional[str] = None
     sortOrder: Optional[int] = Field(default=None, ge=0)
-    maxDailyRate: Optional[int] = Field(default=None, ge=0)
-    minDepositMultiplier: Optional[int] = Field(default=None, ge=1)
+    maxDailyRate: Optional[int] = Field(default=None, ge=0, le=999999)
+    minDepositMultiplier: Optional[int] = Field(default=None, ge=1, le=999999)
     kycLevelRequired: Optional[str] = None
     depositLock: Optional[bool] = None
     imageUrl: Optional[str] = None
@@ -204,6 +239,7 @@ class PlatformControlsUpdate(BaseModel):
     instantUpiCheckout: Optional[bool] = None
     qrOtpHandover: Optional[bool] = None
     emergencyMaintenance: Optional[bool] = None
+    maintenanceMessage: Optional[str] = Field(default=None, max_length=240)
     minSecurityDeposit: Optional[int] = None
     autoHideBelowRating: Optional[bool] = None
     heroBanner: Optional[Dict[str, Any]] = None
@@ -216,10 +252,15 @@ class SendOtpRequest(BaseModel):
 
 class RegistrationMeta(BaseModel):
     fullName: str = Field(..., min_length=2, max_length=120)
-    phone: str = Field(default="", max_length=24)
+    phone: str = Field(default="", max_length=10)
     companyName: Optional[str] = Field(default=None, max_length=140)
     rentalCategory: Optional[str] = Field(default=None, max_length=100)
     gstin: Optional[str] = Field(default=None, max_length=20)
+
+    @field_validator("phone")
+    @classmethod
+    def check_phone(cls, v: str) -> str:
+        return _validate_phone_10(v, allow_empty=True) or ""
 
 
 class VerifyOtpRequest(BaseModel):
@@ -312,10 +353,10 @@ class ProviderProductCreateRequest(BaseModel):
     categoryId: str
     categoryName: str
     customCategory: Optional[str] = Field(default=None, max_length=80)
-    pricePerDay: int = Field(..., ge=1)
-    pricePerWeek: Optional[int] = Field(default=None, ge=0)
-    pricePerMonth: Optional[int] = Field(default=None, ge=0)
-    depositAmount: int = Field(..., ge=0)
+    pricePerDay: int = Field(..., ge=1, le=999999)
+    pricePerWeek: Optional[int] = Field(default=None, ge=0, le=999999)
+    pricePerMonth: Optional[int] = Field(default=None, ge=0, le=999999)
+    depositAmount: int = Field(..., ge=0, le=999999)
     description: str = Field(default="", max_length=2000)
     specifications: Dict[str, str] = Field(default_factory=dict)
     stock: int = Field(default=1, ge=0)
@@ -328,10 +369,10 @@ class ProviderProductUpdateRequest(BaseModel):
     title: Optional[str] = None
     categoryId: Optional[str] = None
     categoryName: Optional[str] = None
-    pricePerDay: Optional[int] = Field(default=None, ge=1)
-    pricePerWeek: Optional[int] = Field(default=None, ge=0)
-    pricePerMonth: Optional[int] = Field(default=None, ge=0)
-    depositAmount: Optional[int] = Field(default=None, ge=0)
+    pricePerDay: Optional[int] = Field(default=None, ge=1, le=999999)
+    pricePerWeek: Optional[int] = Field(default=None, ge=0, le=999999)
+    pricePerMonth: Optional[int] = Field(default=None, ge=0, le=999999)
+    depositAmount: Optional[int] = Field(default=None, ge=0, le=999999)
     description: Optional[str] = None
     available: Optional[bool] = None
     instantBooking: Optional[bool] = None
@@ -352,9 +393,14 @@ class ProviderProfileMeUpdate(BaseModel):
     serviceRadiusKm: Optional[int] = Field(default=None, ge=1, le=200)
     bankAccount: Optional[Dict[str, Any]] = None
 
+    @field_validator("phone")
+    @classmethod
+    def check_phone(cls, v: Optional[str]) -> Optional[str]:
+        return _validate_phone_10(v, allow_empty=True)
+
 
 class WithdrawalCreateRequest(BaseModel):
-    amount: int = Field(..., ge=1)
+    amount: int = Field(..., ge=1, le=999999)
     destinationKind: str = Field(..., pattern="^(bank|upi)$")
 
 
@@ -430,7 +476,7 @@ class FaqPayload(BaseModel):
 
 class AppConfigUpdate(BaseModel):
     helplinePhone: Optional[str] = None
-    minWithdrawalAmount: Optional[int] = Field(default=None, ge=1)
+    minWithdrawalAmount: Optional[int] = Field(default=None, ge=1, le=999999)
     carouselIntervalSeconds: Optional[int] = Field(default=None, ge=1, le=30)
     saleCountdownSeconds: Optional[int] = Field(default=None, ge=60)
     appVersion: Optional[str] = None
@@ -439,6 +485,23 @@ class AppConfigUpdate(BaseModel):
     legalTerms: Optional[str] = None
     privacyPolicy: Optional[str] = None
     rentalTerms: Optional[str] = None
+
+    @field_validator("helplinePhone")
+    @classmethod
+    def check_phone(cls, v: Optional[str]) -> Optional[str]:
+        return _validate_phone_10(v, allow_empty=True)
+
+
+class CityCreateRequest(BaseModel):
+    name: str = Field(..., min_length=2, max_length=80)
+    state: Optional[str] = Field(default="", max_length=80)
+    active: bool = True
+
+
+class CityUpdateRequest(BaseModel):
+    name: Optional[str] = Field(default=None, min_length=2, max_length=80)
+    state: Optional[str] = Field(default=None, max_length=80)
+    active: Optional[bool] = None
 
 
 class TargetedNotificationRequest(BaseModel):

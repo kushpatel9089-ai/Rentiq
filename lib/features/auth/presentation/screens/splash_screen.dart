@@ -7,6 +7,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../../../core/constants/app_assets.dart';
 import '../../../../core/constants/app_spacing.dart';
 import '../../../../core/constants/app_strings.dart';
+import '../../../../core/services/maintenance_provider.dart';
 import '../../../../core/theme/app_colors.dart';
 import '../../../../core/theme/app_typography.dart';
 import '../../../../core/utils/responsive.dart';
@@ -37,6 +38,7 @@ class _SplashScreenState extends ConsumerState<SplashScreen> {
   void initState() {
     super.initState();
     _initFuture = ref.read(authProvider.notifier).initializeSession();
+    unawaited(ref.read(maintenanceProvider.notifier).refreshFromServer());
     _startupTimer = Timer(
       const Duration(milliseconds: 1400),
       _completeStartupNavigation,

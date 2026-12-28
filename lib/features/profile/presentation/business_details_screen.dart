@@ -106,6 +106,38 @@ class _BusinessDetailsScreenState
   @override
   Widget build(BuildContext context) {
     final profile = ref.watch(profileProvider);
+    final isGstinLocked = profile.isKycApproved || profile.isKycPending;
+
+    final bannerBg = profile.isKycApproved
+        ? AppColors.mintSoft
+        : (profile.isKycRejected
+            ? AppColors.dangerSoft
+            : (profile.isKycPending
+                ? AppColors.accentOrangeTint
+                : AppColors.surfaceTile));
+    final bannerAccent = profile.isKycApproved
+        ? AppColors.mintDeep
+        : (profile.isKycRejected
+            ? AppColors.dangerRed
+            : (profile.isKycPending
+                ? AppColors.accentOrange
+                : AppColors.textSecondary));
+    final bannerIcon = profile.isKycApproved
+        ? Icons.verified_rounded
+        : (profile.isKycRejected
+            ? Icons.error_outline_rounded
+            : (profile.isKycPending
+                ? Icons.schedule_rounded
+                : Icons.upload_file_outlined));
+    final bannerHelper = profile.isKycApproved
+        ? 'One-time KYC is approved and permanently locked. You will not be asked to submit documents again.'
+        : (profile.isKycPending
+            ? 'Your KYC application is currently under admin review. Duplicate submissions are disabled.'
+            : (profile.isKycRejected
+                ? (profile.kycRejectedReason.isNotEmpty
+                    ? 'Reason: ${profile.kycRejectedReason}. Please correct your GSTIN and resubmit.'
+                    : 'Your KYC was rejected. Please correct your GSTIN and resubmit.')
+                : 'Submit your 15-character GSTIN once for admin verification.'));
 
     return Scaffold(
       backgroundColor: AppColors.background,
@@ -131,23 +163,36 @@ class _BusinessDetailsScreenState
                         width: double.infinity,
                         padding: const EdgeInsets.all(14),
                         decoration: BoxDecoration(
-                          color: AppColors.mintSoft,
+                          color: bannerBg,
                           borderRadius:
                               BorderRadius.circular(AppSpacing.radiusLg),
                         ),
-                        child: Row(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
-                            Expanded(
-                              child: Text(
-                                'Verification Status',
-                                style: AppTextStyles.cardTitle,
-                              ),
+                            Row(
+                              children: [
+                                Expanded(
+                                  child: Text(
+                                    'Verification Status',
+                                    style: AppTextStyles.cardTitle,
+                                  ),
+                                ),
+                                ProviderStatusPill(
+                                  label: profile.kycBadge,
+                                  backgroundColor: AppColors.surface,
+                                  textColor: bannerAccent,
+                                  leadingIcon: bannerIcon,
+                                ),
+                              ],
                             ),
-                            ProviderStatusPill(
-                              label: profile.kycBadge,
-                              backgroundColor: AppColors.surface,
-                              textColor: AppColors.mintDeep,
-                              leadingIcon: Icons.check_circle_outline,
+                            const SizedBox(height: 8),
+                            Text(
+                              bannerHelper,
+                              style: AppTextStyles.caption.copyWith(
+                                color: bannerAccent,
+                                height: 1.35,
+                              ),
                             ),
                           ],
                         ),
@@ -204,6 +249,14 @@ class _BusinessDetailsScreenState
                         controller: _gstinCtrl,
                         focusNode: _gstinFocus,
                         hintText: '15-character GSTIN',
+                        readOnly: isGstinLocked,
+                        suffix: isGstinLocked
+                            ? const Icon(
+                                Icons.lock_outline_rounded,
+                                size: 18,
+                                color: AppColors.textSecondary,
+                              )
+                            : null,
                         inputFormatters: [
                           FilteringTextInputFormatter.allow(
                             RegExp(r'[A-Za-z0-9]'),
@@ -213,6 +266,7 @@ class _BusinessDetailsScreenState
                         textInputAction: TextInputAction.done,
                         onFieldSubmitted: (_) => _save(),
                         validator: (v) {
+                          if (isGstinLocked) return null;
                           final t = (v ?? '').trim();
                           if (t.isNotEmpty && t.length != 15) {
                             return 'GSTIN must be 15 alphanumeric characters';
@@ -228,7 +282,9 @@ class _BusinessDetailsScreenState
             Padding(
               padding: AppSpacing.screenPadding.copyWith(top: 8, bottom: 16),
               child: ProviderPrimaryButton(
-                label: 'Save Business Details',
+                label: profile.isKycRejected
+                    ? 'Resubmit for KYC Verification'
+                    : 'Save Business Details',
                 onPressed: _save,
               ),
             ),

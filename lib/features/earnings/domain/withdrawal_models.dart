@@ -73,6 +73,9 @@ String? validateWithdrawalAmount(
   if (parsed == null || parsed <= 0) {
     return 'Withdrawal amount must be greater than zero.';
   }
+  if (parsed > 999999) {
+    return 'Withdrawal amount cannot exceed ₹9,99,999 (max 6 digits).';
+  }
   if (parsed < minAmount) {
     return 'Minimum withdrawal amount is ${CurrencyFormatter.format(minAmount)}.';
   }

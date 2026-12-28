@@ -7,6 +7,15 @@ import { openDocViewer } from '../components/doc-viewer.js';
 import { openModal } from '../components/modal.js';
 import { showToast } from '../components/toast.js';
 import { escapeHtml } from '../utils/format.js';
+import {
+  bindDigitsOnly,
+  buildCategoryOptionsHtml,
+  buildCityOptionsHtml,
+  fetchActiveCategories,
+  fetchActiveCities,
+  isValidPhone10,
+  normalizePhone10,
+} from '../utils/validation.js';
 
 if (!requireAuth()) throw new Error('Unauthorized');
 
@@ -61,11 +70,13 @@ async function openEditProviderModal(p) {
       categoriesCache = [];
     }
   }
-  const hasCurrentCat = categoriesCache.some((c) => c.name === p.category);
-  const catOpts = [
-    ...categoriesCache.map((c) => `<option value="${escapeHtml(c.name)}" ${p.category === c.name ? 'selected' : ''}>${escapeHtml(c.name)}</option>`),
-    `<option value="Other" ${(!hasCurrentCat && p.category === 'Other') || (!p.category && !categoriesCache.length) ? 'selected' : ''}>Other</option>`,
-  ].join('');
+  const [activeCats, activeCities] = await Promise.all([
+    fetchActiveCategories(),
+    fetchActiveCities(),
+  ]);
+  categoriesCache = activeCats;
+  const catOpts = buildCategoryOptionsHtml(activeCats, p.category || '', { valueKey: 'name', placeholder: 'Select category...' });
+  const normPhone = normalizePhone10(p.phone || '');
 
   const bank = p.bankAccount || p.bankDetails || {};
   const maskedBankDisplay = bank.accountNumberMasked || (bank.accountLast4 ? `••••${bank.accountLast4}` : 'Not set');
@@ -91,18 +102,18 @@ async function openEditProviderModal(p) {
         </div>
         <div class="form-group">
           <label class="form-label">Phone (10 digits) *</label>
-          <input class="form-control" id="epPhone" value="${escapeHtml(p.phone || '')}">
+          <input class="form-control" id="epPhone" value="${escapeHtml(normPhone)}" maxlength="10" inputmode="numeric" placeholder="9876543210">
           <div class="sub-line" id="epPhoneErr" style="color:var(--status-rejected-text);"></div>
         </div>
       </div>
       <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;">
         <div class="form-group">
-          <label class="form-label">Category</label>
-          <select class="form-control" id="epCat">${catOpts || `<option>${escapeHtml(p.category || 'Electronics')}</option>`}</select>
+          <label class="form-label">Category *</label>
+          <select class="form-control" id="epCat">${catOpts}</select>
         </div>
         <div class="form-group">
           <label class="form-label">City</label>
-          <input class="form-control" id="epCity" value="${escapeHtml(p.city || '')}">
+          <select class="form-control" id="epCity">${buildCityOptionsHtml(activeCities, p.city || '')}</select>
         </div>
       </div>
       <div class="form-group">
@@ -132,8 +143,8 @@ async function openEditProviderModal(p) {
         modal.querySelector('#epEmailErr').textContent = 'Invalid email format.';
         ok = false;
       }
-      if (phone && phone.replace(/\D/g, '').length < 10) {
-        modal.querySelector('#epPhoneErr').textContent = 'Enter at least 10 digits.';
+      if (phone && !isValidPhone10(phone)) {
+        modal.querySelector('#epPhoneErr').textContent = 'Phone number must be exactly 10 digits.';
         ok = false;
       }
       if (gstin && !/^[0-9]{2}[A-Z]{5}[0-9]{4}[A-Z]{1}[1-9A-Z]{1}Z[0-9A-Z]{1}$/.test(gstin)) {
@@ -168,6 +179,7 @@ async function openEditProviderModal(p) {
       }
     },
   });
+  setTimeout(() => bindDigitsOnly(document.getElementById('epPhone'), 10), 20);
 }
 
 function renderControlPanel(p) {
@@ -196,10 +208,14 @@ function renderControlPanel(p) {
     !ifscCode ? 'IFSC Code' : '',
     !upiId ? 'UPI ID' : '',
   ].filter(Boolean);
-  const canDecideKyc = missingKycFields.length === 0;
-  const missingKycTooltip = canDecideKyc
-    ? ''
-    : `Complete all provider details first. Missing: ${missingKycFields.join(', ')}`;
+  const kycStatusLower = String(p.kycStatus || '').trim().toLowerCase();
+  const isKycLocked = ['verified', 'gstin_verified', 'approved'].includes(kycStatusLower);
+  const canDecideKyc = !isKycLocked && missingKycFields.length === 0;
+  const missingKycTooltip = isKycLocked
+    ? 'KYC is already approved and permanently locked.'
+    : (canDecideKyc
+      ? ''
+      : `Complete all provider details first. Missing: ${missingKycFields.join(', ')}`);
 
   const infoRow = (label, value, extra = '') => `
     <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;padding:3px 0;">
@@ -249,13 +265,15 @@ function renderControlPanel(p) {
           ${upiId ? infoRow('UPI ID', upiId) : ''}
         `
         : infoRow('Bank Details', 'Not added yet')}
-      ${!canDecideKyc
-        ? `<div style="margin-top:8px;padding:7px 9px;border-radius:8px;background:var(--status-pending-bg);color:var(--status-pending-text);font-size:11px;line-height:1.35;"><strong>Incomplete details:</strong> Missing ${escapeHtml(missingKycFields.join(', '))}. Approve/Reject KYC is enabled once all details are provided.</div>`
-        : ''}
+      ${isKycLocked
+        ? `<div style="margin-top:8px;padding:7px 9px;border-radius:8px;background:var(--accent-mint-soft);color:var(--accent-mint-text);font-size:11px;font-weight:600;line-height:1.35;">✓ KYC Approved &amp; Permanently Locked — One-time verification is complete.</div>`
+        : (!canDecideKyc
+          ? `<div style="margin-top:8px;padding:7px 9px;border-radius:8px;background:var(--status-pending-bg);color:var(--status-pending-text);font-size:11px;line-height:1.35;"><strong>Incomplete details:</strong> Missing ${escapeHtml(missingKycFields.join(', '))}. Approve/Reject KYC is enabled once all details are provided.</div>`
+          : '')}
     </div>
 
     <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:10px;">
-      <button type="button" class="btn btn-dark btn-sm" id="approveProviderKycBtn" ${canDecideKyc ? '' : `disabled title="${escapeHtml(missingKycTooltip)}"`}>✓ Approve KYC</button>
+      <button type="button" class="btn btn-dark btn-sm" id="approveProviderKycBtn" ${canDecideKyc ? '' : `disabled title="${escapeHtml(missingKycTooltip)}"`}>${isKycLocked ? '✓ Approved' : '✓ Approve KYC'}</button>
       <button type="button" class="btn btn-outline btn-sm" id="rejectProviderKycBtn" ${canDecideKyc ? '' : `disabled title="${escapeHtml(missingKycTooltip)}"`}>✕ Reject KYC</button>
     </div>
 
@@ -602,38 +620,51 @@ document.getElementById('providerFilterTabs').addEventListener('click', (e) => {
 });
 
 document.getElementById('onboardBtn').addEventListener('click', async () => {
-  if (!categoriesCache.length) {
-    try {
-      const res = await apiFetch('/categories?limit=50');
-      categoriesCache = res.items || [];
-    } catch {
-      categoriesCache = [];
-    }
-  }
-  const catOpts = [
-    ...categoriesCache.map((c) => `<option value="${escapeHtml(c.name)}">${escapeHtml(c.name)}</option>`),
-    `<option value="Other">Other</option>`,
-  ].join('');
+  const [activeCats, activeCities] = await Promise.all([
+    fetchActiveCategories(),
+    fetchActiveCities(),
+  ]);
+  categoriesCache = activeCats;
+  const catOpts = buildCategoryOptionsHtml(activeCats, '', { valueKey: 'name', placeholder: 'Select category...' });
   openModal({
     title: 'Onboard New Provider',
     bodyHtml: `
-      <div class="form-group"><label class="form-label">Business Name</label><input class="form-control" id="pBiz" required></div>
-      <div class="form-group"><label class="form-label">Owner Name</label><input class="form-control" id="pOwner" required></div>
+      <div class="form-group"><label class="form-label">Business Name *</label><input class="form-control" id="pBiz" required></div>
+      <div class="form-group"><label class="form-label">Owner Name *</label><input class="form-control" id="pOwner" required></div>
       <div class="form-group"><label class="form-label">Email</label><input class="form-control" id="pEmail" type="email"></div>
-      <div class="form-group"><label class="form-label">Category</label><select class="form-control" id="pCat">${catOpts}</select></div>
-      <div class="form-group"><label class="form-label">GSTIN</label><input class="form-control" id="pGstin" placeholder="24AABCA9012K1Z5" required></div>
+      <div class="form-group"><label class="form-label">Phone (10 digits)</label><input class="form-control" id="pPhone" maxlength="10" inputmode="numeric" placeholder="9876543210"></div>
+      <div class="form-group"><label class="form-label">Category *</label><select class="form-control" id="pCat" required>${catOpts}</select></div>
+      <div class="form-group"><label class="form-label">City *</label><select class="form-control" id="pCity" required>${buildCityOptionsHtml(activeCities, '')}</select></div>
+      <div class="form-group"><label class="form-label">GSTIN *</label><input class="form-control" id="pGstin" placeholder="24AABCA9012K1Z5" required></div>
     `,
     confirmLabel: 'Onboard Provider',
     onConfirm: async (modal) => {
       try {
         const onboardEmail = modal.querySelector('#pEmail').value.trim();
+        const phone = modal.querySelector('#pPhone').value.trim();
+        const category = modal.querySelector('#pCat').value;
+        const city = modal.querySelector('#pCity').value;
+        if (phone && !isValidPhone10(phone)) {
+          showToast('Phone number must be exactly 10 digits (numbers only).', 'error');
+          return false;
+        }
+        if (!category) {
+          showToast('Please select an active category.', 'error');
+          return false;
+        }
+        if (!city) {
+          showToast('Please select an active city.', 'error');
+          return false;
+        }
         await apiFetch('/providers', {
           method: 'POST',
           body: JSON.stringify({
             businessName: modal.querySelector('#pBiz').value.trim(),
             ownerName: modal.querySelector('#pOwner').value.trim(),
             ...(onboardEmail ? { email: onboardEmail } : {}),
-            category: modal.querySelector('#pCat').value,
+            ...(phone ? { phone } : {}),
+            category,
+            city,
             gstin: modal.querySelector('#pGstin').value.trim(),
           }),
         });
@@ -645,6 +676,7 @@ document.getElementById('onboardBtn').addEventListener('click', async () => {
       }
     },
   });
+  setTimeout(() => bindDigitsOnly(document.getElementById('pPhone'), 10), 20);
 });
 
 loadProviders();

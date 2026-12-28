@@ -7,6 +7,13 @@ import { openDocViewer } from '../components/doc-viewer.js';
 import { isModalOpen, openModal } from '../components/modal.js';
 import { showToast } from '../components/toast.js';
 import { downloadCsvText, escapeHtml, formatDateIST, formatINR } from '../utils/format.js';
+import {
+  bindDigitsOnly,
+  buildCityOptionsHtml,
+  fetchActiveCities,
+  isValidPhone10,
+  normalizePhone10,
+} from '../utils/validation.js';
 
 if (!requireAuth()) throw new Error('Unauthorized');
 
@@ -51,7 +58,9 @@ renderHeader({
   },
 });
 
-function openEditUserModal(user) {
+async function openEditUserModal(user) {
+  const cities = await fetchActiveCities();
+  const normPhone = normalizePhone10(user.phone || '');
   openModal({
     title: `Edit User — ${user.name}`,
     bodyHtml: `
@@ -67,12 +76,12 @@ function openEditUserModal(user) {
       </div>
       <div class="form-group">
         <label class="form-label">Mobile Number (10 digits) *</label>
-        <input class="form-control" id="euPhone" value="${escapeHtml(user.phone || '')}" required>
+        <input class="form-control" id="euPhone" value="${escapeHtml(normPhone)}" maxlength="10" inputmode="numeric" placeholder="9876543210" required>
         <div class="sub-line" id="euPhoneErr" style="color:var(--status-rejected-text);"></div>
       </div>
       <div class="form-group">
-        <label class="form-label">City</label>
-        <input class="form-control" id="euCity" value="${escapeHtml(user.city || '')}">
+        <label class="form-label">City *</label>
+        <select class="form-control" id="euCity" required>${buildCityOptionsHtml(cities, user.city || '')}</select>
       </div>
     `,
     confirmLabel: 'Save Changes',
@@ -80,7 +89,6 @@ function openEditUserModal(user) {
       const name = modal.querySelector('#euName').value.trim();
       const email = modal.querySelector('#euEmail').value.trim();
       const phoneRaw = modal.querySelector('#euPhone').value.trim();
-      const digits = phoneRaw.replace(/\D/g, '');
       const city = modal.querySelector('#euCity').value.trim();
 
       let valid = true;
@@ -92,8 +100,12 @@ function openEditUserModal(user) {
         modal.querySelector('#euEmailErr').textContent = 'Enter a valid email address.';
         valid = false;
       }
-      if (digits.length < 10 || digits.length > 13) {
-        modal.querySelector('#euPhoneErr').textContent = 'Enter a valid 10-digit mobile number.';
+      if (!isValidPhone10(phoneRaw)) {
+        modal.querySelector('#euPhoneErr').textContent = 'Phone number must be exactly 10 digits.';
+        valid = false;
+      }
+      if (!city) {
+        showToast('Please select a city from the dropdown.', 'error');
         valid = false;
       }
       if (!valid) return false;
@@ -115,6 +127,7 @@ function openEditUserModal(user) {
   });
 
   setTimeout(() => {
+    bindDigitsOnly(document.getElementById('euPhone'), 10);
     const bindClear = (id, errId, check) => {
       const inp = document.getElementById(id);
       const err = document.getElementById(errId);
@@ -732,14 +745,15 @@ document.getElementById('exportCsvBtn').addEventListener('click', async () => {
   }
 });
 
-document.getElementById('addUserBtn').addEventListener('click', () => {
+document.getElementById('addUserBtn').addEventListener('click', async () => {
+  const cities = await fetchActiveCities();
   openModal({
     title: 'Add New User',
     bodyHtml: `
-      <div class="form-group"><label class="form-label">Full Name</label><input class="form-control" id="uName" required></div>
-      <div class="form-group"><label class="form-label">Email</label><input class="form-control" id="uEmail" type="email" required></div>
-      <div class="form-group"><label class="form-label">Mobile</label><input class="form-control" id="uPhone" value="+91 " required></div>
-      <div class="form-group"><label class="form-label">City</label><input class="form-control" id="uCity" required></div>
+      <div class="form-group"><label class="form-label">Full Name *</label><input class="form-control" id="uName" required></div>
+      <div class="form-group"><label class="form-label">Email *</label><input class="form-control" id="uEmail" type="email" required></div>
+      <div class="form-group"><label class="form-label">Mobile (10 digits) *</label><input class="form-control" id="uPhone" maxlength="10" inputmode="numeric" placeholder="9876543210" required></div>
+      <div class="form-group"><label class="form-label">City *</label><select class="form-control" id="uCity" required>${buildCityOptionsHtml(cities, '')}</select></div>
     `,
     confirmLabel: 'Create User',
     onConfirm: async (modal) => {
@@ -753,6 +767,14 @@ document.getElementById('addUserBtn').addEventListener('click', () => {
         showToast('Name and email are required', 'error');
         return false;
       }
+      if (!isValidPhone10(payload.phone)) {
+        showToast('Phone number must be exactly 10 digits (numbers only).', 'error');
+        return false;
+      }
+      if (!payload.city) {
+        showToast('Please select a city from the dropdown.', 'error');
+        return false;
+      }
       try {
         await apiFetch('/users', { method: 'POST', body: JSON.stringify(payload) });
         showToast('User created');
@@ -763,6 +785,7 @@ document.getElementById('addUserBtn').addEventListener('click', () => {
       }
     },
   });
+  setTimeout(() => bindDigitsOnly(document.getElementById('uPhone'), 10), 20);
 });
 
 loadUsers();

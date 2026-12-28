@@ -178,11 +178,14 @@ def send_targeted_notification(
     payload: TargetedNotificationRequest,
     _admin: Dict = Depends(require_roles(["support_lead", "kyc_officer"])),
 ):
-    """Send targeted notification to a user UID or audience cohort with optional FCM push."""
+    """Send targeted notification to a user UID or audience cohort (with optional city filter)."""
     if payload.recipientUid:
+        prov_doc = store.get_doc("providers", payload.recipientUid)
+        user_doc = store.get_doc("users", payload.recipientUid)
+        role = "provider" if (prov_doc and not user_doc) else (user_doc or {}).get("role", "user")
         doc = create_and_push_notification(
             recipient_uid=payload.recipientUid,
-            target_role="user",
+            target_role=role,
             category=payload.category,
             title=payload.title,
             body=payload.body,
@@ -190,26 +193,45 @@ def send_targeted_notification(
             ref_id=payload.refId,
             send_push=payload.sendPush,
         )
+        store.add_audit(f"Sent targeted notification '{payload.title}' to {payload.recipientUid}")
         return {"sent": 1, "notification": doc}
 
-    users = store.list_collection("users")
     audience = payload.audience or "all_users"
     city_filter = (payload.city or "").strip().lower()
-    targets = []
-    for u in users:
-        role = u.get("role", "user")
-        if audience == "all_users" and role != "user":
-            continue
-        if audience == "all_providers" and role != "provider":
-            continue
-        if audience == "city" and city_filter and city_filter not in str(u.get("city", "")).lower():
-            continue
-        targets.append(u)
 
-    for u in targets:
+    def _matches_city(record: Dict) -> bool:
+        if not city_filter:
+            return True
+        city_val = str(record.get("city") or record.get("pickupZone") or record.get("ownerLocation") or "").strip().lower()
+        return city_filter in city_val
+
+    targets_by_id: Dict[str, Dict] = {}
+    if audience in ("all_users", "both", "city"):
+        for u in store.list_collection("users"):
+            role = u.get("role", "user")
+            if audience == "all_users" and role != "user":
+                continue
+            if not _matches_city(u):
+                continue
+            targets_by_id[str(u["id"])] = {"id": str(u["id"]), "role": role}
+
+    if audience in ("all_providers", "both", "city"):
+        for p in store.list_collection("providers"):
+            if not _matches_city(p):
+                continue
+            targets_by_id[str(p["id"])] = {"id": str(p["id"]), "role": "provider"}
+        for u in store.list_collection("users"):
+            if u.get("role") != "provider":
+                continue
+            if not _matches_city(u):
+                continue
+            targets_by_id.setdefault(str(u["id"]), {"id": str(u["id"]), "role": "provider"})
+
+    targets = list(targets_by_id.values())
+    for t in targets:
         create_and_push_notification(
-            recipient_uid=u["id"],
-            target_role=u.get("role", "user"),
+            recipient_uid=t["id"],
+            target_role=t["role"],
             category=payload.category,
             title=payload.title,
             body=payload.body,
@@ -217,5 +239,8 @@ def send_targeted_notification(
             ref_id=payload.refId,
             send_push=payload.sendPush,
         )
-    store.add_audit(f"Sent targeted notification '{payload.title}' to {len(targets)} recipients")
-    return {"sent": len(targets), "audience": audience}
+    city_note = f" in {payload.city.strip()}" if city_filter else ""
+    store.add_audit(
+        f"Sent targeted notification '{payload.title}' ({audience}{city_note}) to {len(targets)} recipients"
+    )
+    return {"sent": len(targets), "audience": audience, "city": (payload.city or "").strip() or None}

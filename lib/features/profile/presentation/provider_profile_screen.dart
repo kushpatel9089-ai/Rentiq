@@ -172,9 +172,27 @@ class ProviderProfileScreen extends ConsumerWidget {
                                 const SizedBox(height: 6),
                                 ProviderStatusPill(
                                   label: profile.kycBadge,
-                                  leadingIcon: Icons.check_circle_outline,
-                                  backgroundColor: AppColors.walletBadgeFill,
-                                  textColor: AppColors.walletBadgeAccent,
+                                  leadingIcon: profile.isKycApproved
+                                      ? Icons.verified_rounded
+                                      : (profile.isKycRejected
+                                          ? Icons.error_outline_rounded
+                                          : (profile.isKycPending
+                                              ? Icons.schedule_rounded
+                                              : Icons.upload_file_outlined)),
+                                  backgroundColor: profile.isKycApproved
+                                      ? AppColors.walletBadgeFill
+                                      : (profile.isKycRejected
+                                          ? AppColors.dangerSoft
+                                          : (profile.isKycPending
+                                              ? AppColors.accentOrangeTint
+                                              : AppColors.surfaceTile)),
+                                  textColor: profile.isKycApproved
+                                      ? AppColors.walletBadgeAccent
+                                      : (profile.isKycRejected
+                                          ? AppColors.dangerRed
+                                          : (profile.isKycPending
+                                              ? AppColors.accentOrange
+                                              : AppColors.textSecondary)),
                                 ),
                               ],
                             ),

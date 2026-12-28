@@ -6,6 +6,7 @@ import 'package:firebase_messaging/firebase_messaging.dart';
 import 'package:flutter/foundation.dart';
 import '../config/app_backend_config.dart';
 import 'api_client.dart';
+import 'maintenance_provider.dart';
 
 /// Handles Firebase Cloud Messaging permissions, token sync, foreground display,
 /// and tap handling. Push taps open the app on its normal start screen without
@@ -84,14 +85,14 @@ class FcmService {
         });
         // Push taps only open the app on its normal start screen unless flag is explicitly enabled.
         _openedSub = FirebaseMessaging.onMessageOpenedApp.listen((msg) {
-          if (!_navigationEnabled) return;
+          if (!_navigationEnabled || MaintenanceStateHolder.isActive) return;
           final route = msg.data['route']?.toString();
           if (route != null && route.isNotEmpty && route.startsWith('/')) {
             _onNavigateRoute?.call(route);
           }
         });
         final initial = await messaging.getInitialMessage();
-        if (_navigationEnabled) {
+        if (_navigationEnabled && !MaintenanceStateHolder.isActive) {
           final initRoute = initial?.data['route']?.toString();
           if (initRoute != null &&
               initRoute.isNotEmpty &&

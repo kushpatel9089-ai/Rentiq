@@ -1,6 +1,6 @@
 from typing import Dict
 
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Query
 
 from app.core.security import require_roles, verify_user_token
 from app.models.schemas import AdminKycDecisionRequest, KycSubmitRequest
@@ -95,8 +95,50 @@ def submit_user_kyc(payload: KycSubmitRequest, user: Dict = Depends(verify_user_
 
 
 @router.get("/admin/kyc/{uid}/docs")
-def get_kyc_signed_urls(uid: str, admin: Dict = Depends(require_roles(["kyc_officer"]))):
-    """Return short-lived signed URLs for private KYC inspection (admin-only, audited)."""
+def get_kyc_signed_urls(
+    uid: str,
+    target: str = Query(default="user"),
+    admin: Dict = Depends(require_roles(["kyc_officer"])),
+):
+    """Return short-lived signed URLs for user KYC or masked GSTIN/bank details for provider KYC."""
+    actor = str(admin.get("email") or admin.get("uid") or "admin")
+    if target == "provider":
+        from app.routers.provider_ops import mask_account_number
+        from app.routers.providers import missing_provider_kyc_fields
+
+        prov_doc = store.get_doc("providers", uid)
+        if not prov_doc:
+            raise HTTPException(status_code=404, detail="Provider not found")
+        bank = prov_doc.get("bankAccount") or prov_doc.get("bankDetails") or {}
+        if not isinstance(bank, dict):
+            bank = {}
+        raw_masked = str(bank.get("accountNumberMasked") or "").strip()
+        if not raw_masked:
+            raw_acc = str(bank.get("accountNumber") or "").strip()
+            last4 = str(bank.get("accountLast4") or "").strip()
+            if raw_acc:
+                raw_masked = mask_account_number(raw_acc)
+            elif last4:
+                raw_masked = f"XXXXXX{last4[-4:]}"
+        store.add_audit(f"Admin {actor} viewed KYC details for provider {uid}")
+        return {
+            "uid": uid,
+            "target": "provider",
+            "businessName": str(prov_doc.get("businessName") or "").strip(),
+            "ownerName": str(prov_doc.get("ownerName") or "").strip(),
+            "gstin": str(prov_doc.get("gstin") or "").strip(),
+            "kycStatus": str(prov_doc.get("kycStatus") or "not_uploaded").strip(),
+            "kycRejectedReason": str(prov_doc.get("kycRejectedReason") or "").strip(),
+            "bankAccount": {
+                "accountNumberMasked": raw_masked,
+                "bankName": str(bank.get("bankName") or "").strip(),
+                "holderName": str(bank.get("holderName") or bank.get("accountHolderName") or "").strip(),
+                "ifscCode": str(bank.get("ifscCode") or bank.get("ifsc") or "").strip().upper(),
+                "upiId": str(bank.get("upiId") or "").strip(),
+            },
+            "missingFields": missing_provider_kyc_fields(prov_doc),
+        }
+
     user_doc = store.get_doc("users", uid) or {}
     paths = user_doc.get("kycPaths") or {}
     urls: Dict[str, str] = {}
@@ -110,9 +152,10 @@ def get_kyc_signed_urls(uid: str, admin: Dict = Depends(require_roles(["kyc_offi
         else:
             urls[key] = ""
 
-    store.add_audit(f"Admin {admin.get('email', admin.get('uid', 'admin'))} viewed KYC docs for user {uid}")
+    store.add_audit(f"Admin {actor} viewed KYC docs for user {uid}")
     return {
         "uid": uid,
+        "target": "user",
         "aadhaarLast4": user_doc.get("aadhaarLast4", ""),
         "kycStatus": user_doc.get("kycStatus", "not_submitted"),
         "frontUrl": urls.get("front", ""),
@@ -136,18 +179,36 @@ def decide_kyc(
         existing_prov = store.get_doc("providers", uid)
         if not existing_prov:
             raise HTTPException(status_code=404, detail="Provider not found")
+        prev_status = str(existing_prov.get("kycStatus", existing_prov.get("status", "pending"))).strip().lower()
+        if prev_status in ("verified", "gstin_verified", "approved"):
+            raise HTTPException(
+                status_code=409,
+                detail="Provider KYC is already approved and permanently locked.",
+            )
         missing = missing_provider_kyc_fields(existing_prov)
         if missing:
             raise HTTPException(
                 status_code=400,
                 detail=f"All provider details are required before approving or rejecting KYC. Missing: {', '.join(missing)}.",
             )
-        prev_status = str(existing_prov.get("kycStatus", existing_prov.get("status", "pending")))
+        history = list(existing_prov.get("kycHistory") or [])
+        history.append(
+            {
+                "action": "approved" if payload.approved else "rejected",
+                "status": "gstin_verified" if payload.approved else "rejected",
+                "adminId": admin_uid,
+                "adminEmail": actor,
+                "reason": "" if payload.approved else (payload.reason or "Documents need clearer upload"),
+                "timestamp": now,
+            }
+        )
         updates = (
             {
                 "kycStatus": "gstin_verified",
+                "kycSubmittedOnce": True,
                 "status": "live",
                 "kycRejectedReason": "",
+                "kycHistory": history,
                 "docs": {"gstinCert": True, "panCard": True, "bankProof": True},
                 "controls": {
                     "storefrontLive": True,
@@ -162,12 +223,25 @@ def decide_kyc(
                 "kycStatus": "rejected",
                 "status": "paused",
                 "kycRejectedReason": payload.reason or "Documents need clearer upload",
+                "kycHistory": history,
                 "updatedAt": now,
             }
         )
         updated = store.update_doc("providers", uid, {**updates, "kycVerifiedAt": now} if payload.approved else updates)
+        owner_uid = str(updated.get("ownerUid") or uid)
+        if store.get_doc("users", owner_uid):
+            store.update_doc(
+                "users",
+                owner_uid,
+                {
+                    "kycStatus": "verified" if payload.approved else "rejected",
+                    "kycRejectedReason": "" if payload.approved else (payload.reason or "Documents need clearer upload"),
+                    **({"kycVerifiedAt": now} if payload.approved else {}),
+                    "updatedAt": now,
+                },
+            )
         create_and_push_notification(
-            recipient_uid=updated.get("ownerUid") or uid,
+            recipient_uid=owner_uid,
             target_role="provider",
             category="product",
             title="Provider KYC Approved" if payload.approved else "Provider KYC Rejected",

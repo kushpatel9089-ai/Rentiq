@@ -1,4 +1,5 @@
 import { logoutAndRedirect, getAdminProfile } from '../services/api.js';
+import { openAdminProfileModal } from './header.js';
 import { renderAvatarHtml } from '../utils/avatar.js';
 import { escapeHtml } from '../utils/format.js';
 
@@ -47,7 +48,7 @@ export function renderSidebar(activeId) {
       </div>
       <div class="sidebar-footer">
         <div class="sidebar-profile">
-          <div class="sidebar-profile-left">
+          <div class="sidebar-profile-left" id="sidebarProfileBtn" role="button" tabindex="0" title="Open Admin Profile" style="cursor:pointer;">
             <span id="sidebarAvatarWrap">${renderAvatarHtml({ url: admin.avatarUrl, name: admin.name, email: admin.email, className: 'sidebar-avatar', size: 34 })}</span>
             <div style="min-width:0">
               <div class="sidebar-user-name">${escapeHtml(admin.name)}</div>
@@ -68,6 +69,17 @@ export function renderSidebar(activeId) {
     host.querySelector('#appSidebar')?.classList.remove('open');
     host.querySelector('#sidebarBackdrop')?.classList.remove('open');
   };
+
+  const profileTrigger = host.querySelector('#sidebarProfileBtn');
+  if (profileTrigger) {
+    profileTrigger.addEventListener('click', () => openAdminProfileModal());
+    profileTrigger.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter' || e.key === ' ') {
+        e.preventDefault();
+        openAdminProfileModal();
+      }
+    });
+  }
 
   host.querySelector('#sidebarLogoutBtn').addEventListener('click', () => {
     logoutAndRedirect();

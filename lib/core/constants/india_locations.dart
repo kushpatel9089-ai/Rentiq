@@ -166,3 +166,48 @@ final indiaLocationsProvider = FutureProvider<Map<String, List<String>>>((ref) a
   }
   return kIndiaStatesAndCities;
 });
+
+const List<String> kDefaultActiveCities = [
+  'Ahmedabad',
+  'Bengaluru',
+  'Chennai',
+  'Delhi',
+  'Hyderabad',
+  'Jaipur',
+  'Kolkata',
+  'Mumbai',
+  'Pune',
+  'Surat',
+];
+
+/// Active managed cities from Firestore `app_config/cities` (sorted A–Z).
+/// Falls back to [kDefaultActiveCities] when offline or unseeded.
+final activeCitiesProvider = FutureProvider<List<String>>((ref) async {
+  if (Firebase.apps.isEmpty) return kDefaultActiveCities;
+  try {
+    final parsed = await FirestoreQuotaGuard.getDocCached<List<String>>(
+      cacheKey: 'app_config_cities_active',
+      ttl: FirestoreCacheTtl.indiaLocations,
+      docRef: FirebaseFirestore.instance.collection('app_config').doc('cities'),
+      mapSnapshot: (doc) {
+        final rawItems = doc.data()?['items'];
+        if (rawItems is! List || rawItems.isEmpty) return null;
+        final names = <String>[];
+        for (final entry in rawItems) {
+          if (entry is Map && entry['active'] != false) {
+            final name = (entry['name'] ?? '').toString().trim();
+            if (name.isNotEmpty) names.add(name);
+          } else if (entry is String && entry.trim().isNotEmpty) {
+            names.add(entry.trim());
+          }
+        }
+        names.sort((a, b) => a.toLowerCase().compareTo(b.toLowerCase()));
+        return names.isEmpty ? null : names;
+      },
+    );
+    if (parsed != null && parsed.isNotEmpty) return parsed;
+  } catch (_) {
+    // Graceful fallback to default cities when offline or quota-limited.
+  }
+  return kDefaultActiveCities;
+});

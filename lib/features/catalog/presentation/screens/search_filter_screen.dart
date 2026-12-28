@@ -1,3 +1,4 @@
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
@@ -335,6 +336,10 @@ class _SearchFilterScreenState extends ConsumerState<SearchFilterScreen> {
                                       child: TextField(
                                         controller: _minPriceCtrl,
                                         keyboardType: TextInputType.number,
+                                        inputFormatters: [
+                                          FilteringTextInputFormatter.digitsOnly,
+                                          LengthLimitingTextInputFormatter(6),
+                                        ],
                                         decoration: const InputDecoration(
                                           labelText: 'Min (₹)',
                                           isDense: true,
@@ -363,6 +368,10 @@ class _SearchFilterScreenState extends ConsumerState<SearchFilterScreen> {
                                       child: TextField(
                                         controller: _maxPriceCtrl,
                                         keyboardType: TextInputType.number,
+                                        inputFormatters: [
+                                          FilteringTextInputFormatter.digitsOnly,
+                                          LengthLimitingTextInputFormatter(6),
+                                        ],
                                         decoration: const InputDecoration(
                                           labelText: 'Max (₹)',
                                           isDense: true,

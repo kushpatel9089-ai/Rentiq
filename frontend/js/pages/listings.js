@@ -7,6 +7,7 @@ import { openDocViewer } from '../components/doc-viewer.js';
 import { openModal } from '../components/modal.js';
 import { showToast } from '../components/toast.js';
 import { escapeHtml, formatINR } from '../utils/format.js';
+import { bindDigitsOnly, isValidPrice6 } from '../utils/validation.js';
 
 if (!requireAuth()) throw new Error('Unauthorized');
 
@@ -166,14 +167,20 @@ function renderProducts() {
       openModal({
         title: `Edit Rate — ${prod.title}`,
         bodyHtml: `
-          <div class="form-group"><label class="form-label">Price / Day (₹)</label><input class="form-control" id="rateDay" type="number" min="1" value="${prod.pricePerDay}"></div>
-          <div class="form-group"><label class="form-label">Security Deposit (₹)</label><input class="form-control" id="rateDep" type="number" min="0" value="${prod.depositAmount}"></div>
+          <div class="form-group"><label class="form-label">Price / Day (₹, max 6 digits)</label><input class="form-control tabular-nums" id="rateDay" type="text" inputmode="numeric" maxlength="6" value="${escapeHtml(String(prod.pricePerDay ?? 0))}"></div>
+          <div class="form-group"><label class="form-label">Security Deposit (₹, max 6 digits)</label><input class="form-control tabular-nums" id="rateDep" type="text" inputmode="numeric" maxlength="6" value="${escapeHtml(String(prod.depositAmount ?? 0))}"></div>
         `,
         confirmLabel: 'Save Rate',
         onConfirm: async (modal) => {
+          const dayRaw = modal.querySelector('#rateDay').value.trim();
+          const depRaw = modal.querySelector('#rateDep').value.trim();
+          if (!isValidPrice6(dayRaw, { min: 1 }) || !isValidPrice6(depRaw, { min: 0 })) {
+            showToast('Prices must be numbers only (max 6 digits, up to 999999).', 'error');
+            return false;
+          }
           const patch = {
-            pricePerDay: Number(modal.querySelector('#rateDay').value),
-            depositAmount: Number(modal.querySelector('#rateDep').value),
+            pricePerDay: Number(dayRaw),
+            depositAmount: Number(depRaw),
           };
           try {
             await apiFetch(`/products/${prod.id}`, { method: 'PATCH', body: JSON.stringify(patch) });
@@ -183,6 +190,10 @@ function renderProducts() {
           loadProducts(true);
         },
       });
+      setTimeout(() => {
+        bindDigitsOnly(document.getElementById('rateDay'), 6);
+        bindDigitsOnly(document.getElementById('rateDep'), 6);
+      }, 20);
     };
   });
 
@@ -469,21 +480,32 @@ document.getElementById('manageCatsBtn').onclick = () => {
     title: 'Add New Category',
     bodyHtml: `
       <div class="form-group"><label class="form-label">Category Name</label><input class="form-control" id="cName" placeholder="e.g. Drones"></div>
-      <div class="form-group"><label class="form-label">Max Daily Rate (₹)</label><input class="form-control" id="cRate" type="number" value="3500"></div>
+      <div class="form-group"><label class="form-label">Max Daily Rate (₹, max 6 digits)</label><input class="form-control tabular-nums" id="cRate" type="text" inputmode="numeric" maxlength="6" value="3500"></div>
     `,
     confirmLabel: 'Create Category',
     onConfirm: async (modal) => {
+      const name = modal.querySelector('#cName').value.trim();
+      const rateRaw = modal.querySelector('#cRate').value.trim();
+      if (name.length < 2) {
+        showToast('Category name must be at least 2 characters.', 'error');
+        return false;
+      }
+      if (!isValidPrice6(rateRaw, { min: 0 })) {
+        showToast('Max daily rate must be numbers only (max 6 digits, up to 999999).', 'error');
+        return false;
+      }
       await apiFetch('/categories', {
         method: 'POST',
         body: JSON.stringify({
-          name: modal.querySelector('#cName').value.trim(),
-          maxDailyRate: Number(modal.querySelector('#cRate').value),
+          name,
+          maxDailyRate: Number(rateRaw),
         }),
       });
       showToast('Category added');
       loadProducts();
     },
   });
+  setTimeout(() => bindDigitsOnly(document.getElementById('cRate'), 6), 20);
 };
 
 document.getElementById('updateBannerBtn').onclick = () => {

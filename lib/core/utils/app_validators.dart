@@ -15,19 +15,43 @@ abstract final class AppValidators {
     return null;
   }
 
+  static final RegExp _phone10Regex = RegExp(r'^[0-9]{10}$');
+  static final RegExp _price6Regex = RegExp(r'^[0-9]{1,6}$');
+  static const int maxPriceValue = 999999;
+
   static String? phone(String? value, {String? message}) {
-    final digits = (value ?? '').replaceAll(RegExp(r'\D'), '');
-    if (digits.length != 10) {
-      return message ?? 'Please enter a valid 10-digit phone number';
+    final raw = value ?? '';
+    if (!_phone10Regex.hasMatch(raw)) {
+      return message ?? 'Please enter exactly 10 digits (numbers only)';
     }
     return null;
   }
 
-  /// Strict 10-digit phone validator for Edit Profile.
+  /// Strict 10-digit numeric-only phone validator (no spaces, symbols, or prefixes).
   static String? phone10(String? value, {String? message}) {
-    final digits = (value ?? '').replaceAll(RegExp(r'\D'), '');
-    if (digits.length != 10) {
-      return message ?? 'Please enter an exact 10-digit phone number';
+    final raw = value ?? '';
+    if (!_phone10Regex.hasMatch(raw)) {
+      return message ?? 'Phone number must be exactly 10 digits';
+    }
+    return null;
+  }
+
+  /// Numeric-only price validator capped at 6 digits (0–999999).
+  static String? price6(
+    String? value, {
+    int min = 1,
+    String label = 'Price',
+  }) {
+    final raw = (value ?? '').trim();
+    if (raw.isEmpty) {
+      return 'Enter $label';
+    }
+    if (!_price6Regex.hasMatch(raw)) {
+      return '$label must be numbers only (max 6 digits)';
+    }
+    final parsed = int.tryParse(raw);
+    if (parsed == null || parsed < min || parsed > maxPriceValue) {
+      return '$label must be between ₹$min and ₹$maxPriceValue';
     }
     return null;
   }

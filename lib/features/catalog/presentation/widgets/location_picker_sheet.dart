@@ -17,12 +17,16 @@ const String _kLastDetectedLocationKey = 'rentiq_last_detected_location';
 Future<String?> showRentiqLocationPicker(
   BuildContext context, {
   required String currentCity,
+  List<String>? allowedCities,
   Future<DetectedLocation> Function()? detectLocationOverride,
 }) {
-  final allCities = <String>{
-    'Delhi NCR',
-    for (final list in IndianLocations.statesAndCities.values) ...list,
-  }.toList()
+  final sourceCities = (allowedCities != null && allowedCities.isNotEmpty)
+      ? allowedCities.toSet().toList()
+      : <String>{
+          'Delhi NCR',
+          for (final list in IndianLocations.statesAndCities.values) ...list,
+        }.toList();
+  final allCities = sourceCities
     ..sort((a, b) => a.toLowerCase().compareTo(b.toLowerCase()));
 
   return showModalBottomSheet<String>(
@@ -34,6 +38,7 @@ Future<String?> showRentiqLocationPicker(
     builder: (_) => _LocationPickerSheet(
       currentCity: currentCity,
       allCities: allCities,
+      restrictPopularToAll: allowedCities != null && allowedCities.isNotEmpty,
       detectLocationOverride: detectLocationOverride,
     ),
   );
@@ -74,11 +79,13 @@ class _LocationPickerSheet extends StatefulWidget {
   const _LocationPickerSheet({
     required this.currentCity,
     required this.allCities,
+    this.restrictPopularToAll = false,
     this.detectLocationOverride,
   });
 
   final String currentCity;
   final List<String> allCities;
+  final bool restrictPopularToAll;
   final Future<DetectedLocation> Function()? detectLocationOverride;
 
   @override
@@ -246,9 +253,15 @@ class _LocationPickerSheetState extends State<_LocationPickerSheet> {
   @override
   Widget build(BuildContext context) {
     final q = _query.trim().toLowerCase();
-    final filteredPopular = q.isEmpty
+    final lowerAll = widget.allCities.map((e) => e.toLowerCase()).toSet();
+    final basePopular = widget.restrictPopularToAll
         ? _popularCities
-        : _popularCities
+            .where((c) => lowerAll.contains(c.name.toLowerCase()))
+            .toList()
+        : _popularCities;
+    final filteredPopular = q.isEmpty
+        ? basePopular
+        : basePopular
             .where((c) => c.name.toLowerCase().contains(q))
             .toList();
     final filteredAll = q.isEmpty

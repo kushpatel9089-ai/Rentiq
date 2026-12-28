@@ -50,7 +50,7 @@ def test_users_crud_and_export():
     created = client.post(
         "/api/v1/users",
         headers=AUTH_HEADERS,
-        json={"name": "Test User", "email": "test@rentlux.in", "phone": "+91 90000 00000", "city": "Pune"},
+        json={"name": "Test User", "email": "test@rentlux.in", "phone": "9000000000", "city": "Pune"},
     )
     assert created.status_code == 200
     uid = created.json()["id"]

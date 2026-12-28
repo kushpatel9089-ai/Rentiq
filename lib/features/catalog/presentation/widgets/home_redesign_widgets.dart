@@ -24,8 +24,13 @@ import 'location_picker_sheet.dart';
 Future<String?> showCityPickerSheet(
   BuildContext context, {
   required String currentCity,
+  List<String>? allowedCities,
 }) {
-  return showRentiqLocationPicker(context, currentCity: currentCity);
+  return showRentiqLocationPicker(
+    context,
+    currentCity: currentCity,
+    allowedCities: allowedCities,
+  );
 }
 
 /// White pill-shaped location selector (`pin + city + dropdown arrow`).

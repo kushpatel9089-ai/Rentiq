@@ -932,12 +932,85 @@ class DataStore:
         self.invalidate_cache(f"doc:{collection}:{doc_id}")
         return True
 
+    def get_cities(self, *, include_inactive: bool = False) -> List[Dict[str, Any]]:
+        """Load managed cities from app_config/cities (lazy seed with default Indian cities)."""
+        doc = self.get_doc("app_config", "cities")
+        items: List[Dict[str, Any]] = []
+        if isinstance(doc, dict) and isinstance(doc.get("items"), list):
+            items = [dict(x) for x in doc["items"] if isinstance(x, dict) and str(x.get("name") or "").strip()]
+        else:
+            defaults = [
+                ("Ahmedabad", "Gujarat"),
+                ("Bengaluru", "Karnataka"),
+                ("Chennai", "Tamil Nadu"),
+                ("Delhi", "Delhi"),
+                ("Hyderabad", "Telangana"),
+                ("Jaipur", "Rajasthan"),
+                ("Kolkata", "West Bengal"),
+                ("Mumbai", "Maharashtra"),
+                ("Pune", "Maharashtra"),
+                ("Surat", "Gujarat"),
+            ]
+            seen = set()
+            for name, state in defaults:
+                slug = f"city_{name.lower().replace(' ', '_')}"
+                seen.add(name.lower())
+                items.append({"id": slug, "name": name, "state": state, "active": True})
+            for col in ("users", "providers"):
+                for rec in self.list_collection(col, limit=200):
+                    raw = str(rec.get("city") or "").strip()
+                    if raw and raw.lower() not in seen and len(raw) <= 60:
+                        seen.add(raw.lower())
+                        slug = "city_" + "".join(ch if ch.isalnum() else "_" for ch in raw.lower()).strip("_")
+                        items.append({"id": slug, "name": raw, "state": "", "active": True})
+        items.sort(key=lambda x: str(x.get("name") or "").lower())
+        if not include_inactive:
+            items = [x for x in items if x.get("active", True) is not False]
+        return items
+
+    def assert_valid_city(self, city: Optional[str]) -> None:
+        """Reject manual city names that are not in the active cities list."""
+        from fastapi import HTTPException
+
+        cleaned = str(city or "").strip()
+        if not cleaned:
+            return
+        active = {str(c.get("name") or "").strip().lower() for c in self.get_cities(include_inactive=False)}
+        if active and cleaned.lower() not in active:
+            raise HTTPException(
+                status_code=400,
+                detail=f"Invalid city '{cleaned}'. Please select an active city from the dropdown.",
+            )
+
+    def get_maintenance_state(self) -> Dict[str, Any]:
+        """Return current emergency maintenance flag and trimmed user-facing message."""
+        default_msg = (
+            "We are performing scheduled maintenance to improve Rentiq. Please try again shortly."
+        )
+        global_doc = self.get_doc("settings", "global") or {}
+        controls = global_doc.get("platformControls") or {}
+        enabled = bool(controls.get("emergencyMaintenance", False))
+        raw_msg = str(controls.get("maintenanceMessage") or "").strip()
+        return {"enabled": enabled, "message": raw_msg or default_msg}
+
+    def assert_not_in_maintenance(self) -> None:
+        """Raise HTTP 503 if global Maintenance Mode is enabled."""
+        from fastapi import HTTPException
+
+        state = self.get_maintenance_state()
+        if state["enabled"]:
+            raise HTTPException(status_code=503, detail=state["message"])
+
     def sync_public_config(self) -> Dict[str, Any]:
         """Mirror non-sensitive runtime settings into app_config/public."""
         global_doc = self.get_doc("settings", "global") or {}
         controls = global_doc.get("platformControls", {})
         rules = global_doc.get("financialRules", {})
         app_cfg = global_doc.get("appConfig", {})
+        default_msg = (
+            "We are performing scheduled maintenance to improve Rentiq. Please try again shortly."
+        )
+        maint_msg = str(controls.get("maintenanceMessage") or "").strip() or default_msg
         public_payload = {
             "helplinePhone": app_cfg.get("helplinePhone", "+919876543210"),
             "minWithdrawalAmount": int(app_cfg.get("minWithdrawalAmount", 500)),
@@ -952,6 +1025,7 @@ class DataStore:
             "rentalTerms": app_cfg.get("rentalTerms", ""),
             "instantUpiCheckout": bool(controls.get("instantUpiCheckout", True)),
             "emergencyMaintenance": bool(controls.get("emergencyMaintenance", False)),
+            "maintenanceMessage": maint_msg,
             "heroBanner": global_doc.get("heroBanner", {}),
             "updatedAt": now_iso(),
         }

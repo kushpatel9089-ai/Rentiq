@@ -1,7 +1,10 @@
+import 'dart:async';
+
 import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 import 'core/services/app_update_service.dart';
+import 'core/services/maintenance_provider.dart';
 import 'core/theme/app_colors.dart';
 import 'core/theme/app_text_styles.dart';
 import 'core/theme/app_theme.dart';
@@ -12,6 +15,7 @@ import 'features/catalog/presentation/providers/catalog_provider.dart';
 import 'features/chat/presentation/providers/chat_provider.dart';
 import 'features/earnings/providers/earnings_provider.dart';
 import 'features/listings/providers/listings_provider.dart';
+import 'features/maintenance/presentation/screens/maintenance_screen.dart';
 import 'features/messages/providers/messages_provider.dart';
 import 'features/notifications/providers/provider_notifications_provider.dart';
 import 'features/orders/providers/orders_provider.dart';
@@ -27,7 +31,8 @@ class RentiqProviderApp extends ConsumerStatefulWidget {
   ConsumerState<RentiqProviderApp> createState() => _RentiqProviderAppState();
 }
 
-class _RentiqProviderAppState extends ConsumerState<RentiqProviderApp> {
+class _RentiqProviderAppState extends ConsumerState<RentiqProviderApp>
+    with WidgetsBindingObserver {
   String _promptedVersion = '';
 
   static void _invalidateAllUserProviders(void Function(dynamic) inv) {
@@ -55,12 +60,27 @@ class _RentiqProviderAppState extends ConsumerState<RentiqProviderApp> {
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     AuthNotifier.onInvalidateUserScopedProviders = null;
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    super.dispose();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) {
+      unawaited(ref.read(maintenanceProvider.notifier).refreshFromServer());
+    }
   }
 
   @override
   Widget build(BuildContext context) {
     final auth = ref.watch(authProvider);
+    final maintenance = ref.watch(maintenanceProvider);
 
     ref.listen<String>(
       authProvider.select((s) => s.currentUser.id),
@@ -114,8 +134,22 @@ class _RentiqProviderAppState extends ConsumerState<RentiqProviderApp> {
       theme: AppTheme.light,
       routerConfig: appRouter,
       builder: (context, child) {
+        if (maintenance.enabled) {
+          return MaintenanceScreen(
+            state: maintenance,
+            onRetry: () {
+              unawaited(
+                ref
+                    .read(maintenanceProvider.notifier)
+                    .refreshFromServer(fromRetryButton: true),
+              );
+            },
+          );
+        }
         final content = child ?? const SizedBox.shrink();
-        if (!auth.isAuthenticated || !auth.isOffline) {
+        final showOffline =
+            (auth.isAuthenticated && auth.isOffline) || maintenance.offlineError;
+        if (!showOffline) {
           return content;
         }
         return Column(
@@ -141,7 +175,9 @@ class _RentiqProviderAppState extends ConsumerState<RentiqProviderApp> {
                       const SizedBox(width: 6),
                       Flexible(
                         child: Text(
-                          'Offline mode — showing cached data',
+                          auth.isOffline
+                              ? 'Offline mode — showing cached data'
+                              : 'No internet connection — unable to reach server',
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
                           style: AppTextStyles.caption.copyWith(

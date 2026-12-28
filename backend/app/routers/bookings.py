@@ -215,10 +215,7 @@ def create_booking(payload: BookingCreateRequest, user: Dict = Depends(verify_us
     if user_doc.get("status") == "suspended" or user_doc.get("permissions", {}).get("allowBookings") is False:
         raise HTTPException(status_code=403, detail="Your account is restricted from placing bookings.")
 
-    settings_doc = store.get_doc("settings", "global") or {}
-    controls = settings_doc.get("platformControls") or {}
-    if controls.get("emergencyMaintenance"):
-        raise HTTPException(status_code=503, detail="Bookings are temporarily paused for maintenance.")
+    store.assert_not_in_maintenance()
 
     try:
         requested_dates = enumerate_dates_iso(payload.startDate, payload.endDate)
@@ -747,6 +744,8 @@ def extend_booking(
     is_admin = caller.get("admin") is True or caller.get("role") in ALLOWED_ADMIN_ROLES
     if not (is_admin or uid == booking.get("userId")):
         raise HTTPException(status_code=403, detail="Only the renter or admin can extend this booking")
+    if not is_admin:
+        store.assert_not_in_maintenance()
     if booking.get("stage") in ("cancelled", "completed", "returned"):
         raise HTTPException(status_code=400, detail="Cannot extend a cancelled or completed booking.")
 
@@ -1486,18 +1485,22 @@ def override_booking(
             "timeline": timeline,
             "trackingSteps": _build_tracking_steps("in_use", "just now"),
         })
-        store.add_audit(f"Admin overrode QR handover for {booking['orderCode']}")
+        order_label = booking.get("orderCode") or booking.get("orderId") or booking.get("id") or booking_id
+        store.add_audit(f"Admin overrode QR handover for {order_label}")
     elif payload.action == "reassign_courier":
+        order_label = booking.get("orderCode") or booking.get("orderId") or booking.get("id") or booking_id
         updates["courierName"] = payload.courierName or "Vikram Singh"
-        store.add_audit(f"Reassigned courier for {booking['orderCode']} to {updates['courierName']}")
+        store.add_audit(f"Reassigned courier for {order_label} to {updates['courierName']}")
     elif payload.action == "extend_dates":
+        order_label = booking.get("orderCode") or booking.get("orderId") or booking.get("id") or booking_id
         extra = payload.extendDays or 2
         updates["days"] = int(booking.get("days", 1)) + extra
-        store.add_audit(f"Extended {booking['orderCode']} by {extra} days")
+        store.add_audit(f"Extended {order_label} by {extra} days")
     elif payload.action == "force_cancel":
+        order_label = booking.get("orderCode") or booking.get("orderId") or booking.get("id") or booking_id
         if "cancelled" not in timeline:
             timeline.append("cancelled")
         updates.update({"stage": "cancelled", "timeline": timeline})
-        store.add_audit(f"Force cancelled & refunded {booking['orderCode']}")
+        store.add_audit(f"Force cancelled & refunded {order_label}")
 
     return store.update_doc("bookings", booking_id, updates)

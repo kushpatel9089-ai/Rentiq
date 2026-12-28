@@ -2,10 +2,9 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 import '../../../core/constants/app_spacing.dart';
+import '../../../core/constants/india_locations.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../core/theme/app_text_styles.dart';
-import '../../../core/utils/app_validators.dart';
-import '../../../core/widgets/custom_text_field.dart';
 import '../../../core/widgets/provider_buttons.dart';
 import '../../../core/widgets/provider_header_bar.dart';
 import '../../../core/widgets/provider_switch.dart';
@@ -21,7 +20,7 @@ class PickupZonesScreen extends ConsumerStatefulWidget {
 
 class _PickupZonesScreenState extends ConsumerState<PickupZonesScreen> {
   final _formKey = GlobalKey<FormState>();
-  late final TextEditingController _zoneCtrl;
+  String? _selectedCity;
   late double _radiusKm;
   late bool _sameDay;
 
@@ -29,22 +28,18 @@ class _PickupZonesScreenState extends ConsumerState<PickupZonesScreen> {
   void initState() {
     super.initState();
     final p = ref.read(profileProvider);
-    _zoneCtrl = TextEditingController(text: p.pickupZone);
+    _selectedCity = p.pickupZone.trim().isEmpty ? null : p.pickupZone.trim();
     _radiusKm = p.serviceRadiusKm.toDouble().clamp(5, 30);
     _sameDay = p.sameDayHandoff;
   }
 
-  @override
-  void dispose() {
-    _zoneCtrl.dispose();
-    super.dispose();
-  }
-
   Future<void> _save() async {
     if (!(_formKey.currentState?.validate() ?? false)) return;
+    final city = (_selectedCity ?? '').trim();
+    if (city.isEmpty) return;
     try {
       await ref.read(profileProvider.notifier).updatePickupZones(
-            zone: _zoneCtrl.text.trim(),
+            zone: city,
             radiusKm: _radiusKm.round(),
             sameDayHandoff: _sameDay,
           );
@@ -67,6 +62,15 @@ class _PickupZonesScreenState extends ConsumerState<PickupZonesScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final citiesAsync = ref.watch(activeCitiesProvider);
+    final cities = citiesAsync.value ?? kDefaultActiveCities;
+    final dropdownValue = _selectedCity != null &&
+            cities.any((c) => c.toLowerCase() == _selectedCity!.toLowerCase())
+        ? cities.firstWhere(
+            (c) => c.toLowerCase() == _selectedCity!.toLowerCase(),
+          )
+        : null;
+
     return Scaffold(
       backgroundColor: AppColors.background,
       body: SafeArea(
@@ -87,17 +91,55 @@ class _PickupZonesScreenState extends ConsumerState<PickupZonesScreen> {
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      Text('Primary Service Hub',
+                      Text('Primary Service City',
                           style: AppTextStyles.fieldLabel),
                       const SizedBox(height: 6),
-                      CustomTextField(
-                        controller: _zoneCtrl,
-                        hintText: 'Neighborhoods & City',
-                        textInputAction: TextInputAction.done,
-                        validator: (v) => AppValidators.requiredField(
-                          v,
-                          'Enter primary pickup area',
+                      DropdownButtonFormField<String>(
+                        initialValue: dropdownValue,
+                        isExpanded: true,
+                        dropdownColor: AppColors.surface,
+                        icon: const Icon(
+                          Icons.keyboard_arrow_down_rounded,
+                          color: AppColors.textSecondary,
                         ),
+                        decoration: InputDecoration(
+                          hintText: citiesAsync.isLoading
+                              ? 'Loading cities...'
+                              : 'Select active city',
+                          filled: true,
+                          fillColor: AppColors.surfaceMuted,
+                          isDense: true,
+                          contentPadding: const EdgeInsets.symmetric(
+                            horizontal: 14,
+                            vertical: 12,
+                          ),
+                          border: OutlineInputBorder(
+                            borderRadius:
+                                BorderRadius.circular(AppSpacing.radiusMd),
+                            borderSide:
+                                const BorderSide(color: AppColors.border),
+                          ),
+                          enabledBorder: OutlineInputBorder(
+                            borderRadius:
+                                BorderRadius.circular(AppSpacing.radiusMd),
+                            borderSide:
+                                const BorderSide(color: AppColors.border),
+                          ),
+                        ),
+                        items: cities
+                            .map(
+                              (city) => DropdownMenuItem<String>(
+                                value: city,
+                                child: Text(city),
+                              ),
+                            )
+                            .toList(),
+                        onChanged: (value) {
+                          setState(() => _selectedCity = value);
+                        },
+                        validator: (v) => (v == null || v.trim().isEmpty)
+                            ? 'Select an active city'
+                            : null,
                       ),
                       const SizedBox(height: 18),
                       Row(

@@ -98,6 +98,7 @@ def export_users_csv(_admin: Dict = Depends(verify_admin_token)):
 
 @router.post("")
 def create_user(payload: UserCreate, _admin: Dict = Depends(require_roles(["kyc_officer", "support_lead"]))):
+    store.assert_valid_city(payload.city)
     user = store.create_doc("users", {
         **payload.model_dump(),
         "activeRentalsCount": 0,
@@ -119,6 +120,8 @@ def update_user(user_id: str, payload: UserUpdate, admin: Dict = Depends(require
         raise HTTPException(status_code=404, detail="User not found")
 
     updates = {k: v for k, v in payload.model_dump().items() if v is not None}
+    if "city" in updates and updates["city"]:
+        store.assert_valid_city(updates["city"])
     # Duplicate email / phone check across users
     if "email" in updates or "phone" in updates:
         all_users = store.list_collection("users")

@@ -7,6 +7,7 @@ import { openImageCropper } from '../components/image_cropper.js';
 import { openModal } from '../components/modal.js';
 import { showToast } from '../components/toast.js';
 import { escapeHtml, formatDateIST, formatINR } from '../utils/format.js';
+import { bindDigitsOnly, isValidPrice6 } from '../utils/validation.js';
 
 if (!requireAuth()) throw new Error('Unauthorized');
 
@@ -75,12 +76,12 @@ function openCategoryForm(cat = null) {
       </div>
       <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;">
         <div class="form-group">
-          <label class="form-label">Max Daily Rate (₹)</label>
-          <input class="form-control tabular-nums" id="catMaxRateInput" type="number" min="0" value="${cat?.maxDailyRate ?? 2500}">
+          <label class="form-label">Max Daily Rate (₹, max 6 digits)</label>
+          <input class="form-control tabular-nums" id="catMaxRateInput" type="text" inputmode="numeric" maxlength="6" value="${escapeHtml(String(cat?.maxDailyRate ?? 2500))}">
         </div>
         <div class="form-group">
-          <label class="form-label">Min Deposit</label>
-          <input class="form-control tabular-nums" id="catMultInput" type="number" min="1" value="${cat?.minDepositMultiplier ?? 10}">
+          <label class="form-label">Min Deposit (₹, max 6 digits)</label>
+          <input class="form-control tabular-nums" id="catMultInput" type="text" inputmode="numeric" maxlength="6" value="${escapeHtml(String(cat?.minDepositMultiplier ?? 10))}">
         </div>
       </div>
       <div class="form-group">
@@ -98,11 +99,17 @@ function openCategoryForm(cat = null) {
         showToast('Category name must be at least 2 characters', 'error');
         return false;
       }
+      const maxRateRaw = modal.querySelector('#catMaxRateInput').value.trim();
+      const minDepRaw = modal.querySelector('#catMultInput').value.trim();
+      if (!isValidPrice6(maxRateRaw, { min: 0 }) || !isValidPrice6(minDepRaw, { min: 1 })) {
+        showToast('Rates and deposit must be numbers only (max 6 digits, up to 999999).', 'error');
+        return false;
+      }
       const payload = {
         name,
         description: modal.querySelector('#catDescInput').value.trim(),
-        maxDailyRate: Number(modal.querySelector('#catMaxRateInput').value || 0),
-        minDepositMultiplier: Number(modal.querySelector('#catMultInput').value || 1),
+        maxDailyRate: Number(maxRateRaw),
+        minDepositMultiplier: Number(minDepRaw),
         status: modal.querySelector('#catStatusSelect').value,
         imageUrl: modal.querySelector('#catImgUrlInput').value.trim() || imageUrl || '../assets/images/products/macbook.svg',
       };
@@ -129,6 +136,8 @@ function openCategoryForm(cat = null) {
   });
 
   setTimeout(() => {
+    bindDigitsOnly(document.getElementById('catMaxRateInput'), 6);
+    bindDigitsOnly(document.getElementById('catMultInput'), 6);
     const urlInp = document.getElementById('catImgUrlInput');
     const prevImg = document.getElementById('catImgPreview');
     const nameInp = document.getElementById('catNameInput');

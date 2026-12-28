@@ -4,7 +4,14 @@ from fastapi import APIRouter, Body, Depends, HTTPException
 from app.core.config import get_settings
 from app.core.firebase import get_messaging
 from app.core.security import require_roles, verify_admin_token
-from app.models.schemas import AdminInviteRequest, BroadcastRequest, PlatformControlsUpdate, PromoCreate
+from app.models.schemas import (
+    AdminInviteRequest,
+    BroadcastRequest,
+    CityCreateRequest,
+    CityUpdateRequest,
+    PlatformControlsUpdate,
+    PromoCreate,
+)
 from app.services.notifications_service import (
     DEFAULT_NOTIFICATION_TEMPLATES,
     load_notification_templates,
@@ -165,9 +172,23 @@ def update_platform_controls(payload: PlatformControlsUpdate, admin: Dict = Depe
         controls["autoHideBelowRating"] = updates.pop("autoHideBelowRating")
 
     controls.update(updates)
+    if "maintenanceMessage" in controls:
+        controls["maintenanceMessage"] = str(controls.get("maintenanceMessage") or "").strip()[:240]
     result = store.set_doc("settings", "global", doc_patch, merge=True)
     store.sync_public_config()
-    store.add_audit("Updated Global Platform Controls")
+    if "emergencyMaintenance" in updates:
+        mode_label = "ENABLED" if updates["emergencyMaintenance"] else "DISABLED"
+        store.add_audit(
+            f"{admin.get('email', admin.get('name', 'Admin'))} {mode_label} Maintenance Mode",
+            admin_id=admin.get("uid"),
+            action="maintenance_mode_toggle",
+            collection="settings",
+            doc_id="global",
+            previous_status=str(bool((current.get("platformControls") or {}).get("emergencyMaintenance", False))),
+            new_status=str(bool(updates["emergencyMaintenance"])),
+        )
+    else:
+        store.add_audit("Updated Global Platform Controls")
     return result
 
 
@@ -280,6 +301,83 @@ def send_broadcast(payload: BroadcastRequest, _admin: Dict = Depends(require_rol
 
     store.add_audit(f"Broadcast '{payload.title}' ({notif['status']})")
     return notif
+
+
+@router.get("/cities")
+def list_cities(includeInactive: bool = False):
+    """Return managed cities from app_config/cities (active only by default)."""
+    items = store.get_cities(include_inactive=includeInactive)
+    return {"items": items}
+
+
+@router.post("/admin/cities")
+def create_city(
+    payload: CityCreateRequest,
+    admin: Dict = Depends(require_roles(["super_admin"])),
+):
+    name = payload.name.strip()
+    items = store.get_cities(include_inactive=True)
+    if any(str(c.get("name") or "").strip().lower() == name.lower() for c in items):
+        raise HTTPException(status_code=409, detail=f"City '{name}' already exists.")
+    slug = "city_" + "".join(ch if ch.isalnum() else "_" for ch in name.lower()).strip("_")
+    existing_ids = {str(c.get("id")) for c in items}
+    cid = slug
+    suffix = 2
+    while cid in existing_ids:
+        cid = f"{slug}_{suffix}"
+        suffix += 1
+    entry = {
+        "id": cid,
+        "name": name,
+        "state": (payload.state or "").strip(),
+        "active": bool(payload.active),
+        "createdAt": now_iso(),
+    }
+    items.append(entry)
+    items.sort(key=lambda x: str(x.get("name") or "").lower())
+    store.set_doc("app_config", "cities", {"items": items, "updatedAt": now_iso()}, merge=True)
+    store.add_audit(f"{admin.get('email', 'admin')} added city '{name}'")
+    return entry
+
+
+@router.patch("/admin/cities/{city_id}")
+def update_city(
+    city_id: str,
+    payload: CityUpdateRequest,
+    admin: Dict = Depends(require_roles(["super_admin"])),
+):
+    items = store.get_cities(include_inactive=True)
+    target = next((c for c in items if c.get("id") == city_id), None)
+    if not target:
+        raise HTTPException(status_code=404, detail="City not found")
+    if payload.name is not None:
+        new_name = payload.name.strip()
+        if any(c.get("id") != city_id and str(c.get("name") or "").strip().lower() == new_name.lower() for c in items):
+            raise HTTPException(status_code=409, detail=f"City '{new_name}' already exists.")
+        target["name"] = new_name
+    if payload.state is not None:
+        target["state"] = payload.state.strip()
+    if payload.active is not None:
+        target["active"] = bool(payload.active)
+    target["updatedAt"] = now_iso()
+    items.sort(key=lambda x: str(x.get("name") or "").lower())
+    store.set_doc("app_config", "cities", {"items": items, "updatedAt": now_iso()}, merge=True)
+    store.add_audit(f"{admin.get('email', 'admin')} updated city '{target['name']}'")
+    return target
+
+
+@router.delete("/admin/cities/{city_id}")
+def delete_city(
+    city_id: str,
+    admin: Dict = Depends(require_roles(["super_admin"])),
+):
+    items = store.get_cities(include_inactive=True)
+    kept = [c for c in items if c.get("id") != city_id]
+    if len(kept) == len(items):
+        raise HTTPException(status_code=404, detail="City not found")
+    store.set_doc("app_config", "cities", {"items": kept, "updatedAt": now_iso()}, merge=True)
+    store.add_audit(f"{admin.get('email', 'admin')} deleted city {city_id}")
+    return {"deleted": True, "id": city_id}
 
 
 @router.get("/config/admin-meta")

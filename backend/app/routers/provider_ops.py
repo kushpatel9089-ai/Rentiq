@@ -75,8 +75,8 @@ def create_provider_product(payload: ProviderProductCreateRequest, user: Dict = 
             ],
             "searchKeywords": keywords,
             "pricePerDay": payload.pricePerDay,
-            "pricePerWeek": payload.pricePerWeek or (payload.pricePerDay * 6),
-            "pricePerMonth": payload.pricePerMonth or (payload.pricePerDay * 22),
+            "pricePerWeek": payload.pricePerWeek if payload.pricePerWeek is not None else min(999999, payload.pricePerDay * 6),
+            "pricePerMonth": payload.pricePerMonth if payload.pricePerMonth is not None else min(999999, payload.pricePerDay * 22),
             "depositAmount": payload.depositAmount,
             "stock": payload.stock,
             "available": not payload.isDraft and payload.stock > 0,
@@ -122,6 +122,7 @@ def update_provider_product(
         updates["imageUrl"] = updates["images"][0]
     if "available" in updates and product.get("status") not in ("pending_review", "rejected", "taken_down", "flagged"):
         updates["status"] = "live" if updates["available"] else "draft"
+
     updates["updatedAt"] = now_iso()
 
     updated = store.update_doc("products", product_id, updates)
@@ -221,6 +222,50 @@ def update_my_provider_profile(payload: ProviderProfileMeUpdate, user: Dict = De
             "updatedAt": now,
         }
 
+    if "gstin" in updates:
+        incoming_gstin = str(updates.get("gstin") or "").strip().upper()
+        existing_gstin = str(provider.get("gstin") or "").strip().upper()
+        cur_kyc = str(provider.get("kycStatus") or "not_uploaded").strip().lower()
+        updates["gstin"] = incoming_gstin
+
+        if cur_kyc in ("verified", "gstin_verified", "approved"):
+            if incoming_gstin != existing_gstin:
+                raise HTTPException(
+                    status_code=403,
+                    detail="Your KYC is already approved and permanently locked. Contact support for changes.",
+                )
+            updates.pop("gstin", None)
+        elif cur_kyc in ("pending", "kyc_pending", "under_review"):
+            if incoming_gstin != existing_gstin:
+                raise HTTPException(
+                    status_code=409,
+                    detail="Your KYC verification is already pending review. Duplicate submissions are not allowed.",
+                )
+            updates.pop("gstin", None)
+        elif incoming_gstin:
+            if len(incoming_gstin) != 15 or not re.match(r"^[A-Z0-9]{15}$", incoming_gstin):
+                raise HTTPException(
+                    status_code=400,
+                    detail="GSTIN must be 15 alphanumeric characters.",
+                )
+            history = list(provider.get("kycHistory") or [])
+            history.append(
+                {
+                    "action": "resubmitted" if cur_kyc == "rejected" else "submitted",
+                    "status": "kyc_pending",
+                    "gstin": incoming_gstin,
+                    "timestamp": now,
+                }
+            )
+            updates["kycStatus"] = "kyc_pending"
+            updates["kycSubmittedOnce"] = True
+            updates["kycSubmittedAt"] = provider.get("kycSubmittedAt") or now
+            updates["kycRejectedReason"] = ""
+            updates["kycHistory"] = history
+
+    if "pickupZone" in updates and updates["pickupZone"]:
+        store.assert_valid_city(updates["pickupZone"])
+
     updates["updatedAt"] = now
     updated = store.update_doc("providers", uid, updates)
 
@@ -229,6 +274,8 @@ def update_my_provider_profile(payload: ProviderProfileMeUpdate, user: Dict = De
         user_updates["name"] = updates["ownerName"]
     if "avatarUrl" in updates:
         user_updates["avatar"] = updates["avatarUrl"]
+    if "kycStatus" in updates:
+        user_updates["kycStatus"] = "pending"
     if len(user_updates) > 1:
         store.update_doc("users", uid, user_updates)
 
@@ -242,6 +289,7 @@ def request_withdrawal(
     user: Dict = Depends(verify_user_token),
 ):
     """Validate available balance & minimum withdrawal atomically and queue payout."""
+    store.assert_not_in_maintenance()
     uid = user["uid"]
     with ThreadPoolExecutor(max_workers=2) as pool:
         prov_future = pool.submit(store.get_doc, "providers", uid)

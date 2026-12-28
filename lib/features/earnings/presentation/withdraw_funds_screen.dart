@@ -372,6 +372,7 @@ class _WithdrawFundsScreenState extends ConsumerState<WithdrawFundsScreen> {
                           textInputAction: TextInputAction.done,
                           inputFormatters: [
                             FilteringTextInputFormatter.digitsOnly,
+                            LengthLimitingTextInputFormatter(6),
                           ],
                           onFieldSubmitted: (_) => _onWithdrawTap(
                             earnings.availableBalance,

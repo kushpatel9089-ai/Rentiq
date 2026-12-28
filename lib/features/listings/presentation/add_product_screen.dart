@@ -37,13 +37,11 @@ class _AddProductScreenState extends ConsumerState<AddProductScreen> {
   final ImagePicker _picker = ImagePicker();
 
   final TextEditingController _titleCtrl = TextEditingController();
-  final TextEditingController _customCategoryCtrl = TextEditingController();
   final TextEditingController _rateCtrl = TextEditingController();
   final TextEditingController _depositCtrl = TextEditingController();
   final TextEditingController _descCtrl = TextEditingController();
 
   final FocusNode _titleFocus = FocusNode();
-  final FocusNode _customCategoryFocus = FocusNode();
   final FocusNode _rateFocus = FocusNode();
   final FocusNode _depositFocus = FocusNode();
   final FocusNode _descFocus = FocusNode();
@@ -72,12 +70,10 @@ class _AddProductScreenState extends ConsumerState<AddProductScreen> {
     _titleCtrl.removeListener(_onPreviewFieldChanged);
     _rateCtrl.removeListener(_onPreviewFieldChanged);
     _titleCtrl.dispose();
-    _customCategoryCtrl.dispose();
     _rateCtrl.dispose();
     _depositCtrl.dispose();
     _descCtrl.dispose();
     _titleFocus.dispose();
-    _customCategoryFocus.dispose();
     _rateFocus.dispose();
     _depositFocus.dispose();
     _descFocus.dispose();
@@ -303,19 +299,15 @@ class _AddProductScreenState extends ConsumerState<AddProductScreen> {
       return;
     }
 
-    final isOther = _selectedCategoryId == 'other';
-    final catMatch = isOther
-        ? (id: 'other', name: 'Other')
-        : (categories.where((c) => c.id == _selectedCategoryId).firstOrNull ??
-            categories.firstOrNull);
+    final catMatch =
+        categories.where((c) => c.id == _selectedCategoryId).firstOrNull ??
+            categories.firstOrNull;
     if (catMatch == null) {
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Please select a category.')),
+        const SnackBar(content: Text('Please select an active category.')),
       );
       return;
     }
-    final customCategory =
-        isOther ? _customCategoryCtrl.text.trim() : null;
 
     setState(() {
       _isUploading = true;
@@ -331,7 +323,7 @@ class _AddProductScreenState extends ConsumerState<AddProductScreen> {
             title: title,
             categoryId: catMatch.id,
             categoryName: catMatch.name,
-            customCategory: customCategory,
+            customCategory: null,
             dailyRate: dailyRate,
             depositAmount: depositAmount,
             description: _descCtrl.text.trim(),
@@ -376,8 +368,7 @@ class _AddProductScreenState extends ConsumerState<AddProductScreen> {
     final categoryItems = (categoriesAsync.value ?? const [])
         .map((c) => (id: c.id, name: c.name))
         .toList();
-    final selectedId = (_selectedCategoryId == 'other' ||
-            categoryItems.any((c) => c.id == _selectedCategoryId))
+    final selectedId = categoryItems.any((c) => c.id == _selectedCategoryId)
         ? _selectedCategoryId
         : categoryItems.firstOrNull?.id;
 
@@ -582,47 +573,23 @@ class _AddProductScreenState extends ConsumerState<AddProductScreen> {
                                   const BorderSide(color: AppColors.border),
                             ),
                           ),
-                          items: [
-                            ...categoryItems.map(
-                              (cat) => DropdownMenuItem<String>(
-                                value: cat.id,
-                                child: Text(cat.name),
-                              ),
-                            ),
-                            const DropdownMenuItem<String>(
-                              value: 'other',
-                              child: Text('Other'),
-                            ),
-                          ],
+                          items: categoryItems
+                              .map(
+                                (cat) => DropdownMenuItem<String>(
+                                  value: cat.id,
+                                  child: Text(cat.name),
+                                ),
+                              )
+                              .toList(),
                           onChanged: (value) {
                             if (value != null) {
                               setState(() => _selectedCategoryId = value);
                             }
                           },
                           validator: (v) => v == null || v.isEmpty
-                              ? 'Please select a category.'
+                              ? 'Please select an active category.'
                               : null,
                         ),
-                      if (selectedId == 'other') ...[
-                        const SizedBox(height: 14),
-                        ProviderLabeledField(
-                          label: 'Custom Category Name',
-                          controller: _customCategoryCtrl,
-                          focusNode: _customCategoryFocus,
-                          textInputAction: TextInputAction.next,
-                          onFieldSubmitted: (_) => _rateFocus.requestFocus(),
-                          hint: 'e.g. Musical Instruments',
-                          validator: (v) {
-                            if (_selectedCategoryId != 'other') return null;
-                            return AppValidators.minLengthField(
-                              v,
-                              min: 2,
-                              emptyMessage: 'Enter custom category name',
-                              shortMessage: 'Minimum 2 characters',
-                            );
-                          },
-                        ),
-                      ],
                       const SizedBox(height: 14),
                       Row(
                         children: [
@@ -638,14 +605,13 @@ class _AddProductScreenState extends ConsumerState<AddProductScreen> {
                                   _depositFocus.requestFocus(),
                               inputFormatters: [
                                 FilteringTextInputFormatter.digitsOnly,
+                                LengthLimitingTextInputFormatter(6),
                               ],
-                              validator: (v) {
-                                final parsed = int.tryParse(v?.trim() ?? '');
-                                if (parsed == null || parsed <= 0) {
-                                  return 'Enter valid rate';
-                                }
-                                return null;
-                              },
+                              validator: (v) => AppValidators.price6(
+                                v,
+                                min: 1,
+                                label: 'Daily rate',
+                              ),
                             ),
                           ),
                           const SizedBox(width: 12),
@@ -661,14 +627,13 @@ class _AddProductScreenState extends ConsumerState<AddProductScreen> {
                                   _descFocus.requestFocus(),
                               inputFormatters: [
                                 FilteringTextInputFormatter.digitsOnly,
+                                LengthLimitingTextInputFormatter(6),
                               ],
-                              validator: (v) {
-                                final parsed = int.tryParse(v?.trim() ?? '');
-                                if (parsed == null || parsed < 0) {
-                                  return 'Enter valid deposit';
-                                }
-                                return null;
-                              },
+                              validator: (v) => AppValidators.price6(
+                                v,
+                                min: 0,
+                                label: 'Deposit',
+                              ),
                             ),
                           ),
                         ],

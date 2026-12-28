@@ -554,7 +554,9 @@ class _AddressFormModalState extends State<_AddressFormModal> {
     super.initState();
     final e = widget.existing;
     _nameCtrl = TextEditingController(text: e?.name ?? '');
-    _phoneCtrl = TextEditingController(text: e?.phone ?? '');
+    _phoneCtrl = TextEditingController(
+      text: AppValidators.normalizePhone10(e?.phone),
+    );
     _houseCtrl = TextEditingController(text: e?.houseFlat ?? '');
     _streetCtrl = TextEditingController(text: e?.street ?? '');
     _areaCtrl = TextEditingController(text: e?.area ?? '');
@@ -728,23 +730,17 @@ class _AddressFormModalState extends State<_AddressFormModal> {
                   CustomTextField(
                     controller: _phoneCtrl,
                     focusNode: _phoneFocus,
-                    hintText: 'Phone Number',
+                    hintText: '10-digit Phone Number',
                     prefixIcon: Icons.phone_outlined,
-                    keyboardType: TextInputType.phone,
+                    keyboardType: TextInputType.number,
                     textInputAction: TextInputAction.next,
                     onFieldSubmitted: (_) => _houseFocus.requestFocus(),
                     inputFormatters: [
-                      FilteringTextInputFormatter.allow(RegExp(r'[\d\s+\-]')),
-                      LengthLimitingTextInputFormatter(15),
+                      FilteringTextInputFormatter.digitsOnly,
+                      LengthLimitingTextInputFormatter(10),
                     ],
                     verticalPadding: 11,
-                    validator: (v) {
-                      final digits = (v ?? '').replaceAll(RegExp(r'\D'), '');
-                      final valid = digits.length == 10 ||
-                          (digits.length == 11 && digits.startsWith('0')) ||
-                          (digits.length == 12 && digits.startsWith('91'));
-                      return valid ? null : 'Enter 10-digit phone number';
-                    },
+                    validator: AppValidators.phone10,
                   ),
                   const SizedBox(height: 10),
                   CustomTextField(

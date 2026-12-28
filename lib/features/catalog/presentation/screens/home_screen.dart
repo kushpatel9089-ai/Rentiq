@@ -4,6 +4,7 @@ import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:url_launcher/url_launcher.dart';
 import '../../../../core/constants/app_spacing.dart';
+import '../../../../core/constants/india_locations.dart';
 import '../../../../core/services/firestore_quota_guard.dart';
 import '../../../../core/services/runtime_config_provider.dart';
 import '../../../../core/theme/app_colors.dart';
@@ -78,7 +79,15 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
 
   Future<void> _openCityPicker() async {
     final current = ref.read(selectedCityProvider);
-    final picked = await showCityPickerSheet(context, currentCity: current);
+    final activeCities = await ref
+        .read(activeCitiesProvider.future)
+        .catchError((_) => kDefaultActiveCities);
+    if (!mounted) return;
+    final picked = await showCityPickerSheet(
+      context,
+      currentCity: current,
+      allowedCities: activeCities,
+    );
     if (picked != null) {
       ref.read(selectedCityProvider.notifier).setCity(picked);
     }

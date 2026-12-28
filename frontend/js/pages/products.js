@@ -8,6 +8,7 @@ import { openImageCropper } from '../components/image_cropper.js';
 import { openModal } from '../components/modal.js';
 import { showToast } from '../components/toast.js';
 import { escapeHtml, formatINR } from '../utils/format.js';
+import { bindDigitsOnly, isValidPrice6 } from '../utils/validation.js';
 
 if (!requireAuth()) throw new Error('Unauthorized');
 
@@ -75,12 +76,12 @@ async function syncProductFirestore(productId, payload) {
 function openProductModal(prod = null) {
   const images = [...(prod?.images?.length ? prod.images : prod?.imageUrl ? [prod.imageUrl] : ['../assets/images/products/macbook.svg'])];
 
+  const activeCats = categoriesList.filter((c) => (c.status || 'active').toLowerCase() === 'active');
   const catOptions = [
-    ...categoriesList.map((c) => {
-      const inactive = (c.status || 'active') !== 'active' ? ' (Inactive)' : '';
-      return `<option value="${escapeHtml(c.id)}" data-name="${escapeHtml(c.name)}" ${(prod?.categoryId === c.id || prod?.categoryName === c.name) ? 'selected' : ''}>${escapeHtml(c.name)}${inactive}</option>`;
+    `<option value="">Select category...</option>`,
+    ...activeCats.map((c) => {
+      return `<option value="${escapeHtml(c.id)}" data-name="${escapeHtml(c.name)}" ${(prod?.categoryId === c.id || prod?.categoryName === c.name) ? 'selected' : ''}>${escapeHtml(c.name)}</option>`;
     }),
-    `<option value="other" data-name="Other" ${(prod?.categoryId === 'other' || prod?.customCategory) ? 'selected' : ''}>Other</option>`,
   ].join('');
 
   const provOptions = providersList
@@ -114,22 +115,22 @@ function openProductModal(prod = null) {
       </div>
       <div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:8px;">
         <div class="form-group">
-          <label class="form-label">Day (₹) *</label>
-          <input class="form-control tabular-nums" id="pDay" type="number" min="1" value="${prod?.pricePerDay ?? 499}" required>
+          <label class="form-label">Day (₹, max 6 digits) *</label>
+          <input class="form-control tabular-nums" id="pDay" type="text" inputmode="numeric" maxlength="6" value="${escapeHtml(String(prod?.pricePerDay ?? 499))}" required>
         </div>
         <div class="form-group">
-          <label class="form-label">Week (₹)</label>
-          <input class="form-control tabular-nums" id="pWeek" type="number" min="0" value="${prod?.pricePerWeek ?? 2999}">
+          <label class="form-label">Week (₹, max 6 digits)</label>
+          <input class="form-control tabular-nums" id="pWeek" type="text" inputmode="numeric" maxlength="6" value="${escapeHtml(String(prod?.pricePerWeek ?? 2999))}">
         </div>
         <div class="form-group">
-          <label class="form-label">Month (₹)</label>
-          <input class="form-control tabular-nums" id="pMonth" type="number" min="0" value="${prod?.pricePerMonth ?? 9999}">
+          <label class="form-label">Month (₹, max 6 digits)</label>
+          <input class="form-control tabular-nums" id="pMonth" type="text" inputmode="numeric" maxlength="6" value="${escapeHtml(String(prod?.pricePerMonth ?? 9999))}">
         </div>
       </div>
       <div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:8px;">
         <div class="form-group">
-          <label class="form-label">Deposit (₹) *</label>
-          <input class="form-control tabular-nums" id="pDeposit" type="number" min="0" value="${prod?.depositAmount ?? 5000}" required>
+          <label class="form-label">Deposit (₹, max 6 digits) *</label>
+          <input class="form-control tabular-nums" id="pDeposit" type="text" inputmode="numeric" maxlength="6" value="${escapeHtml(String(prod?.depositAmount ?? 5000))}" required>
         </div>
         <div class="form-group">
           <label class="form-label">Stock</label>
@@ -141,10 +142,6 @@ function openProductModal(prod = null) {
             ${productStatuses.map((s) => `<option value="${escapeHtml(s.value)}" ${(prod?.status || 'live') === s.value ? 'selected' : ''}>${escapeHtml(s.label)}</option>`).join('')}
           </select>
         </div>
-      </div>
-      <div class="form-group" id="pCustomCatWrap" style="display:${(prod?.categoryId === 'other' || prod?.customCategory) ? 'flex' : 'none'};">
-        <label class="form-label">Custom Category Name *</label>
-        <input class="form-control" id="pCustomCat" value="${escapeHtml(prod?.customCategory || '')}" placeholder="Enter custom category">
       </div>
       <div class="form-group">
         <label class="form-label">Specifications</label>
@@ -185,46 +182,37 @@ function openProductModal(prod = null) {
       const specs = modal.querySelector('#pSpecs').value.trim();
       const sku = modal.querySelector('#pSku').value.trim();
       const catSel = modal.querySelector('#pCategory');
-      let categoryId = catSel.value;
-      let categoryName = catSel.options[catSel.selectedIndex]?.dataset?.name || '';
-      const customCategory = categoryId === 'other' ? (modal.querySelector('#pCustomCat')?.value.trim() || '') : '';
-      if (categoryId === 'other') {
-        if (!customCategory || customCategory.length < 2) {
-          showToast('Please enter a new category name (min 2 characters)', 'error');
-          return false;
-        }
-        const duplicate = categoriesList.find((c) => String(c.name || '').trim().toLowerCase() === customCategory.toLowerCase());
-        if (duplicate) {
-          showToast(`Category '${duplicate.name}' already exists — select it from the list.`, 'error');
-          return false;
-        }
-        try {
-          const createdCat = await apiFetch('/categories', {
-            method: 'POST',
-            body: JSON.stringify({ name: customCategory, maxDailyRate: 2500, minDepositMultiplier: 10, status: 'active' }),
-          });
-          if (createdCat?.id) {
-            categoryId = createdCat.id;
-            categoryName = createdCat.name || customCategory;
-            categoriesList.push(createdCat);
-          }
-        } catch (err) {
-          showToast(err.message || 'Could not create new category', 'error');
-          return false;
-        }
+      const categoryId = catSel.value;
+      const categoryName = catSel.options[catSel.selectedIndex]?.dataset?.name || '';
+      if (!categoryId || !categoryName) {
+        showToast('Please select an active category from the dropdown.', 'error');
+        return false;
       }
       const provSel = modal.querySelector('#pProvider');
       const providerId = provSel.value;
       const providerName = provSel.options[provSel.selectedIndex]?.dataset?.name || '';
-      const pricePerDay = Number(modal.querySelector('#pDay').value || 0);
-      const pricePerWeek = Number(modal.querySelector('#pWeek').value || 0);
-      const pricePerMonth = Number(modal.querySelector('#pMonth').value || 0);
-      const depositAmount = Number(modal.querySelector('#pDeposit').value || 0);
+      const dayRaw = modal.querySelector('#pDay').value.trim();
+      const weekRaw = modal.querySelector('#pWeek').value.trim() || '0';
+      const monthRaw = modal.querySelector('#pMonth').value.trim() || '0';
+      const depRaw = modal.querySelector('#pDeposit').value.trim();
+
+      if (!isValidPrice6(dayRaw, { min: 1 })) {
+        showToast('Day price must be numbers only (1 to 999999, max 6 digits).', 'error');
+        return false;
+      }
+      if (!isValidPrice6(weekRaw, { min: 0 }) || !isValidPrice6(monthRaw, { min: 0 }) || !isValidPrice6(depRaw, { min: 0 })) {
+        showToast('Prices and deposit must be numbers only (max 6 digits, up to 999999).', 'error');
+        return false;
+      }
+      const pricePerDay = Number(dayRaw);
+      const pricePerWeek = Number(weekRaw);
+      const pricePerMonth = Number(monthRaw);
+      const depositAmount = Number(depRaw);
       const stock = Number(modal.querySelector('#pStock').value || 0);
       const status = modal.querySelector('#pStatus').value;
 
-      if (title.length < 2 || sku.length < 2 || pricePerDay < 1) {
-        showToast('Please enter valid Title, SKU, and Day price (> 0)', 'error');
+      if (title.length < 2 || sku.length < 2) {
+        showToast('Please enter valid Title and SKU.', 'error');
         return false;
       }
 
@@ -235,7 +223,7 @@ function openProductModal(prod = null) {
         sku,
         categoryId,
         categoryName,
-        customCategory: customCategory || null,
+        customCategory: null,
         providerId,
         providerName,
         pricePerDay,
@@ -343,6 +331,10 @@ function openProductModal(prod = null) {
   }
 
   setTimeout(() => {
+    bindDigitsOnly(document.getElementById('pDay'), 6);
+    bindDigitsOnly(document.getElementById('pWeek'), 6);
+    bindDigitsOnly(document.getElementById('pMonth'), 6);
+    bindDigitsOnly(document.getElementById('pDeposit'), 6);
     renderImgPreviews();
     document.getElementById('pTitle')?.addEventListener('input', updateLiveCardPreview);
     document.getElementById('pDay')?.addEventListener('input', updateLiveCardPreview);

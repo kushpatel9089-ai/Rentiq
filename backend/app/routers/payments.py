@@ -19,6 +19,7 @@ router = APIRouter(prefix="/payments", tags=["Payments"])
 @router.post("/create-order")
 def create_razorpay_order(payload: PaymentOrderRequest, user: Dict = Depends(verify_user_token)):
     """Create a Razorpay order on server using env keys (never expose key_secret to clients)."""
+    store.assert_not_in_maintenance()
     booking = store.get_doc("bookings", payload.bookingId)
     if not booking:
         raise HTTPException(status_code=404, detail="Booking not found")
