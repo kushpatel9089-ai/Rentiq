@@ -209,9 +209,9 @@ function renderControlPanel(p) {
   `;
 
   panel.innerHTML = `
-    <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:8px;margin-bottom:12px;">
-      <div style="font-weight:700;font-size:13.5px;">Provider Control — ${escapeHtml(p.businessName)}</div>
-      <button type="button" class="btn btn-outline btn-sm" id="editProviderBtn">Edit</button>
+    <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:8px;margin-bottom:10px;">
+      <div style="font-weight:700;font-size:13.5px;min-width:0;">Provider Control — ${escapeHtml(p.businessName)}</div>
+      <button type="button" class="btn btn-outline btn-sm" id="editProviderBtn" style="flex-shrink:0;">Edit</button>
     </div>
     <div style="display:flex;align-items:center;gap:12px;">
       <div class="mono-avatar">${escapeHtml(initials)}</div>
@@ -219,20 +219,20 @@ function renderControlPanel(p) {
         <div style="font-weight:700;">${escapeHtml(p.businessName)}</div>
         <div class="sub-line">${escapeHtml(p.ownerName)}</div>
         <div class="sub-line" style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;">
-          <span>${escapeHtml(p.email || 'No email')}</span>
-          ${p.email ? `<button type="button" id="copyProvEmailBtn" style="font-size:10.5px;font-weight:600;color:var(--accent-mint-text);">Copy</button>` : ''}
+          <span style="word-break:break-all;">${escapeHtml(p.email || 'No email')}</span>
+          ${p.email ? `<button type="button" id="copyProvEmailBtn" style="font-size:10.5px;font-weight:600;color:var(--brand-primary);background:none;border:0;padding:0;cursor:pointer;">Copy</button>` : ''}
         </div>
       </div>
     </div>
 
-    <div style="margin:10px 0;display:flex;gap:6px;flex-wrap:wrap;">
+    <div style="margin:8px 0;display:flex;gap:6px;flex-wrap:wrap;">
       ${renderKycBadge(p.kycStatus, p.status)}
       ${renderStatusBadge(p.status)}
     </div>
 
     ${p.statusReason ? `<div class="sub-line" style="margin-bottom:8px;color:var(--status-rejected-text);">Reason: ${escapeHtml(p.statusReason)}</div>` : ''}
 
-    <div style="background:var(--bg-page);border:1px solid var(--border-subtle);border-radius:12px;padding:11px 12px;margin:10px 0 12px;font-size:12px;">
+    <div style="background:var(--bg-page);border:1px solid var(--border-subtle);border-radius:12px;padding:10px 12px;margin:8px 0 10px;font-size:12px;">
       <div style="font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:0.04em;color:var(--text-secondary);margin-bottom:6px;">GSTIN &amp; Bank Details</div>
       ${infoRow(
         'GSTIN Number',
@@ -254,12 +254,12 @@ function renderControlPanel(p) {
         : ''}
     </div>
 
-    <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:12px;">
+    <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:10px;">
       <button type="button" class="btn btn-dark btn-sm" id="approveProviderKycBtn" ${canDecideKyc ? '' : `disabled title="${escapeHtml(missingKycTooltip)}"`}>✓ Approve KYC</button>
       <button type="button" class="btn btn-outline btn-sm" id="rejectProviderKycBtn" ${canDecideKyc ? '' : `disabled title="${escapeHtml(missingKycTooltip)}"`}>✕ Reject KYC</button>
     </div>
 
-    <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:12px;">
+    <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:8px;">
       <span style="font-size:12.5px;font-weight:500;">Custom Commission Rate</span>
       <div class="stepper">
         <button type="button" id="commMinus">−</button>
@@ -270,7 +270,7 @@ function renderControlPanel(p) {
 
     <div class="perm-row"><span>Auto-Approve Listings</span><label class="toggle"><input type="checkbox" data-ctrl="autoApproveListings" ${controls.autoApproveListings !== false ? 'checked' : ''}><span class="toggle-slider"></span></label></div>
 
-    <div style="display:flex;flex-direction:column;gap:8px;margin-top:14px;">
+    <div style="display:flex;flex-direction:column;gap:7px;margin-top:10px;">
       <button type="button" class="btn btn-dark btn-block" id="approveSaveBtn">Approve / Save Controls</button>
       <a href="products.html?provider=${encodeURIComponent(p.id)}" class="btn btn-outline btn-block">Inspect All ${p.listingsCount ?? 0} Listings</a>
       ${isSuspendedOrBanned

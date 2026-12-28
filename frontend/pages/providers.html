@@ -34,7 +34,37 @@
       display: inline-flex; align-items: center; gap: 10px;
       border: 1px solid var(--border-subtle); border-radius: 8px; padding: 3px 8px;
     }
-    .perm-row { display: flex; align-items: center; justify-content: space-between; padding: 7px 0; font-size: 12.5px; }
+    .perm-row { display: flex; align-items: center; justify-content: space-between; padding: 6px 0; font-size: 12.5px; }
+    .providers-split-layout {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) 340px;
+      gap: 18px;
+      align-items: start;
+    }
+    .providers-left-col {
+      display: flex;
+      flex-direction: column;
+      gap: 18px;
+      min-width: 0;
+    }
+    .providers-left-col > .card {
+      width: 100%;
+    }
+    #providerKycQueueMount .card {
+      margin-top: 0 !important;
+    }
+    #providerControlPanel {
+      position: sticky;
+      top: 88px;
+    }
+    @media (max-width: 1180px) {
+      .providers-split-layout {
+        grid-template-columns: 1fr;
+      }
+      #providerControlPanel {
+        position: static;
+      }
+    }
   </style>
 </head>
 <body>
@@ -67,44 +97,47 @@
           </div>
         </section>
 
-        <section class="split-layout">
-          <div class="card">
-            <div class="card-header">
-              <div class="pill-tabs" id="providerFilterTabs">
-                <button type="button" class="pill-tab active" data-tab="all">All Providers</button>
-                <button type="button" class="pill-tab" data-tab="kyc_queue">KYC Queue</button>
-                <button type="button" class="pill-tab" data-tab="top_rated">Top Rated</button>
-                <button type="button" class="pill-tab" data-tab="paused">Paused</button>
-                <button type="button" class="pill-tab" data-tab="frozen">Frozen</button>
+        <section class="providers-split-layout">
+          <div class="providers-left-col">
+            <div class="card">
+              <div class="card-header">
+                <div class="pill-tabs" id="providerFilterTabs">
+                  <button type="button" class="pill-tab active" data-tab="all">All Providers</button>
+                  <button type="button" class="pill-tab" data-tab="kyc_queue">KYC Queue</button>
+                  <button type="button" class="pill-tab" data-tab="top_rated">Top Rated</button>
+                  <button type="button" class="pill-tab" data-tab="paused">Paused</button>
+                  <button type="button" class="pill-tab" data-tab="frozen">Frozen</button>
+                </div>
+              </div>
+
+              <div class="table-wrap">
+                <table class="data-table">
+                  <thead>
+                    <tr>
+                      <th>Business &amp; Owner</th>
+                      <th>Category</th>
+                      <th>GSTIN / KYC</th>
+                      <th>Listings</th>
+                      <th>Commission</th>
+                      <th>Rating</th>
+                      <th>Status</th>
+                    </tr>
+                  </thead>
+                  <tbody id="providersTableBody"></tbody>
+                </table>
+              </div>
+
+              <div class="table-footer">
+                <span>Loading providers...</span>
+                <div class="pagination"></div>
               </div>
             </div>
 
-            <div class="table-wrap">
-              <table class="data-table">
-                <thead>
-                  <tr>
-                    <th>Business &amp; Owner</th>
-                    <th>Category</th>
-                    <th>GSTIN / KYC</th>
-                    <th>Listings</th>
-                    <th>Commission</th>
-                    <th>Rating</th>
-                    <th>Status</th>
-                  </tr>
-                </thead>
-                <tbody id="providersTableBody"></tbody>
-              </table>
-            </div>
-
-            <div class="table-footer">
-              <span>Loading providers...</span>
-              <div class="pagination"></div>
-            </div>
+            <div id="providerKycQueueMount"></div>
           </div>
 
           <aside class="card" id="providerControlPanel"></aside>
         </section>
-        <div id="providerKycQueueMount"></div>
       </main>
     </div>
   </div>
