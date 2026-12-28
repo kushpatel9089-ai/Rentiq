@@ -206,7 +206,6 @@ function renderControlPanel(o) {
     <div style="font-weight:700;font-size:12.5px;margin-bottom:8px;">Admin Override Controls</div>
     <div style="display:flex;flex-direction:column;gap:8px;">
       <button type="button" class="btn btn-dark btn-block btn-sm" id="overrideQrBtn" ${isCancelled ? 'disabled' : ''}>Override QR / Force Handover</button>
-      <button type="button" class="btn btn-outline btn-block btn-sm" id="reassignBtn" ${isCancelled ? 'disabled' : ''}>Reassign Delivery Partner</button>
       <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;">
         <button type="button" class="btn btn-outline btn-sm" id="extendBtn" ${isCancelled ? 'disabled' : ''}>Extend Rental Dates</button>
         <button type="button" class="btn btn-danger-outline btn-sm" id="forceCancelBtn" ${isCancelled ? 'disabled' : ''}>${isCancelled ? 'Cancelled' : 'Force Cancel &amp; Refund'}</button>
@@ -239,28 +238,6 @@ function renderControlPanel(o) {
     } catch (err) {
       showToast(err.message, 'error');
     }
-  };
-
-  panel.querySelector('#reassignBtn').onclick = () => {
-    openModal({
-      title: `Reassign Courier — ${o.orderCode}`,
-      bodyHtml: `<div class="form-group"><label class="form-label">Courier Partner Name</label><input class="form-control" id="cName" value="Vikram Singh"></div>`,
-      confirmLabel: 'Assign Courier',
-      onConfirm: async (modal) => {
-        const courierName = modal.querySelector('#cName').value.trim();
-        if (!courierName) {
-          showToast('Courier name is required', 'error');
-          return false;
-        }
-        const updated = await apiFetch(`/bookings/${o.id}/override`, {
-          method: 'POST',
-          body: JSON.stringify({ action: 'reassign_courier', courierName }),
-        });
-        Object.assign(o, updated);
-        renderControlPanel(o);
-        showToast('Delivery partner reassigned');
-      },
-    });
   };
 
   panel.querySelector('#extendBtn').onclick = async () => {
