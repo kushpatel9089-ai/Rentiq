@@ -233,6 +233,75 @@ def test_withdrawal_validation_and_admin_refund_on_failure():
     assert store.get_doc("wallets", "PRV-001")["availableBalance"] == wallet_before
 
 
+def test_withdrawal_completed_status_is_permanent():
+    orig_bank = (store.get_doc("providers", "PRV-001") or {}).get("bankAccount")
+    store.update_doc(
+        "providers",
+        "PRV-001",
+        {
+            "bankAccount": {
+                "bankName": "HDFC Bank",
+                "holderName": "Aarav Shah",
+                "accountLast4": "1234",
+                "ifscCode": "HDFC0001234",
+                "upiId": "aarav@okhdfcbank",
+            }
+        },
+    )
+    wallet = store.get_doc("wallets", "PRV-001") or {"availableBalance": 0, "totalWithdrawn": 0}
+    if int(wallet.get("availableBalance", 0)) < 1000:
+        store.set_doc(
+            "wallets",
+            "PRV-001",
+            {**wallet, "availableBalance": 5000},
+            merge=True,
+        )
+    wallet_before = int(store.get_doc("wallets", "PRV-001")["availableBalance"])
+
+    created = client.post(
+        "/api/v1/withdrawals",
+        headers=PROVIDER_HEADERS,
+        json={"amount": 1000, "destinationKind": "upi"},
+    )
+    assert created.status_code == 200
+    wid = created.json()["id"]
+
+    # Step 1: pending -> failed (refunds wallet once)
+    to_failed = client.patch(
+        f"/api/v1/admin/withdrawals/{wid}",
+        headers=ADMIN_HEADERS,
+        json={"status": "failed", "failureReason": "Temporary bank error"},
+    )
+    assert to_failed.status_code == 200
+    assert to_failed.json()["status"] == "failed"
+    assert int(store.get_doc("wallets", "PRV-001")["availableBalance"]) == wallet_before
+
+    # Step 2: failed -> completed (allowed, clears failureReason)
+    to_completed = client.patch(
+        f"/api/v1/admin/withdrawals/{wid}",
+        headers=ADMIN_HEADERS,
+        json={"status": "completed"},
+    )
+    assert to_completed.status_code == 200
+    assert to_completed.json()["status"] == "completed"
+    assert to_completed.json()["failureReason"] == ""
+
+    # Step 3: any subsequent change from completed is permanently rejected with 409
+    for attempted in ("failed", "processing", "completed"):
+        res = client.patch(
+            f"/api/v1/admin/withdrawals/{wid}",
+            headers=ADMIN_HEADERS,
+            json={"status": attempted, "failureReason": "Should be blocked"},
+        )
+        assert res.status_code == 409
+        assert store.get_doc("withdrawals", wid)["status"] == "completed"
+
+    # Wallet balance must not have been refunded again
+    assert int(store.get_doc("wallets", "PRV-001")["availableBalance"]) == wallet_before
+    if orig_bank is not None:
+        store.update_doc("providers", "PRV-001", {"bankAccount": orig_bank})
+
+
 def test_role_enforcement_and_razorpay_verify_and_kyc():
     # Renter cannot call admin endpoints
     forbidden = client.get("/api/v1/admin/withdrawals", headers=USER_HEADERS)

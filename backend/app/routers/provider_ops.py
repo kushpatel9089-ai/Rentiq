@@ -400,24 +400,35 @@ def admin_process_withdrawal(
     payload: AdminWithdrawalUpdate,
     admin: Dict = Depends(require_roles(["finance_ops"])),
 ):
-    """Admin marks withdrawal processing/completed/failed; refunds wallet balance if failed."""
+    """Admin marks withdrawal processing/completed/failed; completed status is permanent and immutable."""
     wd = store.get_doc("withdrawals", withdrawal_id)
     if not wd:
         raise HTTPException(status_code=404, detail="Withdrawal request not found")
 
-    prev_status = wd.get("status")
+    prev_status = str(wd.get("status") or "").strip().lower()
+    if prev_status == "completed":
+        raise HTTPException(
+            status_code=409,
+            detail="Completed withdrawals are permanent and cannot be changed.",
+        )
+
     now = now_iso()
     updates = {
         "status": payload.status,
         "utrNumber": payload.utrNumber or wd.get("utrNumber", ""),
-        "failureReason": payload.failureReason or "",
+        "failureReason": "" if payload.status == "completed" else (payload.failureReason or ""),
         "processedBy": admin.get("email", admin.get("uid", "admin")),
         "processedAt": now,
     }
 
-    if payload.status == "failed" and prev_status != "failed":
-        prov_id = str(wd.get("providerId", ""))
-        amt = int(wd.get("amount", 0))
+    prov_id = str(wd.get("providerId", ""))
+    amt = int(wd.get("amount", 0))
+    refunded_wallet = False
+
+    if not get_settings().demo_mode:
+        db = get_db()
+        wd_ref = db.collection("withdrawals").document(withdrawal_id)
+        wallet_ref = db.collection("wallets").document(prov_id)
         ledger_entry = {
             "id": f"LDG-REF-{withdrawal_id}",
             "type": "credit",
@@ -427,20 +438,24 @@ def admin_process_withdrawal(
             "status": "completed",
             "createdAt": now,
         }
-        if not get_settings().demo_mode:
-            db = get_db()
-            wd_ref = db.collection("withdrawals").document(withdrawal_id)
-            wallet_ref = db.collection("wallets").document(prov_id)
-            ledger_ref = wallet_ref.collection("ledger").document(ledger_entry["id"])
+        ledger_ref = wallet_ref.collection("ledger").document(ledger_entry["id"])
 
-            @fb_firestore.transactional
-            def _refund_txn(transaction):
-                snap = wd_ref.get(transaction=transaction)
-                if not snap.exists:
-                    raise HTTPException(status_code=404, detail="Withdrawal request not found")
-                cur_wd = snap.to_dict() or {}
-                if cur_wd.get("status") == "failed":
-                    return cur_wd
+        @fb_firestore.transactional
+        def _update_txn(transaction):
+            nonlocal refunded_wallet
+            snap = wd_ref.get(transaction=transaction)
+            if not snap.exists:
+                raise HTTPException(status_code=404, detail="Withdrawal request not found")
+            cur_wd = snap.to_dict() or {}
+            cur_status = str(cur_wd.get("status") or "").strip().lower()
+            if cur_status == "completed":
+                raise HTTPException(
+                    status_code=409,
+                    detail="Completed withdrawals are permanent and cannot be changed.",
+                )
+            if payload.status == "failed" and cur_status == "failed":
+                return cur_wd
+            if payload.status == "failed" and cur_status != "failed":
                 w_snap = wallet_ref.get(transaction=transaction)
                 w_data = w_snap.to_dict() or {} if w_snap.exists else {}
                 transaction.set(
@@ -453,11 +468,17 @@ def admin_process_withdrawal(
                     merge=True,
                 )
                 transaction.set(ledger_ref, ledger_entry, merge=True)
-                transaction.update(wd_ref, updates)
-                return {**cur_wd, **updates}
+                refunded_wallet = True
+            transaction.update(wd_ref, updates)
+            return {**cur_wd, **updates}
 
-            updated = _refund_txn(db.transaction())
-        else:
+        updated = _update_txn(db.transaction())
+        store.invalidate_cache("col:withdrawals")
+        store.invalidate_cache(f"doc:withdrawals:{withdrawal_id}")
+        if refunded_wallet:
+            store.invalidate_cache(f"doc:wallets:{prov_id}")
+    else:
+        if payload.status == "failed" and prev_status != "failed":
             wallet = store.get_doc("wallets", prov_id) or {"availableBalance": 0, "totalWithdrawn": 0}
             store.set_doc(
                 "wallets",
@@ -470,10 +491,12 @@ def admin_process_withdrawal(
                 merge=True,
             )
             updated = store.update_doc("withdrawals", withdrawal_id, updates)
-    else:
-        updated = store.update_doc("withdrawals", withdrawal_id, updates)
+        elif payload.status == "failed" and prev_status == "failed":
+            updated = wd
+        else:
+            updated = store.update_doc("withdrawals", withdrawal_id, updates)
     create_and_push_notification(
-        recipient_uid=str(wd.get("providerId", "")),
+        recipient_uid=prov_id,
         target_role="provider",
         category="withdrawalUpdate",
         title=f"Withdrawal {payload.status.title()}",
@@ -489,5 +512,5 @@ def admin_process_withdrawal(
         target_route="/withdraw-funds",
         ref_id=withdrawal_id,
     )
-    store.add_audit(f"Withdrawal {wd['transactionId']} marked {payload.status}")
+    store.add_audit(f"Withdrawal {wd['transactionId']} marked {payload.status} (from {prev_status})")
     return updated

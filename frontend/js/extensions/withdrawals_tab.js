@@ -57,9 +57,14 @@ export function mountWithdrawalsPanel({ mountId }) {
     const paged = paginateArray(cachedWithdrawals, wdPage, DEFAULT_PAGE_SIZE);
     wdPage = paged.page;
     tbody.innerHTML = paged.items.map((w) => {
-        const badge = w.status === 'completed'
+        const statusLower = String(w.status || '').toLowerCase();
+        const isCompleted = statusLower === 'completed';
+        const badge = isCompleted
           ? 'badge-success'
-          : (w.status === 'failed' ? 'badge-danger' : 'badge-warning');
+          : (statusLower === 'failed' ? 'badge-danger' : 'badge-warning');
+        const actionHtml = isCompleted
+          ? `<button type="button" class="btn btn-sm" disabled aria-disabled="true" title="Completed withdrawals are permanent and cannot be changed" style="cursor:not-allowed;opacity:0.68;background:var(--status-success-bg);color:var(--status-success-text);border:1px solid var(--status-success-bg);">Locked</button>`
+          : `<button type="button" class="btn btn-dark btn-sm wd-proc-btn" data-id="${escapeHtml(w.id)}" data-tx="${escapeHtml(w.transactionId)}" data-status="${escapeHtml(statusLower)}" data-utr="${escapeHtml(w.utrNumber || w.utr || '')}">Process</button>`;
         return `
           <tr>
             <td><strong>${escapeHtml(w.transactionId || w.id)}</strong><div class="sub-line">${escapeHtml(formatDateIST(w.createdAt, true))}</div></td>
@@ -67,15 +72,13 @@ export function mountWithdrawalsPanel({ mountId }) {
             <td>${escapeHtml(w.destination)}</td>
             <td class="tabular-nums"><strong>${formatINR(w.amount)}</strong></td>
             <td><span class="badge ${badge}">${escapeHtml(w.status)}</span></td>
-            <td style="text-align:right;">
-              <button type="button" class="btn btn-dark btn-sm wd-proc-btn" data-id="${escapeHtml(w.id)}" data-tx="${escapeHtml(w.transactionId)}" data-utr="${escapeHtml(w.utrNumber || w.utr || '')}">Process</button>
-            </td>
+            <td style="text-align:right;">${actionHtml}</td>
           </tr>
         `;
       }).join('');
 
     tbody.querySelectorAll('.wd-proc-btn').forEach((btn) => {
-      btn.onclick = () => openProcessModal(btn.dataset.id, btn.dataset.tx, btn.dataset.utr || '');
+      btn.onclick = () => openProcessModal(btn.dataset.id, btn.dataset.tx, btn.dataset.utr || '', btn.dataset.status || '');
     });
     renderPagination(footer, {
       page: paged.page,
@@ -100,7 +103,14 @@ export function mountWithdrawalsPanel({ mountId }) {
     }
   }
 
-  function openProcessModal(id, txCode, existingUtr = '') {
+  function openProcessModal(id, txCode, existingUtr = '', currentStatus = '') {
+    if (String(currentStatus || '').toLowerCase() === 'completed') {
+      showToast('Completed withdrawals are permanent and cannot be changed.', 'warning');
+      return;
+    }
+    const statusLower = String(currentStatus || '').toLowerCase();
+    const selProcessing = statusLower === 'pending' || statusLower === 'processing' ? 'selected' : '';
+    const selCompleted = statusLower === 'failed' ? 'selected' : '';
     openModal({
       title: `Process Withdrawal ${escapeHtml(txCode)}`,
       confirmLabel: 'Save Status',
@@ -109,10 +119,11 @@ export function mountWithdrawalsPanel({ mountId }) {
         <div class="form-group">
           <label class="form-label">New Status</label>
           <select class="form-control" id="wdStatusSel">
-            <option value="processing">Processing</option>
-            <option value="completed">Completed (Paid)</option>
+            <option value="processing" ${selProcessing}>Processing</option>
+            <option value="completed" ${selCompleted}>Completed (Paid)</option>
             <option value="failed">Failed (Auto-refund wallet)</option>
           </select>
+          <div class="sub-line" style="margin-top:6px;">Once marked Completed, status is permanently locked and cannot be changed.</div>
         </div>
         <div class="form-group" style="margin-top:8px;">
           <label class="form-label">Failure Reason (if marking Failed)</label>
@@ -127,7 +138,7 @@ export function mountWithdrawalsPanel({ mountId }) {
           body: JSON.stringify({ status, failureReason }),
         });
         showToast(`Withdrawal ${txCode} updated to ${status}.`, 'success');
-        await loadWithdrawals();
+        await loadWithdrawals(true);
         return true;
       },
     });
