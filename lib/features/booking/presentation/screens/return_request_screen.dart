@@ -86,6 +86,8 @@ class _ReturnRequestScreenState extends ConsumerState<ReturnRequestScreen> {
     final policy =
         ref.watch(runtimeAppConfigProvider).value?.returnPolicy ?? const {};
     final latePct = (policy['lateFeePercentOfDailyRate'] as num?)?.toInt() ?? 50;
+    final maxWindowDays =
+        (policy['maxReturnWindowDays'] as num?)?.toInt() ?? 15;
     final bookingsAsync = ref.watch(bookingsProvider);
 
     return bookingsAsync.when(
@@ -129,13 +131,15 @@ class _ReturnRequestScreenState extends ConsumerState<ReturnRequestScreen> {
 
         final minDate = _dateOnly(booking.startDate);
         final bookedEnd = _dateOnly(booking.endDate);
-        final maxDate = bookedEnd.add(const Duration(days: 60));
+        final maxDate = bookedEnd.add(Duration(days: maxWindowDays));
         final today = _dateOnly(DateTime.now());
+        final windowClosed = today.isAfter(maxDate);
         final defaultReturn = today.isBefore(minDate)
             ? minDate
             : (today.isAfter(maxDate) ? maxDate : today);
         final returnDate = _selectedReturnDate != null &&
-                !_selectedReturnDate!.isBefore(minDate)
+                !_selectedReturnDate!.isBefore(minDate) &&
+                !_selectedReturnDate!.isAfter(maxDate)
             ? _selectedReturnDate!
             : defaultReturn;
 
@@ -202,8 +206,29 @@ class _ReturnRequestScreenState extends ConsumerState<ReturnRequestScreen> {
                             ),
                           ),
                           const SizedBox(height: 10),
+                          if (windowClosed) ...[
+                            Container(
+                              margin: const EdgeInsets.only(bottom: 10),
+                              padding: const EdgeInsets.all(11),
+                              decoration: BoxDecoration(
+                                color: AppColors.dangerSoft,
+                                borderRadius: AppRadius.brLg,
+                                border: Border.all(
+                                  color: AppColors.dangerRed.withValues(alpha: 0.35),
+                                ),
+                              ),
+                              child: Text(
+                                'The $maxWindowDays-day return window ended on ${DateFormat('dd MMM yyyy').format(maxDate)}. Please contact support to arrange return.',
+                                style: subStyle.copyWith(
+                                  color: AppColors.dangerRed,
+                                  fontWeight: FontWeight.w600,
+                                ),
+                              ),
+                            ),
+                          ],
                           ListTile(
                             dense: true,
+                            enabled: !windowClosed,
                             tileColor: AppColors.surface,
                             shape: RoundedRectangleBorder(
                               borderRadius: AppRadius.brLg,
@@ -418,12 +443,15 @@ class _ReturnRequestScreenState extends ConsumerState<ReturnRequestScreen> {
                       child: PrimaryPillButton(
                         label: _submitting
                             ? 'Submitting...'
-                            : (adj.isLate
-                                ? 'Confirm Return · Fee ${CurrencyFormatter.format(adj.lateFeeAmount)}'
-                                : 'Confirm Return Request'),
+                            : (windowClosed
+                                ? 'Return Window Closed'
+                                : (adj.isLate
+                                    ? 'Confirm Return · Fee ${CurrencyFormatter.format(adj.lateFeeAmount)}'
+                                    : 'Confirm Return Request')),
                         isLoading: _submitting,
-                        onPressed:
-                            _submitting ? null : () => _submit(returnDate),
+                        onPressed: (_submitting || windowClosed)
+                            ? null
+                            : () => _submit(returnDate),
                       ),
                     ),
                   ],

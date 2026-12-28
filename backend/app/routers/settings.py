@@ -71,6 +71,7 @@ def get_public_feature_flags(_admin: Dict = Depends(verify_admin_token)):
             "earlyReturnAllowed": True,
             "earlyReturnRefundPercent": 0,
             "lateFeePercentOfDailyRate": 50,
+            "maxReturnWindowDays": 15,
             "handoverModes": ["provider_pickup", "self_handover"],
         },
     }
@@ -92,6 +93,7 @@ def update_public_feature_flags(
             "earlyReturnAllowed": bool(rp.get("earlyReturnAllowed", True)),
             "earlyReturnRefundPercent": max(0, min(100, int(rp.get("earlyReturnRefundPercent", 0) or 0))),
             "lateFeePercentOfDailyRate": max(0, min(500, int(rp.get("lateFeePercentOfDailyRate", 50) or 50))),
+            "maxReturnWindowDays": max(1, min(90, int(rp.get("maxReturnWindowDays", 15) or 15))),
             "handoverModes": [
                 str(m) for m in (rp.get("handoverModes") or ["provider_pickup", "self_handover"])
                 if str(m) in ("provider_pickup", "self_handover")

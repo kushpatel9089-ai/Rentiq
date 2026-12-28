@@ -988,6 +988,7 @@ def _load_return_policy() -> Dict[str, Any]:
         "earlyReturnAllowed": bool(raw.get("earlyReturnAllowed", True)),
         "earlyReturnRefundPercent": 0,
         "lateFeePercentOfDailyRate": max(0, min(500, int(raw.get("lateFeePercentOfDailyRate", 50) or 50))),
+        "maxReturnWindowDays": max(1, min(90, int(raw.get("maxReturnWindowDays", 15) or 15))),
         "handoverModes": raw.get("handoverModes") or ["provider_pickup", "self_handover"],
     }
 
@@ -1228,6 +1229,19 @@ def create_return_request(
         or booking.get("endDate")
         or ""
     )[:10]
+    max_window_days = int(policy.get("maxReturnWindowDays", 15))
+    if booked_end_date_str:
+        from datetime import date as _date
+        try:
+            end_d = _date.fromisoformat(booked_end_date_str)
+            ret_d = _date.fromisoformat(payload.returnDate)
+            if (ret_d - end_d).days > max_window_days:
+                raise HTTPException(
+                    status_code=400,
+                    detail=f"Return date must be within {max_window_days} days after the booked end date ({booked_end_date_str}).",
+                )
+        except ValueError:
+            pass
     daily_rate = _booking_daily_rate(booking)
     adj = compute_return_policy_adjustment(
         end_date_str=booked_end_date_str,
