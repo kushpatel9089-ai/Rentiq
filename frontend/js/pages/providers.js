@@ -177,14 +177,23 @@ function renderControlPanel(p) {
     return;
   }
   const initials = (p.businessName || 'PR').split(' ')[0].slice(0, 4).toUpperCase();
-  const controls = p.controls || {};
-  const docs = p.docs || {};
+  const controls = { ...(p.controls || {}) };
   const isSuspendedOrBanned = p.status === 'suspended' || p.status === 'banned' || p.status === 'frozen';
 
-  const docButton = (key, label, present) => `
-    <button type="button" class="doc-pill provider-doc-btn" data-doc-key="${key}" data-label="${label}" style="cursor:pointer;">
-      ${label} ${present ? '✓' : '•'}
-    </button>
+  const bank = p.bankAccount || p.bankDetails || {};
+  const gstinVal = String(p.gstin || '').trim();
+  const bankAccMasked = bank.accountNumberMasked || (bank.accountLast4 ? `XXXXXX${bank.accountLast4}` : '');
+  const bankName = String(bank.bankName || '').trim();
+  const holderName = String(bank.holderName || bank.accountHolderName || '').trim();
+  const ifscCode = String(bank.ifscCode || bank.ifsc || '').trim();
+  const upiId = String(bank.upiId || '').trim();
+  const hasAnyBank = Boolean(bankAccMasked || bankName || holderName || ifscCode || upiId);
+
+  const infoRow = (label, value, extra = '') => `
+    <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;padding:3px 0;">
+      <span style="color:var(--text-muted);font-size:11.5px;flex-shrink:0;">${escapeHtml(label)}</span>
+      <span style="display:inline-flex;align-items:center;gap:6px;min-width:0;text-align:right;font-weight:600;color:var(--text-primary);word-break:break-all;" class="tabular-nums">${escapeHtml(value)}${extra}</span>
+    </div>
   `;
 
   panel.innerHTML = `
@@ -201,7 +210,6 @@ function renderControlPanel(p) {
           <span>${escapeHtml(p.email || 'No email')}</span>
           ${p.email ? `<button type="button" id="copyProvEmailBtn" style="font-size:10.5px;font-weight:600;color:var(--accent-mint-text);">Copy</button>` : ''}
         </div>
-        <div class="sub-line tabular-nums">${escapeHtml(p.gstin || '')}</div>
       </div>
     </div>
 
@@ -212,9 +220,23 @@ function renderControlPanel(p) {
 
     ${p.statusReason ? `<div class="sub-line" style="margin-bottom:8px;color:var(--status-rejected-text);">Reason: ${escapeHtml(p.statusReason)}</div>` : ''}
 
-    <div class="doc-pills">
-      ${docButton('gstinCert', 'GSTIN Cert', docs.gstinCert)}
-      ${docButton('bankProof', 'Bank Proof', docs.bankProof)}
+    <div style="background:var(--bg-page);border:1px solid var(--border-subtle);border-radius:12px;padding:11px 12px;margin:10px 0 12px;font-size:12px;">
+      <div style="font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:0.04em;color:var(--text-secondary);margin-bottom:6px;">GSTIN &amp; Bank Details</div>
+      ${infoRow(
+        'GSTIN Number',
+        gstinVal || 'Not provided',
+        gstinVal ? `<button type="button" id="copyProvGstinBtn" style="font-size:10.5px;font-weight:600;color:var(--brand-primary);background:none;border:0;padding:0;cursor:pointer;">Copy</button>` : ''
+      )}
+      <div style="border-top:1px solid var(--border-subtle);margin:7px 0;"></div>
+      ${hasAnyBank
+        ? `
+          ${bankAccMasked ? infoRow('Bank Account', bankAccMasked) : ''}
+          ${bankName ? infoRow('Bank Name', bankName) : ''}
+          ${holderName ? infoRow('Account Holder', holderName) : ''}
+          ${ifscCode ? infoRow('IFSC Code', ifscCode) : ''}
+          ${upiId ? infoRow('UPI ID', upiId) : ''}
+        `
+        : infoRow('Bank Details', 'Not added yet')}
     </div>
 
     <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:12px;">
@@ -231,14 +253,10 @@ function renderControlPanel(p) {
       </div>
     </div>
 
-    <div class="perm-row"><span>Storefront Live</span><label class="toggle"><input type="checkbox" data-ctrl="storefrontLive" ${controls.storefrontLive !== false ? 'checked' : ''}><span class="toggle-slider"></span></label></div>
     <div class="perm-row"><span>Auto-Approve Listings</span><label class="toggle"><input type="checkbox" data-ctrl="autoApproveListings" ${controls.autoApproveListings !== false ? 'checked' : ''}><span class="toggle-slider"></span></label></div>
-    <div class="perm-row"><span>Featured Partner</span><label class="toggle"><input type="checkbox" data-ctrl="featuredPartner" ${controls.featuredPartner !== false ? 'checked' : ''}><span class="toggle-slider"></span></label></div>
-    <div class="perm-row"><span>Payouts Enabled</span><label class="toggle"><input type="checkbox" data-ctrl="payoutsEnabled" ${controls.payoutsEnabled !== false ? 'checked' : ''}><span class="toggle-slider"></span></label></div>
 
     <div style="display:flex;flex-direction:column;gap:8px;margin-top:14px;">
       <button type="button" class="btn btn-dark btn-block" id="approveSaveBtn">Approve / Save Controls</button>
-      <button type="button" class="btn btn-outline btn-block btn-sm" id="resetControlsBtn">Reset Controls to Default</button>
       <a href="products.html?provider=${encodeURIComponent(p.id)}" class="btn btn-outline btn-block">Inspect All ${p.listingsCount ?? 0} Listings</a>
       ${isSuspendedOrBanned
         ? `<button type="button" class="btn btn-dark btn-block" id="unsuspendProviderBtn">✓ Unsuspend / Unban Provider</button>`
@@ -258,30 +276,13 @@ function renderControlPanel(p) {
     };
   }
 
-  panel.querySelectorAll('.provider-doc-btn').forEach((btn) => {
-    btn.onclick = async () => {
-      const key = btn.dataset.docKey;
-      const val = docs[key];
-      if (!val || val === false) {
-        showToast(`${btn.dataset.label} has not been uploaded yet`, 'error');
-        return;
-      }
-      if (typeof val === 'string' && val.startsWith('http')) {
-        openDocViewer({ title: `${p.businessName} — ${btn.dataset.label}`, url: val });
-        return;
-      }
-      if (typeof val === 'string') {
-        try {
-          const res = await apiFetch(`/storage/signed-url?path=${encodeURIComponent(val)}`);
-          openDocViewer({ title: `${p.businessName} — ${btn.dataset.label}`, url: res.url });
-        } catch (err) {
-          showToast(err.message, 'error');
-        }
-        return;
-      }
-      showToast(`${btn.dataset.label} verified (no file preview URL stored)`);
+  const copyGstinBtn = panel.querySelector('#copyProvGstinBtn');
+  if (copyGstinBtn) {
+    copyGstinBtn.onclick = () => {
+      navigator.clipboard?.writeText(gstinVal);
+      showToast('GSTIN number copied');
     };
-  });
+  }
 
   panel.querySelector('#approveProviderKycBtn').onclick = async (e) => {
     const btn = e.currentTarget;
@@ -349,17 +350,6 @@ function renderControlPanel(p) {
     };
   });
 
-  const resetCtrlBtn = panel.querySelector('#resetControlsBtn');
-  if (resetCtrlBtn) {
-    resetCtrlBtn.onclick = () => {
-      panel.querySelectorAll('input[data-ctrl]').forEach((inp) => {
-        inp.checked = true;
-        controls[inp.dataset.ctrl] = true;
-      });
-      showToast('Controls reset to default (all enabled). Click Save to apply.');
-    };
-  }
-
   panel.querySelector('#approveSaveBtn').onclick = async () => {
     try {
       const updated = await apiFetch(`/providers/${p.id}/controls`, {
@@ -367,7 +357,6 @@ function renderControlPanel(p) {
         body: JSON.stringify({
           commissionRate: p.commissionRate,
           controls,
-          status: controls.storefrontLive ? 'live' : (p.status === 'live' ? 'paused' : p.status),
         }),
       });
       Object.assign(p, updated);
