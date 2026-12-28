@@ -14,6 +14,33 @@ void main() {
     expect(parseSseDataLine('data: {bad json'), isNull);
   });
 
+  test('buildRecentAiHistory keeps the LAST 8 non-empty messages', () {
+    final msgs = List.generate(
+      12,
+      (i) => {'role': i.isEven ? 'user' : 'assistant', 'text': 'msg $i'},
+    );
+    msgs.add({'role': 'assistant', 'text': '   '});
+    final recent = buildRecentAiHistory(msgs, maxCount: 8);
+    expect(recent.length, 8);
+    expect(recent.first['text'], 'msg 4');
+    expect(recent.last['text'], 'msg 11');
+  });
+
+  test('parseAiMarkdownSpans strips raw markdown tokens cleanly', () {
+    final spans = parseAiMarkdownSpans(
+      '## Late Fee\n- **50%** of daily rate\n*Check invoice*',
+      const TextStyle(fontSize: 14),
+    );
+    final rendered = spans
+        .whereType<TextSpan>()
+        .map((s) => s.text ?? '')
+        .join();
+    expect(rendered, contains('Late Fee'));
+    expect(rendered, contains('• 50% of daily rate'));
+    expect(rendered, isNot(contains('**')));
+    expect(rendered, isNot(contains('##')));
+  });
+
   test('Estimated route progress handles active, complete, and cancelled states', () {
     final start = DateTime.utc(2026, 12, 25, 10, 0);
     final eta = DateTime.utc(2026, 12, 25, 14, 0);

@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:convert';
+import 'dart:math' as math;
 
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/services.dart';
@@ -38,10 +39,87 @@ Map<String, dynamic>? parseSseDataLine(String line) {
   return null;
 }
 
+/// Returns the LAST [maxCount] non-empty messages for conversation context
+/// (fixes earlier `.take(8)` bug that forgot every turn after the 4th).
+List<Map<String, String>> buildRecentAiHistory(
+  List<Map<String, String>> messages, {
+  int maxCount = 8,
+}) {
+  final nonEmpty =
+      messages.where((m) => (m['text'] ?? '').trim().isNotEmpty).toList();
+  if (nonEmpty.length <= maxCount) return nonEmpty;
+  return nonEmpty.sublist(nonEmpty.length - maxCount);
+}
+
+/// Converts raw markdown lines (`**bold**`, `*italic*`, `` `code` ``, `## headings`,
+/// `- bullet`) into styled Flutter [TextSpan]s without displaying raw markers.
+List<InlineSpan> parseAiMarkdownSpans(String input, TextStyle baseStyle) {
+  final spans = <InlineSpan>[];
+  final lines = input.replaceAll('\r\n', '\n').split('\n');
+
+  for (var li = 0; li < lines.length; li++) {
+    var line = lines[li];
+    var lineStyle = baseStyle;
+
+    final headingMatch = RegExp(r'^\s{0,3}#{1,4}\s+(.*)$').firstMatch(line);
+    if (headingMatch != null) {
+      line = headingMatch.group(1) ?? '';
+      lineStyle = baseStyle.copyWith(fontWeight: FontWeight.w700);
+    } else if (RegExp(r'^\s*[-*]\s+').hasMatch(line)) {
+      line = '• ${line.replaceFirst(RegExp(r'^\s*[-*]\s+'), '')}';
+    }
+
+    final tokenRe = RegExp(r'(\*\*[^*]+\*\*|\*[^*\n]+\*|`[^`]+`)');
+    var cursor = 0;
+    for (final match in tokenRe.allMatches(line)) {
+      if (match.start > cursor) {
+        spans.add(
+          TextSpan(
+            text: line.substring(cursor, match.start),
+            style: lineStyle,
+          ),
+        );
+      }
+      final tok = match.group(0)!;
+      if (tok.startsWith('**') && tok.endsWith('**')) {
+        spans.add(
+          TextSpan(
+            text: tok.substring(2, tok.length - 2),
+            style: lineStyle.copyWith(fontWeight: FontWeight.w700),
+          ),
+        );
+      } else if (tok.startsWith('*') && tok.endsWith('*')) {
+        spans.add(
+          TextSpan(
+            text: tok.substring(1, tok.length - 1),
+            style: lineStyle.copyWith(fontStyle: FontStyle.italic),
+          ),
+        );
+      } else if (tok.startsWith('`') && tok.endsWith('`')) {
+        spans.add(
+          TextSpan(
+            text: tok.substring(1, tok.length - 1),
+            style: lineStyle.copyWith(fontFamily: 'monospace'),
+          ),
+        );
+      }
+      cursor = match.end;
+    }
+    if (cursor < line.length) {
+      spans.add(TextSpan(text: line.substring(cursor), style: lineStyle));
+    }
+    if (li < lines.length - 1) {
+      spans.add(TextSpan(text: '\n', style: lineStyle));
+    }
+  }
+  return spans;
+}
+
 class _AiChatBubble {
   _AiChatBubble({
     required this.role,
     required this.text,
+    this.retryPrompt,
   });
 
   final String role;
@@ -51,10 +129,12 @@ class _AiChatBubble {
   List<Map<String, dynamic>> links = const [];
   String source = '';
   String? feedback;
+  bool isError = false;
+  String? retryPrompt;
 }
 
-/// Free-tier Rentiq AI Assistant chat screen (SSE streaming, FAQ fallback,
-/// rich product/order cards, deep links, voice input, feedback, delete history).
+/// Free-tier Rentiq AI Assistant chat screen (SSE streaming, markdown rendering,
+/// saved history, account-switch isolation, retry, voice input & safe links).
 class AiChatScreen extends ConsumerStatefulWidget {
   const AiChatScreen({super.key});
 
@@ -62,29 +142,54 @@ class AiChatScreen extends ConsumerStatefulWidget {
   ConsumerState<AiChatScreen> createState() => _AiChatScreenState();
 }
 
-class _AiChatScreenState extends ConsumerState<AiChatScreen> {
+class _AiChatScreenState extends ConsumerState<AiChatScreen>
+    with WidgetsBindingObserver {
   final TextEditingController _inputCtrl = TextEditingController();
   final ScrollController _scrollCtrl = ScrollController();
   final stt.SpeechToText _speech = stt.SpeechToText();
 
   final List<_AiChatBubble> _messages = [];
   String _sessionId = '';
+  String _activeUid = '';
+  int _requestSeq = 0;
   bool _isStreaming = false;
   bool _isWakingServer = false;
   bool _isListening = false;
+  double _lastInsetBottom = 0;
   http.Client? _activeClient;
+  StreamSubscription<User?>? _authSub;
 
   static const _suggestedPrompts = [
     'Find a camera for 3 days',
     'Track my order',
+    'Late return fee policy',
     'How does the deposit work?',
-    'Cancel order steps',
   ];
 
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
+    _activeUid = FirebaseAuth.instance.currentUser?.uid ?? '';
+    _authSub = FirebaseAuth.instance.authStateChanges().listen((user) {
+      final nextUid = user?.uid ?? '';
+      if (nextUid != _activeUid && mounted) {
+        _resetConversation(nextUid: nextUid);
+      }
+    });
     _warmServer();
+  }
+
+  void _resetConversation({String? nextUid}) {
+    _requestSeq++;
+    _activeClient?.close();
+    _activeClient = null;
+    setState(() {
+      _messages.clear();
+      _sessionId = '';
+      _isStreaming = false;
+      if (nextUid != null) _activeUid = nextUid;
+    });
   }
 
   Future<void> _warmServer() async {
@@ -99,7 +204,22 @@ class _AiChatScreenState extends ConsumerState<AiChatScreen> {
   }
 
   @override
+  void didChangeMetrics() {
+    super.didChangeMetrics();
+    if (!mounted) return;
+    final view = View.of(context);
+    final insetBottom = view.viewInsets.bottom / view.devicePixelRatio;
+    if (insetBottom > _lastInsetBottom + 10) {
+      _scrollToBottom(force: true);
+    }
+    _lastInsetBottom = insetBottom;
+  }
+
+  @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    _authSub?.cancel();
+    _requestSeq++;
     _activeClient?.close();
     _inputCtrl.dispose();
     _scrollCtrl.dispose();
@@ -109,16 +229,34 @@ class _AiChatScreenState extends ConsumerState<AiChatScreen> {
     super.dispose();
   }
 
-  void _scrollToBottom() {
+  bool _isNearBottom() {
+    if (!_scrollCtrl.hasClients) return true;
+    final max = _scrollCtrl.position.maxScrollExtent;
+    return (max - _scrollCtrl.offset) <= 120;
+  }
+
+  void _scrollToBottom({bool force = false}) {
+    if (!force && !_isNearBottom()) return;
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (_scrollCtrl.hasClients) {
+      if (!_scrollCtrl.hasClients) return;
+      final target = _scrollCtrl.position.maxScrollExtent;
+      if (force) {
         _scrollCtrl.animateTo(
-          _scrollCtrl.position.maxScrollExtent,
-          duration: const Duration(milliseconds: 220),
+          target,
+          duration: const Duration(milliseconds: 200),
           curve: Curves.easeOut,
         );
+      } else {
+        _scrollCtrl.jumpTo(target);
       }
     });
+  }
+
+  String _safeRoute(String raw) {
+    final clean = raw.trim();
+    if (clean == '/help-support') return AppRoutes.support;
+    if (clean.startsWith('/')) return clean;
+    return AppRoutes.support;
   }
 
   Future<void> _toggleVoiceInput() async {
@@ -142,7 +280,9 @@ class _AiChatScreenState extends ConsumerState<AiChatScreen> {
         if (!mounted) return;
         ScaffoldMessenger.of(context).showSnackBar(
           const SnackBar(
-            content: Text('Voice input is unavailable or mic permission was denied.'),
+            content: Text(
+              'Voice input is unavailable or mic permission was denied.',
+            ),
           ),
         );
         return;
@@ -165,6 +305,7 @@ class _AiChatScreenState extends ConsumerState<AiChatScreen> {
   }
 
   void _stopGenerating() {
+    _requestSeq++;
     _activeClient?.close();
     _activeClient = null;
     if (mounted) setState(() => _isStreaming = false);
@@ -175,25 +316,30 @@ class _AiChatScreenState extends ConsumerState<AiChatScreen> {
     if (text.isEmpty || _isStreaming) return;
     _inputCtrl.clear();
 
-    final historyPayload = _messages
-        .where((m) => m.text.trim().isNotEmpty)
-        .take(8)
-        .map((m) => {'role': m.role, 'text': m.text})
-        .toList();
+    final historyPayload = buildRecentAiHistory(
+      _messages
+          .where((m) => !m.isError)
+          .map((m) => {'role': m.role, 'text': m.text})
+          .toList(),
+      maxCount: 8,
+    );
 
-    final aiMsg = _AiChatBubble(role: 'assistant', text: '');
+    final mySeq = ++_requestSeq;
+    final aiMsg = _AiChatBubble(role: 'assistant', text: '', retryPrompt: text);
     setState(() {
       _messages.add(_AiChatBubble(role: 'user', text: text));
       _messages.add(aiMsg);
       _isStreaming = true;
     });
-    _scrollToBottom();
+    _scrollToBottom(force: true);
 
     final client = http.Client();
     _activeClient = client;
 
     try {
       final token = await FirebaseAuth.instance.currentUser?.getIdToken() ?? '';
+      if (mySeq != _requestSeq || !mounted) return;
+
       final base = AppBackendConfig.apiBaseUrl.replaceAll(RegExp(r'/$'), '');
       final req = http.Request('POST', Uri.parse('$base/ai/chat'));
       req.headers.addAll({
@@ -207,13 +353,16 @@ class _AiChatScreenState extends ConsumerState<AiChatScreen> {
         'history': historyPayload,
       });
 
-      final streamed = await client.send(req).timeout(const Duration(seconds: 30));
+      final streamed =
+          await client.send(req).timeout(const Duration(seconds: 25));
+      if (mySeq != _requestSeq || !mounted) return;
+
       if (streamed.statusCode != 200) {
-        if (!mounted) return;
         setState(() {
+          aiMsg.isError = true;
           aiMsg.text = streamed.statusCode == 429
               ? 'The assistant is busy, please try again in a few minutes.'
-              : 'Unable to reach Rentiq Assistant right now. Tap Talk to support or retry.';
+              : 'Unable to reach Rentiq Assistant right now. Tap Retry or Talk to Support.';
           aiMsg.links = const [
             {'label': 'Talk to Support', 'route': AppRoutes.support},
           ];
@@ -222,8 +371,10 @@ class _AiChatScreenState extends ConsumerState<AiChatScreen> {
       }
 
       var lineBuffer = '';
-      await for (final chunk in streamed.stream.transform(utf8.decoder)) {
-        if (!mounted) break;
+      await for (final chunk in streamed.stream
+          .transform(utf8.decoder)
+          .timeout(const Duration(seconds: 20))) {
+        if (mySeq != _requestSeq || !mounted) break;
         lineBuffer += chunk;
         final lines = lineBuffer.split('\n');
         lineBuffer = lines.removeLast();
@@ -255,21 +406,158 @@ class _AiChatScreenState extends ConsumerState<AiChatScreen> {
           }
         }
       }
-    } catch (_) {
-      if (!mounted) return;
-      if (aiMsg.text.isEmpty) {
+      if (mySeq == _requestSeq && mounted && aiMsg.text.trim().isEmpty) {
         setState(() {
-          aiMsg.text =
-              'The assistant is busy or offline right now. Please try again in a moment or talk to support.';
+          aiMsg.isError = true;
+          aiMsg.text = 'No response received. Please tap Retry or try again.';
           aiMsg.links = const [
             {'label': 'Talk to Support', 'route': AppRoutes.support},
           ];
         });
       }
+    } catch (_) {
+      if (mySeq != _requestSeq || !mounted) return;
+      setState(() {
+        aiMsg.isError = true;
+        if (aiMsg.text.isEmpty) {
+          aiMsg.text =
+              'Connection timed out or offline. Check your internet and tap Retry.';
+        } else {
+          aiMsg.text += '\n\n(Connection interrupted — tap Retry to try again.)';
+        }
+        aiMsg.links = const [
+          {'label': 'Talk to Support', 'route': AppRoutes.support},
+        ];
+      });
     } finally {
       client.close();
-      _activeClient = null;
-      if (mounted) setState(() => _isStreaming = false);
+      if (mySeq == _requestSeq) {
+        _activeClient = null;
+        if (mounted) setState(() => _isStreaming = false);
+      }
+    }
+  }
+
+  Future<void> _openHistorySheet() async {
+    try {
+      final res = await ref.read(apiClientProvider).get('/ai/sessions');
+      if (!mounted) return;
+      final sessions = ((res['sessions'] as List?) ?? const [])
+          .whereType<Map>()
+          .map((e) => e.cast<String, dynamic>())
+          .toList();
+
+      await showModalBottomSheet<void>(
+        context: context,
+        backgroundColor: AppColors.surface,
+        shape: const RoundedRectangleBorder(
+          borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
+        ),
+        builder: (sheetCtx) => SafeArea(
+          child: Padding(
+            padding: const EdgeInsets.all(16),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text('Saved Chats', style: AppTypography.sectionTitle()),
+                const SizedBox(height: 10),
+                if (sessions.isEmpty)
+                  Padding(
+                    padding: const EdgeInsets.symmetric(vertical: 20),
+                    child: Text(
+                      'No previous conversations yet.',
+                      style: AppTypography.bodySmall(
+                        color: AppColors.textSecondary,
+                      ),
+                    ),
+                  )
+                else
+                  Flexible(
+                    child: ListView.separated(
+                      shrinkWrap: true,
+                      itemCount: sessions.length,
+                      separatorBuilder: (_, _) => const Divider(height: 1),
+                      itemBuilder: (_, i) {
+                        final s = sessions[i];
+                        final sid = (s['id'] ?? s['sessionId'] ?? '').toString();
+                        final title =
+                            (s['title']?.toString().trim() ?? '').isNotEmpty
+                                ? s['title'].toString().trim()
+                                : 'Conversation';
+                        return ListTile(
+                          contentPadding: EdgeInsets.zero,
+                          leading: const Icon(
+                            Icons.chat_bubble_outline_rounded,
+                            color: AppColors.primaryBlue,
+                          ),
+                          title: Text(
+                            title,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: AppTypography.cardTitle(),
+                          ),
+                          onTap: () {
+                            Navigator.of(sheetCtx).pop();
+                            _loadSession(sid);
+                          },
+                        );
+                      },
+                    ),
+                  ),
+              ],
+            ),
+          ),
+        ),
+      );
+    } catch (_) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Could not load saved chats right now.')),
+      );
+    }
+  }
+
+  Future<void> _loadSession(String sessionId) async {
+    if (sessionId.isEmpty) return;
+    _requestSeq++;
+    try {
+      final res = await ref
+          .read(apiClientProvider)
+          .get('/ai/sessions/${Uri.encodeComponent(sessionId)}/messages');
+      if (!mounted) return;
+      final loaded = ((res['messages'] as List?) ?? const [])
+          .whereType<Map>()
+          .map((m) {
+        final b = _AiChatBubble(
+          role: m['role']?.toString() ?? 'assistant',
+          text: m['text']?.toString() ?? '',
+        );
+        b.id = m['id']?.toString() ?? '';
+        b.source = m['source']?.toString() ?? '';
+        b.feedback = m['feedback']?.toString();
+        b.cards = ((m['cards'] as List?) ?? const [])
+            .whereType<Map>()
+            .map((c) => c.cast<String, dynamic>())
+            .toList();
+        b.links = ((m['links'] as List?) ?? const [])
+            .whereType<Map>()
+            .map((l) => l.cast<String, dynamic>())
+            .toList();
+        return b;
+      }).toList();
+      setState(() {
+        _sessionId = sessionId;
+        _messages
+          ..clear()
+          ..addAll(loaded);
+      });
+      _scrollToBottom(force: true);
+    } catch (_) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Could not open that conversation.')),
+      );
     }
   }
 
@@ -316,17 +604,16 @@ class _AiChatScreenState extends ConsumerState<AiChatScreen> {
     try {
       await ref.read(apiClientProvider).delete('/ai/history');
       if (!mounted) return;
-      setState(() {
-        _messages.clear();
-        _sessionId = '';
-      });
+      _resetConversation();
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(content: Text('AI chat history deleted.')),
       );
     } catch (_) {
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Could not delete chat history right now.')),
+        const SnackBar(
+          content: Text('Could not delete chat history right now.'),
+        ),
       );
     }
   }
@@ -335,6 +622,7 @@ class _AiChatScreenState extends ConsumerState<AiChatScreen> {
   Widget build(BuildContext context) {
     return Scaffold(
       backgroundColor: AppColors.pageBg,
+      resizeToAvoidBottomInset: true,
       appBar: AppBar(
         backgroundColor: AppColors.surface,
         elevation: 0,
@@ -344,14 +632,14 @@ class _AiChatScreenState extends ConsumerState<AiChatScreen> {
         ),
         title: Row(
           children: [
-            SvgPicture.asset(AppAssets.aiSparkleSvg, width: 24, height: 24),
+            SvgPicture.asset(AppAssets.aiSparkleSvg, width: 22, height: 22),
             const SizedBox(width: 8),
             Flexible(
               child: Text(
                 'Rentiq Assistant',
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
-                style: AppTypography.cardTitle().copyWith(fontSize: 16),
+                style: AppTypography.cardTitle().copyWith(fontSize: 15.5),
               ),
             ),
             const SizedBox(width: 6),
@@ -371,14 +659,14 @@ class _AiChatScreenState extends ConsumerState<AiChatScreen> {
         ),
         actions: [
           IconButton(
+            tooltip: 'Chat history',
+            icon: const Icon(Icons.history_rounded),
+            onPressed: _isStreaming ? null : _openHistorySheet,
+          ),
+          IconButton(
             tooltip: 'New chat',
             icon: const Icon(Icons.add_comment_outlined),
-            onPressed: _isStreaming
-                ? null
-                : () => setState(() {
-                      _messages.clear();
-                      _sessionId = '';
-                    }),
+            onPressed: _isStreaming ? null : () => _resetConversation(),
           ),
           PopupMenuButton<String>(
             onSelected: (val) {
@@ -427,13 +715,15 @@ class _AiChatScreenState extends ConsumerState<AiChatScreen> {
           Expanded(
             child: _messages.isEmpty
                 ? ListView(
+                    keyboardDismissBehavior:
+                        ScrollViewKeyboardDismissBehavior.onDrag,
                     padding: const EdgeInsets.all(20),
                     children: [
                       const SizedBox(height: 18),
                       Center(
                         child: Container(
-                          width: 64,
-                          height: 64,
+                          width: 62,
+                          height: 62,
                           padding: const EdgeInsets.all(14),
                           decoration: BoxDecoration(
                             color: AppColors.surface,
@@ -452,11 +742,11 @@ class _AiChatScreenState extends ConsumerState<AiChatScreen> {
                         'Ask Rentiq Assistant',
                         textAlign: TextAlign.center,
                         style: AppTypography.headlineMedium()
-                            .copyWith(fontSize: 20),
+                            .copyWith(fontSize: 19),
                       ),
                       const SizedBox(height: 4),
                       Text(
-                        'Products, pricing, order tracking, deposits & help in English, Hindi or Hinglish.',
+                        'Products, pricing, orders, late fees, wallet & help in English, Hindi or Hinglish.',
                         textAlign: TextAlign.center,
                         style: AppTypography.bodySmall(
                           color: AppColors.textSecondary,
@@ -470,7 +760,10 @@ class _AiChatScreenState extends ConsumerState<AiChatScreen> {
                         children: [
                           for (final prompt in _suggestedPrompts)
                             ActionChip(
-                              label: Text(prompt),
+                              label: Text(
+                                prompt,
+                                softWrap: true,
+                              ),
                               backgroundColor: AppColors.surface,
                               side: const BorderSide(
                                 color: AppColors.policyCardBorder,
@@ -483,6 +776,8 @@ class _AiChatScreenState extends ConsumerState<AiChatScreen> {
                   )
                 : ListView.separated(
                     controller: _scrollCtrl,
+                    keyboardDismissBehavior:
+                        ScrollViewKeyboardDismissBehavior.onDrag,
                     padding: const EdgeInsets.all(AppSpacing.screenH),
                     itemCount: _messages.length,
                     separatorBuilder: (_, _) => const SizedBox(height: 12),
@@ -501,8 +796,12 @@ class _AiChatScreenState extends ConsumerState<AiChatScreen> {
                             const SnackBar(content: Text('Copied')),
                           );
                         },
+                        onRetry: msg.isError && msg.retryPrompt != null
+                            ? () => _sendMessage(msg.retryPrompt!)
+                            : null,
                         onFeedback: (rating) => _sendFeedback(msg, rating),
-                        onOpenRoute: (route) => context.push(route),
+                        onOpenRoute: (route) =>
+                            context.push(_safeRoute(route)),
                       );
                     },
                   ),
@@ -516,6 +815,7 @@ class _AiChatScreenState extends ConsumerState<AiChatScreen> {
                 border: Border(top: BorderSide(color: AppColors.borderLight)),
               ),
               child: Row(
+                crossAxisAlignment: CrossAxisAlignment.end,
                 children: [
                   IconButton(
                     tooltip: _isListening ? 'Stop listening' : 'Voice input',
@@ -530,6 +830,16 @@ class _AiChatScreenState extends ConsumerState<AiChatScreen> {
                   Expanded(
                     child: TextField(
                       controller: _inputCtrl,
+                      minLines: 1,
+                      maxLines: 4,
+                      maxLength: 800,
+                      buildCounter: (
+                        _, {
+                        required currentLength,
+                        required isFocused,
+                        maxLength,
+                      }) =>
+                          null,
                       textInputAction: TextInputAction.send,
                       onSubmitted: _sendMessage,
                       decoration: InputDecoration(
@@ -589,6 +899,7 @@ class _MessageBubbleWidget extends StatelessWidget {
     required this.isUser,
     required this.isTyping,
     required this.onCopy,
+    required this.onRetry,
     required this.onFeedback,
     required this.onOpenRoute,
   });
@@ -597,17 +908,24 @@ class _MessageBubbleWidget extends StatelessWidget {
   final bool isUser;
   final bool isTyping;
   final VoidCallback onCopy;
+  final VoidCallback? onRetry;
   final ValueChanged<String> onFeedback;
   final ValueChanged<String> onOpenRoute;
 
   @override
   Widget build(BuildContext context) {
+    final screenW = MediaQuery.sizeOf(context).width;
+    final bubbleMaxW = math.min(screenW * 0.84, 520.0);
+    final baseStyle = AppTypography.body(
+      color: isUser
+          ? AppColors.surface
+          : (msg.isError ? AppColors.dangerRed : AppColors.textPrimary),
+    ).copyWith(fontSize: 13.5, height: 1.4);
+
     return Align(
       alignment: isUser ? Alignment.centerRight : Alignment.centerLeft,
       child: ConstrainedBox(
-        constraints: BoxConstraints(
-          maxWidth: MediaQuery.sizeOf(context).width * 0.84,
-        ),
+        constraints: BoxConstraints(maxWidth: bubbleMaxW),
         child: Column(
           crossAxisAlignment:
               isUser ? CrossAxisAlignment.end : CrossAxisAlignment.start,
@@ -615,23 +933,28 @@ class _MessageBubbleWidget extends StatelessWidget {
             Container(
               padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 11),
               decoration: BoxDecoration(
-                color: isUser ? AppColors.primaryBlue : AppColors.surface,
+                color: isUser
+                    ? AppColors.primaryBlue
+                    : (msg.isError ? AppColors.dangerSoft : AppColors.surface),
                 borderRadius: BorderRadius.circular(18),
                 border: isUser
                     ? null
-                    : Border.all(color: AppColors.policyCardBorder),
+                    : Border.all(
+                        color: msg.isError
+                            ? AppColors.dangerRed.withValues(alpha: 0.35)
+                            : AppColors.policyCardBorder,
+                      ),
                 boxShadow: AppShadows.cardSubtle,
               ),
               child: isTyping
                   ? const RentiqLoader.immediate(size: 24, showLogo: false)
-                  : SelectableText(
-                      msg.text,
-                      style: AppTypography.body(
-                        color: isUser
-                            ? AppColors.surface
-                            : AppColors.textPrimary,
-                      ).copyWith(fontSize: 13.5, height: 1.38),
-                    ),
+                  : (isUser
+                      ? SelectableText(msg.text, style: baseStyle)
+                      : SelectableText.rich(
+                          TextSpan(
+                            children: parseAiMarkdownSpans(msg.text, baseStyle),
+                          ),
+                        )),
             ),
             if (!isUser && msg.cards.isNotEmpty) ...[
               const SizedBox(height: 8),
@@ -669,7 +992,7 @@ class _MessageBubbleWidget extends StatelessWidget {
                               children: [
                                 Text(
                                   card['title']?.toString() ?? 'Product',
-                                  maxLines: 1,
+                                  maxLines: 2,
                                   overflow: TextOverflow.ellipsis,
                                   style: AppTypography.cardTitle()
                                       .copyWith(fontSize: 13),
@@ -714,7 +1037,7 @@ class _MessageBubbleWidget extends StatelessWidget {
                             children: [
                               Text(
                                 '${card['orderCode'] ?? ''} · ${card['productTitle'] ?? ''}',
-                                maxLines: 1,
+                                maxLines: 2,
                                 overflow: TextOverflow.ellipsis,
                                 style: AppTypography.cardTitle()
                                     .copyWith(fontSize: 13),
@@ -735,15 +1058,34 @@ class _MessageBubbleWidget extends StatelessWidget {
                 );
               }),
             ],
-            if (!isUser && msg.links.isNotEmpty) ...[
+            if (!isUser && (msg.links.isNotEmpty || onRetry != null)) ...[
               const SizedBox(height: 6),
               Wrap(
                 spacing: 6,
                 runSpacing: 6,
                 children: [
+                  if (onRetry != null)
+                    ActionChip(
+                      avatar: const Icon(
+                        Icons.refresh_rounded,
+                        size: 16,
+                        color: AppColors.dangerRed,
+                      ),
+                      label: const Text('Retry'),
+                      backgroundColor: AppColors.surface,
+                      side: const BorderSide(color: AppColors.dangerRed),
+                      labelStyle: AppTypography.caption(
+                        color: AppColors.dangerRed,
+                      ).copyWith(fontWeight: FontWeight.w700),
+                      onPressed: onRetry,
+                    ),
                   for (final link in msg.links)
                     ActionChip(
-                      label: Text(link['label']?.toString() ?? 'Open'),
+                      label: Text(
+                        link['label']?.toString() ?? 'Open',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                      ),
                       backgroundColor: AppColors.surface,
                       side: const BorderSide(color: AppColors.primaryBlue),
                       labelStyle: AppTypography.caption(
@@ -756,7 +1098,7 @@ class _MessageBubbleWidget extends StatelessWidget {
                 ],
               ),
             ],
-            if (!isUser && !isTyping && msg.text.isNotEmpty)
+            if (!isUser && !isTyping && !msg.isError && msg.text.isNotEmpty)
               Row(
                 mainAxisSize: MainAxisSize.min,
                 children: [

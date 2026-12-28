@@ -45,22 +45,23 @@ class AiFeedbackRequest(BaseModel):
 
 @router.post("/ai/chat")
 async def ai_chat_stream(payload: AiChatRequest, user: Dict = Depends(verify_user_token)):
-    """Stream Rentiq Assistant reply over Server-Sent Events (SSE)."""
+    """Stream Rentiq Assistant reply over Server-Sent Events (SSE), strictly scoped to caller uid & role."""
     uid = str(user["uid"])
+    user_doc = store.get_doc("users", uid) or {}
+    role = str(user_doc.get("role") or user.get("role") or "user").strip().lower()
     session_id = (payload.sessionId or f"s_{secrets.token_hex(6)}").strip()[:64]
     hist = [{"role": m.role, "text": m.text} for m in payload.history[-8:]]
 
     async def event_stream():
-        # Immediately emit session metadata so UI can render without waiting on LLM
         yield f"data: {json.dumps({'type': 'meta', 'sessionId': session_id})}\n\n"
         result = await generate_assistant_reply(
             uid=uid,
             user_text=payload.message,
             history=hist,
+            role=role,
         )
         saved = save_chat_turn(uid, session_id, payload.message, result)
         reply = result.get("reply") or ""
-        # Stream chunks cleanly for natural typing UX without extra API cost
         words = reply.split(" ")
         chunk_size = 4
         for i in range(0, len(words), chunk_size):
@@ -68,7 +69,7 @@ async def ai_chat_stream(payload: AiChatRequest, user: Dict = Depends(verify_use
             if i + chunk_size < len(words):
                 piece += " "
             yield f"data: {json.dumps({'type': 'delta', 'text': piece})}\n\n"
-            await asyncio.sleep(0.025)
+            await asyncio.sleep(0.02)
 
         yield f"data: {json.dumps({'type': 'done', 'source': result.get('source', ''), 'cards': result.get('cards', []), 'links': result.get('links', []), 'messageId': saved.get('assistantMessageId', '')})}\n\n"
 
@@ -99,10 +100,38 @@ def list_my_ai_sessions(user: Dict = Depends(verify_user_token)):
             .limit(20)
             .stream()
         )
-        sessions = [{**s.to_dict(), "id": s.id} for s in snaps]
+        sessions = [{**(s.to_dict() or {}), "id": s.id} for s in snaps]
         return {"sessions": sessions}
     except Exception:
         return {"sessions": []}
+
+
+@router.get("/ai/sessions/{session_id}/messages")
+def get_my_ai_session_messages(session_id: str, user: Dict = Depends(verify_user_token)):
+    """Load saved messages strictly from the authenticated user's own session."""
+    uid = str(user["uid"])
+    clean_sid = (session_id or "").strip()
+    if not clean_sid:
+        raise HTTPException(status_code=400, detail="sessionId is required")
+    if get_settings().demo_mode:
+        return {"sessionId": clean_sid, "messages": []}
+    try:
+        from app.core.firebase import get_db
+        db = get_db()
+        msgs_ref = (
+            db.collection("aiChats")
+            .document(uid)
+            .collection("sessions")
+            .document(clean_sid)
+            .collection("messages")
+            .limit(60)
+        )
+        snaps = list(msgs_ref.stream())
+        items = [{**(m.to_dict() or {}), "id": m.id} for m in snaps]
+        items.sort(key=lambda m: (int(m.get("orderMs") or 0), str(m.get("createdAt") or ""), str(m.get("id") or "")))
+        return {"sessionId": clean_sid, "messages": items}
+    except Exception as exc:
+        raise HTTPException(status_code=500, detail=f"Unable to load session messages: {exc}") from exc
 
 
 @router.delete("/ai/history")

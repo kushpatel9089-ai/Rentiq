@@ -100,8 +100,68 @@ def test_ai_rate_limit_and_fallback():
     ok1, _ = ai_service.check_user_rate_limit("u_lim", limits)
     ok2, _ = ai_service.check_user_rate_limit("u_lim", limits)
     ok3, msg3 = ai_service.check_user_rate_limit("u_lim", limits)
-    assert ok1 and ok2 and not ok3
-    assert "limit" in msg3.lower()
+    assert ok1 and ok2 and not ok3 and "limit" in msg3.lower()
+
+    res = asyncio.run(ai_service.generate_assistant_reply(uid="u_lim", user_text="hello", history=[]))
+    assert res["source"] in ("fallback", "faq", "cache", "rate_limited")
+    assert all(lk["route"] != "/help-support" for lk in res["links"])
+
+
+def test_ai_role_isolation_wallet_late_fee_and_support_route():
+    store.create_doc(
+        "bookings",
+        {
+            "id": "RLX-PROV-ONLY",
+            "orderCode": "#RLX-PROV-ONLY",
+            "userId": "renter_x",
+            "providerId": "prov_y",
+            "productTitle": "Cinema Rig",
+            "stage": "in_use",
+            "totalAmount": 3000,
+            "lateDays": 2,
+            "lateFeeAmount": 200,
+        },
+        doc_id="RLX-PROV-ONLY",
+    )
+    store.set_doc(
+        "wallets",
+        "prov_y",
+        {"availableBalance": 4500, "pendingBalance": 1200, "totalEarned": 9000},
+        merge=True,
+    )
+
+    # Provider sees own provider orders + own wallet; renter cannot see provider wallet.
+    prov_orders = ai_service.tool_get_provider_orders("prov_y")
+    assert any(o["id"] == "RLX-PROV-ONLY" and o["lateFeeAmount"] == 200 for o in prov_orders)
+    assert ai_service.tool_get_wallet("prov_y")["availableBalance"] == 4500
+    assert ai_service.tool_get_wallet("renter_x")["available"] is False
+
+    # Policy matches 50% late fee and 15-day return window
+    policy = ai_service.tool_get_policy("late return")
+    assert "50%" in policy
+    assert "15 days" in policy
+
+    # Support links use /support (never broken /help-support)
+    _, _, links = ai_service._gather_tools_and_cards("renter_x", "I need human support", role="user")
+    assert any(lk["route"] == "/support" for lk in links)
+    assert all(lk["route"] != "/help-support" for lk in links)
+
+
+def test_ai_product_search_matches_arbitrary_catalog_keywords():
+    store.create_doc(
+        "products",
+        {
+            "id": "prod-tripod-1",
+            "title": "Carbon Fiber Tripod Pro",
+            "categoryName": "Accessories",
+            "status": "live",
+            "pricePerDay": 250,
+            "depositAmount": 1000,
+        },
+        doc_id="prod-tripod-1",
+    )
+    results = ai_service.tool_search_products(query="find a tripod under 300", max_price=300)
+    assert any(r["id"] == "prod-tripod-1" for r in results)
 
     res = asyncio.run(
         ai_service.generate_assistant_reply(uid="u_fb", user_text="Tell me about Rentiq rentals", history=[])
