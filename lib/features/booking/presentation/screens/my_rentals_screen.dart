@@ -251,7 +251,10 @@ class _RentalItemCard extends ConsumerWidget {
 
     final String statusLabel;
     final StatusBadgeTone tone;
-    if (booking.isActive) {
+    if (booking.isFutureScheduled) {
+      statusLabel = 'Scheduled (${DateFormat('dd MMM').format(booking.startDate)})';
+      tone = StatusBadgeTone.neutral;
+    } else if (booking.isActive) {
       statusLabel = 'Active';
       tone = StatusBadgeTone.mint;
     } else if (booking.isCompleted) {

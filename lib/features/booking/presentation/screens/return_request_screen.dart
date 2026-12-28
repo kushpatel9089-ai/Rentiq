@@ -17,8 +17,12 @@ import '../../../../routes.dart';
 import '../../domain/booking_actions.dart';
 import '../providers/booking_provider.dart';
 
-/// Return Request screen supporting early returns, handover mode choice,
-/// condition notes, and % of daily rate adjustment preview.
+/// Compact Return Request screen:
+/// - Smaller, crisp typography sized for small phones.
+/// - Disables dates before the booking's delivery/start date.
+/// - Allows selecting any date from delivery date onward (early returns keep
+///   original booked end date with ₹0 fee / ₹0 refund; late returns charge
+///   50% of daily rental rate per calendar day after booked end date).
 class ReturnRequestScreen extends ConsumerStatefulWidget {
   const ReturnRequestScreen({super.key, required this.orderId});
 
@@ -30,7 +34,7 @@ class ReturnRequestScreen extends ConsumerStatefulWidget {
 }
 
 class _ReturnRequestScreenState extends ConsumerState<ReturnRequestScreen> {
-  DateTime _returnDate = DateTime.now();
+  DateTime? _selectedReturnDate;
   String _returnMode = 'provider_pickup';
   String _timeSlot = '10:00 AM - 02:00 PM';
   final _reasonCtrl = TextEditingController();
@@ -44,11 +48,13 @@ class _ReturnRequestScreenState extends ConsumerState<ReturnRequestScreen> {
     super.dispose();
   }
 
-  Future<void> _submit() async {
+  DateTime _dateOnly(DateTime dt) => DateTime(dt.year, dt.month, dt.day);
+
+  Future<void> _submit(DateTime returnDate) async {
     if (_submitting) return;
     setState(() => _submitting = true);
     try {
-      final dateIso = DateFormat('yyyy-MM-dd').format(_returnDate);
+      final dateIso = DateFormat('yyyy-MM-dd').format(returnDate);
       await ref.read(apiClientProvider).post(
         '/bookings/${Uri.encodeComponent(widget.orderId)}/return-request',
         body: {
@@ -79,8 +85,7 @@ class _ReturnRequestScreenState extends ConsumerState<ReturnRequestScreen> {
   Widget build(BuildContext context) {
     final policy =
         ref.watch(runtimeAppConfigProvider).value?.returnPolicy ?? const {};
-    final earlyPct = (policy['earlyReturnRefundPercent'] as num?)?.toInt() ?? 0;
-    final latePct = (policy['lateFeePercentOfDailyRate'] as num?)?.toInt() ?? 100;
+    final latePct = (policy['lateFeePercentOfDailyRate'] as num?)?.toInt() ?? 50;
     final bookingsAsync = ref.watch(bookingsProvider);
 
     return bookingsAsync.when(
@@ -122,13 +127,31 @@ class _ReturnRequestScreenState extends ConsumerState<ReturnRequestScreen> {
           );
         }
 
+        final minDate = _dateOnly(booking.startDate);
+        final bookedEnd = _dateOnly(booking.endDate);
+        final maxDate = bookedEnd.add(const Duration(days: 60));
+        final today = _dateOnly(DateTime.now());
+        final defaultReturn = today.isBefore(minDate)
+            ? minDate
+            : (today.isAfter(maxDate) ? maxDate : today);
+        final returnDate = _selectedReturnDate != null &&
+                !_selectedReturnDate!.isBefore(minDate)
+            ? _selectedReturnDate!
+            : defaultReturn;
+
         final adj = computeReturnAdjustmentClient(
-          rentalEndDate: booking.endDate,
-          returnDate: _returnDate,
+          rentalEndDate: bookedEnd,
+          returnDate: returnDate,
           dailyRate: booking.product.dailyPrice,
-          earlyReturnRefundPercent: earlyPct,
           lateFeePercentOfDailyRate: latePct,
         );
+
+        final labelStyle = AppTypography.bodySmall(
+          color: AppColors.textPrimary,
+        ).copyWith(fontSize: 12.5, fontWeight: FontWeight.w600);
+        final subStyle = AppTypography.caption(
+          color: AppColors.textSecondary,
+        ).copyWith(fontSize: 11.5);
 
         return Scaffold(
           backgroundColor: AppColors.background,
@@ -146,10 +169,13 @@ class _ReturnRequestScreenState extends ConsumerState<ReturnRequestScreen> {
                     ),
                     Expanded(
                       child: ListView(
-                        padding: const EdgeInsets.all(AppSpacing.screenHorizontal),
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: AppSpacing.screenHorizontal,
+                          vertical: 8,
+                        ),
                         children: [
                           Container(
-                            padding: const EdgeInsets.all(14),
+                            padding: const EdgeInsets.all(12),
                             decoration: BoxDecoration(
                               color: AppColors.surface,
                               borderRadius: AppRadius.brLg,
@@ -158,39 +184,65 @@ class _ReturnRequestScreenState extends ConsumerState<ReturnRequestScreen> {
                             child: Column(
                               crossAxisAlignment: CrossAxisAlignment.start,
                               children: [
-                                Text(booking.product.name, style: AppTypography.cardTitle()),
-                                const SizedBox(height: 4),
                                 Text(
-                                  'Scheduled end: ${DateFormat('dd MMM yyyy').format(booking.endDate)}',
-                                  style: AppTypography.caption(color: AppColors.textSecondary),
+                                  booking.product.name,
+                                  style: labelStyle.copyWith(fontSize: 13.5),
+                                ),
+                                const SizedBox(height: 3),
+                                Text(
+                                  'Booked: ${DateFormat('dd MMM yyyy').format(minDate)} – ${DateFormat('dd MMM yyyy').format(bookedEnd)}',
+                                  style: subStyle,
+                                ),
+                                const SizedBox(height: 2),
+                                Text(
+                                  'Daily rate: ${CurrencyFormatter.format(booking.product.dailyPrice)}/day',
+                                  style: subStyle,
                                 ),
                               ],
                             ),
                           ),
-                          const SizedBox(height: 14),
+                          const SizedBox(height: 10),
                           ListTile(
+                            dense: true,
                             tileColor: AppColors.surface,
                             shape: RoundedRectangleBorder(
                               borderRadius: AppRadius.brLg,
                               side: const BorderSide(color: AppColors.borderLight),
                             ),
-                            leading: const Icon(Icons.calendar_today_rounded, color: AppColors.primaryBlue),
-                            title: Text('Return date', style: AppTypography.cardTitle()),
-                            subtitle: Text(DateFormat('dd MMM yyyy').format(_returnDate)),
-                            trailing: const Icon(Icons.chevron_right_rounded),
+                            leading: const Icon(
+                              Icons.calendar_today_rounded,
+                              size: 18,
+                              color: AppColors.primaryBlue,
+                            ),
+                            title: Text('Return date', style: labelStyle),
+                            subtitle: Text(
+                              DateFormat('dd MMM yyyy').format(returnDate),
+                              style: subStyle.copyWith(
+                                color: AppColors.textPrimary,
+                                fontWeight: FontWeight.w500,
+                              ),
+                            ),
+                            trailing: const Icon(
+                              Icons.chevron_right_rounded,
+                              size: 20,
+                            ),
                             onTap: () async {
                               final picked = await showDatePicker(
                                 context: context,
-                                initialDate: _returnDate,
-                                firstDate: DateTime.now(),
-                                lastDate: DateTime.now().add(const Duration(days: 60)),
+                                initialDate: returnDate,
+                                firstDate: minDate,
+                                lastDate: maxDate,
                               );
-                              if (picked != null) setState(() => _returnDate = picked);
+                              if (picked != null) {
+                                setState(
+                                  () => _selectedReturnDate = _dateOnly(picked),
+                                );
+                              }
                             },
                           ),
-                          const SizedBox(height: 14),
-                          Text('Handover option', style: AppTypography.cardTitle()),
-                          const SizedBox(height: 6),
+                          const SizedBox(height: 10),
+                          Text('Handover option', style: labelStyle),
+                          const SizedBox(height: 4),
                           RadioGroup<String>(
                             groupValue: _returnMode,
                             onChanged: (v) {
@@ -199,95 +251,179 @@ class _ReturnRequestScreenState extends ConsumerState<ReturnRequestScreen> {
                             child: Column(
                               children: [
                                 RadioListTile<String>(
+                                  dense: true,
                                   tileColor: AppColors.surface,
                                   shape: RoundedRectangleBorder(
                                     borderRadius: AppRadius.brLg,
                                   ),
                                   value: 'provider_pickup',
-                                  title: const Text('Provider pickup'),
+                                  title: Text(
+                                    'Provider pickup',
+                                    style: labelStyle.copyWith(
+                                      fontWeight: FontWeight.w500,
+                                    ),
+                                  ),
                                 ),
                                 const SizedBox(height: 6),
                                 RadioListTile<String>(
+                                  dense: true,
                                   tileColor: AppColors.surface,
                                   shape: RoundedRectangleBorder(
                                     borderRadius: AppRadius.brLg,
                                   ),
                                   value: 'self_handover',
-                                  title: const Text('Self handover to provider'),
+                                  title: Text(
+                                    'Self handover to provider',
+                                    style: labelStyle.copyWith(
+                                      fontWeight: FontWeight.w500,
+                                    ),
+                                  ),
                                 ),
                               ],
                             ),
                           ),
-                          const SizedBox(height: 14),
+                          const SizedBox(height: 10),
                           DropdownButtonFormField<String>(
                             initialValue: _timeSlot,
+                            style: labelStyle.copyWith(
+                              fontWeight: FontWeight.w500,
+                            ),
                             decoration: InputDecoration(
+                              isDense: true,
                               labelText: 'Preferred time slot',
+                              labelStyle: subStyle,
                               filled: true,
                               fillColor: AppColors.surface,
-                              border: OutlineInputBorder(borderRadius: AppRadius.brLg),
+                              border: OutlineInputBorder(
+                                borderRadius: AppRadius.brLg,
+                              ),
                             ),
                             items: const [
-                              DropdownMenuItem(value: '10:00 AM - 02:00 PM', child: Text('10:00 AM - 02:00 PM')),
-                              DropdownMenuItem(value: '02:00 PM - 06:00 PM', child: Text('02:00 PM - 06:00 PM')),
-                              DropdownMenuItem(value: '06:00 PM - 09:00 PM', child: Text('06:00 PM - 09:00 PM')),
+                              DropdownMenuItem(
+                                value: '10:00 AM - 02:00 PM',
+                                child: Text('10:00 AM - 02:00 PM'),
+                              ),
+                              DropdownMenuItem(
+                                value: '02:00 PM - 06:00 PM',
+                                child: Text('02:00 PM - 06:00 PM'),
+                              ),
+                              DropdownMenuItem(
+                                value: '06:00 PM - 09:00 PM',
+                                child: Text('06:00 PM - 09:00 PM'),
+                              ),
                             ],
                             onChanged: (v) {
                               if (v != null) setState(() => _timeSlot = v);
                             },
                           ),
-                          const SizedBox(height: 14),
+                          const SizedBox(height: 10),
                           TextField(
                             controller: _reasonCtrl,
+                            style: labelStyle.copyWith(
+                              fontWeight: FontWeight.w500,
+                            ),
                             decoration: InputDecoration(
+                              isDense: true,
                               labelText: 'Reason (optional)',
+                              labelStyle: subStyle,
                               filled: true,
                               fillColor: AppColors.surface,
-                              border: OutlineInputBorder(borderRadius: AppRadius.brLg),
+                              border: OutlineInputBorder(
+                                borderRadius: AppRadius.brLg,
+                              ),
                             ),
                           ),
-                          const SizedBox(height: 12),
+                          const SizedBox(height: 8),
                           TextField(
                             controller: _notesCtrl,
-                            maxLines: 3,
+                            maxLines: 2,
+                            style: labelStyle.copyWith(
+                              fontWeight: FontWeight.w500,
+                            ),
                             decoration: InputDecoration(
+                              isDense: true,
                               labelText: 'Product condition notes',
+                              labelStyle: subStyle,
                               filled: true,
                               fillColor: AppColors.surface,
-                              border: OutlineInputBorder(borderRadius: AppRadius.brLg),
+                              border: OutlineInputBorder(
+                                borderRadius: AppRadius.brLg,
+                              ),
                             ),
                           ),
-                          const SizedBox(height: 14),
+                          const SizedBox(height: 10),
                           Container(
-                            padding: const EdgeInsets.all(14),
+                            padding: const EdgeInsets.all(11),
                             decoration: BoxDecoration(
-                              color: adj.isLate ? AppColors.dangerSoft : AppColors.mintSoft,
+                              color: adj.isLate
+                                  ? AppColors.dangerSoft
+                                  : AppColors.mintSoft,
                               borderRadius: AppRadius.brLg,
-                            ),
-                            child: Text(
-                              adj.isLate
-                                  ? 'Late return (${adj.daysDelta} day(s)) · Estimated late fee: ${CurrencyFormatter.format(adj.lateFeeAmount)} ($latePct% of daily rate/day)'
-                                  : (adj.isEarly
-                                      ? 'Early return (${adj.daysDelta.abs()} day(s) early) · Estimated refund: ${CurrencyFormatter.format(adj.earlyRefundAmount)} ($earlyPct% of daily rate/day)'
-                                      : 'On-time return · ₹0 late fee.'),
-                              style: AppTypography.bodySmall(
-                                color: adj.isLate ? AppColors.dangerRed : AppColors.textPrimary,
+                              border: Border.all(
+                                color: adj.isLate
+                                    ? AppColors.dangerRed.withValues(alpha: 0.35)
+                                    : AppColors.borderLight,
                               ),
+                            ),
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                if (adj.isLate) ...[
+                                  Text(
+                                    'Late return: ${adj.lateDays} day${adj.lateDays == 1 ? '' : 's'} after ${DateFormat('dd MMM').format(bookedEnd)}',
+                                    style: labelStyle.copyWith(
+                                      color: AppColors.dangerRed,
+                                    ),
+                                  ),
+                                  const SizedBox(height: 2),
+                                  Text(
+                                    'Late fee ($latePct% of daily rate/day): ${CurrencyFormatter.format(adj.lateFeeAmount)}',
+                                    style: subStyle.copyWith(
+                                      color: AppColors.dangerRed,
+                                      fontWeight: FontWeight.w700,
+                                    ),
+                                  ),
+                                ] else ...[
+                                  Text(
+                                    'No late fee (${DateFormat('dd MMM').format(returnDate)} is within your booked period)',
+                                    style: labelStyle.copyWith(
+                                      color: AppColors.textPrimary,
+                                    ),
+                                  ),
+                                  const SizedBox(height: 2),
+                                  Text(
+                                    'Your original booked end date (${DateFormat('dd MMM yyyy').format(bookedEnd)}) and rental pricing remain unchanged.',
+                                    style: subStyle,
+                                  ),
+                                ],
+                              ],
                             ),
                           ),
                         ],
                       ),
                     ),
                     Container(
-                      padding: const EdgeInsets.all(AppSpacing.screenHorizontal),
+                      padding: const EdgeInsets.fromLTRB(
+                        AppSpacing.screenHorizontal,
+                        10,
+                        AppSpacing.screenHorizontal,
+                        12,
+                      ),
                       decoration: const BoxDecoration(
                         color: AppColors.surface,
-                        border: Border(top: BorderSide(color: AppColors.borderLight)),
+                        border: Border(
+                          top: BorderSide(color: AppColors.borderLight),
+                        ),
                       ),
                       child: PrimaryPillButton(
-                        label: _submitting ? 'Submitting...' : 'Confirm Return Request',
+                        label: _submitting
+                            ? 'Submitting...'
+                            : (adj.isLate
+                                ? 'Confirm Return · Fee ${CurrencyFormatter.format(adj.lateFeeAmount)}'
+                                : 'Confirm Return Request'),
                         isLoading: _submitting,
-                        onPressed: _submitting ? null : _submit,
+                        onPressed:
+                            _submitting ? null : () => _submit(returnDate),
                       ),
                     ),
                   ],

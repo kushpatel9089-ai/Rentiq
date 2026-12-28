@@ -257,6 +257,11 @@ abstract final class RentalInvoicePdfBuilder {
                   ),
                   if (serverInvoice != null && serverInvoice.discountAmount > 0)
                     _pdfRow('Discount', '- INR ${serverInvoice.discountAmount}'),
+                  if (booking.lateFeeAmount > 0)
+                    _pdfRow(
+                      'Late Return Fee (${booking.lateDays}d @ 50%/day)',
+                      'INR ${booking.lateFeeAmount}',
+                    ),
                   _pdfRow(
                     'Security Deposit (Refundable)',
                     'INR ${serverInvoice?.securityDeposit ?? booking.securityDeposit}',
@@ -264,7 +269,7 @@ abstract final class RentalInvoicePdfBuilder {
                   pw.Divider(color: PdfColors.grey300),
                   _pdfRow(
                     'Total Paid',
-                    'INR ${serverInvoice != null && serverInvoice.totalPaid > 0 ? serverInvoice.totalPaid : booking.totalPaid}',
+                    'INR ${serverInvoice != null && serverInvoice.totalPaid > 0 ? serverInvoice.totalPaid : (booking.totalPaid + booking.lateFeeAmount)}',
                     isBold: true,
                   ),
                   pw.SizedBox(height: 4),
@@ -667,6 +672,16 @@ class _InvoiceScreenState extends ConsumerState<InvoiceScreen> {
                                         'Taxes & GST (${gstRatePct.toStringAsFixed(0)}%)',
                                     value: CurrencyFormatter.format(gstAmount),
                                   ),
+                                  if (booking.lateFeeAmount > 0) ...[
+                                    const SizedBox(height: 8),
+                                    _InvoiceMetaRow(
+                                      label:
+                                          'Late Return Fee (${booking.lateDays}d · 50%/day)',
+                                      value: CurrencyFormatter.format(
+                                        booking.lateFeeAmount,
+                                      ),
+                                    ),
+                                  ],
                                   const SizedBox(height: 8),
                                   _InvoiceMetaRow(
                                     label: 'Security Deposit',
@@ -697,7 +712,8 @@ class _InvoiceScreenState extends ConsumerState<InvoiceScreen> {
                                       const SizedBox(width: 8),
                                       Text(
                                         CurrencyFormatter.format(
-                                          booking.totalPaid,
+                                          booking.totalPaid +
+                                              booking.lateFeeAmount,
                                         ),
                                         style:
                                             AppTypography.cardTitle().copyWith(

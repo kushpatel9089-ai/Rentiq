@@ -627,6 +627,37 @@ class _DeliveryTrackingScreenState
                               ),
                             ),
                             const SizedBox(height: 20),
+                            if (booking.isFutureScheduled) ...[
+                              Container(
+                                width: double.infinity,
+                                margin: const EdgeInsets.only(bottom: 14),
+                                padding: const EdgeInsets.all(14),
+                                decoration: BoxDecoration(
+                                  color: AppColors.surfaceTile,
+                                  borderRadius: BorderRadius.circular(14),
+                                  border: Border.all(
+                                    color: AppColors.borderLight,
+                                  ),
+                                ),
+                                child: Row(
+                                  children: [
+                                    const Icon(
+                                      Icons.schedule_rounded,
+                                      color: AppColors.primaryBlue,
+                                    ),
+                                    const SizedBox(width: 10),
+                                    Expanded(
+                                      child: Text(
+                                        'Scheduled · Delivery starts on ${DateFormat('dd MMM yyyy').format(booking.startDate)}',
+                                        style: AppTypography.bodySmall(
+                                          color: AppColors.textPrimary,
+                                        ).copyWith(fontWeight: FontWeight.w600),
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                            ],
                             if (booking.isCancelled) ...[
                               Container(
                                 width: double.infinity,

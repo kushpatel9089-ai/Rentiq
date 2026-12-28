@@ -341,6 +341,18 @@ class _ReturnInspectionScreenState
                             'Security Deposit: ${CurrencyFormatter.format(order.depositAmount)}',
                             style: AppTextStyles.cardTitle,
                           ),
+                          if (order.lateFeeAmount > 0) ...[
+                            const SizedBox(height: 6),
+                            Text(
+                              'Late Return Fee (${order.lateDays} day${order.lateDays == 1 ? '' : 's'} · 50%/day): +${CurrencyFormatter.format(order.lateFeeAmount)} to payout',
+                              style: AppTextStyles.caption.copyWith(
+                                color: AppColors.dangerRed,
+                                fontVariations: const [
+                                  FontVariation('wght', 700),
+                                ],
+                              ),
+                            ),
+                          ],
                           const SizedBox(height: 10),
                           _RadioOptionRow(
                             label:

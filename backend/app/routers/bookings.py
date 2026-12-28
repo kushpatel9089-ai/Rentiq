@@ -648,45 +648,63 @@ def update_booking_client_status(
                 ref_id=booking_id,
                 event_type="provider_rejected",
             )
-        elif action == "quality_check":
-            updates["stage"] = "qr_verified"
-            status_timeline["quality_check"] = now
-            if "qr_verified" not in timeline:
-                timeline.append("qr_verified")
-        elif action == "out_for_delivery":
-            updates["stage"] = "out_for_delivery"
-            status_timeline["out_for_delivery"] = now
-            if "in_transit" not in timeline:
-                timeline.append("in_transit")
-            create_and_push_notification(
-                recipient_uid=str(booking["userId"]),
-                target_role="user",
-                category="delivery",
-                title="Out for Delivery",
-                body=f"Order {booking['orderCode']} is on its way!",
-                target_route=f"/tracking/{booking_id}",
-                ref_id=booking_id,
-                event_type="out_for_delivery",
-            )
-        elif action == "handover_verify":
-            expected_otp = str(booking.get("handoverOtpCode", "")).strip()
-            if expected_otp and (not payload.otp or not hmac.compare_digest(payload.otp.strip(), expected_otp)):
-                raise HTTPException(status_code=400, detail="Valid 4-digit handover OTP is required.")
-            updates["stage"] = "in_use"
-            status_timeline["delivered"] = now
-            for step_key in ("qr_verified", "delivered"):
-                if step_key not in timeline:
-                    timeline.append(step_key)
-            create_and_push_notification(
-                recipient_uid=str(booking["userId"]),
-                target_role="user",
-                category="delivery",
-                title="Item Handed Over",
-                body=f"Enjoy your {booking['productTitle']}! Rental active until {booking['endDate']}.",
-                target_route="/bookings",
-                ref_id=booking_id,
-                event_type="delivered",
-            )
+        elif action in ("quality_check", "out_for_delivery", "handover_verify"):
+            start_iso = str(booking.get("startDateIso") or "").strip()[:10]
+            if start_iso:
+                from datetime import date as _date
+                try:
+                    start_d = _date.fromisoformat(start_iso)
+                    today_d = datetime.now(timezone(timedelta(hours=5, minutes=30))).date()
+                    if today_d < start_d:
+                        raise HTTPException(
+                            status_code=409,
+                            detail=f"Delivery is scheduled for {start_iso}. Actions are enabled from the booking start date.",
+                        )
+                except ValueError:
+                    pass
+
+            if action == "quality_check":
+                updates["stage"] = "qr_verified"
+                updates["deliveryScheduled"] = False
+                status_timeline["quality_check"] = now
+                if "qr_verified" not in timeline:
+                    timeline.append("qr_verified")
+            elif action == "out_for_delivery":
+                updates["stage"] = "out_for_delivery"
+                updates["deliveryScheduled"] = False
+                status_timeline["out_for_delivery"] = now
+                if "in_transit" not in timeline:
+                    timeline.append("in_transit")
+                create_and_push_notification(
+                    recipient_uid=str(booking["userId"]),
+                    target_role="user",
+                    category="delivery",
+                    title="Out for Delivery",
+                    body=f"Order {booking['orderCode']} is on its way!",
+                    target_route=f"/tracking/{booking_id}",
+                    ref_id=booking_id,
+                    event_type="out_for_delivery",
+                )
+            elif action == "handover_verify":
+                expected_otp = str(booking.get("handoverOtpCode", "")).strip()
+                if expected_otp and (not payload.otp or not hmac.compare_digest(payload.otp.strip(), expected_otp)):
+                    raise HTTPException(status_code=400, detail="Valid 4-digit handover OTP is required.")
+                updates["stage"] = "in_use"
+                updates["deliveryScheduled"] = False
+                status_timeline["delivered"] = now
+                for step_key in ("qr_verified", "delivered"):
+                    if step_key not in timeline:
+                        timeline.append(step_key)
+                create_and_push_notification(
+                    recipient_uid=str(booking["userId"]),
+                    target_role="user",
+                    category="delivery",
+                    title="Item Handed Over",
+                    body=f"Enjoy your {booking['productTitle']}! Rental active until {booking['endDate']}.",
+                    target_route="/bookings",
+                    ref_id=booking_id,
+                    event_type="delivered",
+                )
         elif action == "complete_return":
             if str(booking.get("stage", "")).lower() == "completed":
                 raise HTTPException(status_code=409, detail="Return has already been completed and settled.")
@@ -845,9 +863,12 @@ def _complete_return_settlement(
 ) -> Dict[str, Any]:
     escrow = int(booking.get("escrowAmount", 0))
     deduction = min(escrow, max(0, int(damage_deduction)))
+    late_fee = max(0, int(booking.get("lateFeeAmount", 0)))
+    late_days = max(0, int(booking.get("lateDays", 0)))
     refund_amount = max(0, escrow - deduction)
     provider_id = str(booking.get("providerId", ""))
-    net_payout = int(booking.get("netRentalPayout") or booking.get("subtotal") or booking.get("totalAmount") or 0)
+    base_payout = int(booking.get("netRentalPayout") or booking.get("subtotal") or booking.get("totalAmount") or 0)
+    net_payout = base_payout + late_fee
     now = now_iso()
 
     # Atomically credit provider wallet in live Firestore or memory
@@ -899,8 +920,14 @@ def _complete_return_settlement(
             "recipientRole": "Provider",
             "providerId": provider_id,
             "orderCode": f"Order {booking['orderCode']}",
-            "breakdown": [booking.get("productTitle", "Rental"), f"Deduction ₹{deduction:,}"],
+            "breakdown": [
+                booking.get("productTitle", "Rental"),
+                *( [f"Late Fee ({late_days}d) +₹{late_fee:,}"] if late_fee > 0 else [] ),
+                f"Deduction ₹{deduction:,}",
+            ],
             "netAmount": net_payout,
+            "lateFeeAmount": late_fee,
+            "lateDays": late_days,
             "status": "released",
             "createdAt": now,
         },
@@ -959,8 +986,8 @@ def _load_return_policy() -> Dict[str, Any]:
     raw = pub.get("returnPolicy") if isinstance(pub.get("returnPolicy"), dict) else {}
     return {
         "earlyReturnAllowed": bool(raw.get("earlyReturnAllowed", True)),
-        "earlyReturnRefundPercent": max(0, min(100, int(raw.get("earlyReturnRefundPercent", 0) or 0))),
-        "lateFeePercentOfDailyRate": max(0, min(500, int(raw.get("lateFeePercentOfDailyRate", 100) or 100))),
+        "earlyReturnRefundPercent": 0,
+        "lateFeePercentOfDailyRate": max(0, min(500, int(raw.get("lateFeePercentOfDailyRate", 50) or 50))),
         "handoverModes": raw.get("handoverModes") or ["provider_pickup", "self_handover"],
     }
 
@@ -972,44 +999,46 @@ def compute_return_policy_adjustment(
     daily_rate: int,
     policy: Optional[Dict[str, Any]] = None,
 ) -> Dict[str, Any]:
-    """Compute early-return refund or late fee as a percentage of daily rental rate."""
+    """Compute late return fee as % of daily rental rate (default 50%).
+    Early returns inside the booked period incur ₹0 fee and ₹0 early refund.
+    """
     from datetime import date as _date
 
     pol = policy or _load_return_policy()
     safe_rate = max(0, int(daily_rate or 0))
+    late_pct = int(pol.get("lateFeePercentOfDailyRate", 50))
     try:
         end_d = _date.fromisoformat(str(end_date_str)[:10])
         ret_d = _date.fromisoformat(str(return_date_str)[:10])
     except Exception:
         return {
             "daysDelta": 0,
+            "lateDays": 0,
             "isEarly": False,
             "isLate": False,
             "earlyRefundAmount": 0,
             "lateFeeAmount": 0,
             "dailyRate": safe_rate,
-            "lateFeePercentOfDailyRate": int(pol["lateFeePercentOfDailyRate"]),
-            "earlyReturnRefundPercent": int(pol["earlyReturnRefundPercent"]),
+            "lateFeePercentOfDailyRate": late_pct,
+            "earlyReturnRefundPercent": 0,
         }
 
     delta = (ret_d - end_d).days
     is_early = delta < 0
     is_late = delta > 0
-    early_pct = int(pol.get("earlyReturnRefundPercent", 0))
-    late_pct = int(pol.get("lateFeePercentOfDailyRate", 100))
-
-    early_refund = int(round(abs(delta) * safe_rate * (early_pct / 100.0))) if is_early else 0
-    late_fee = int(round(delta * safe_rate * (late_pct / 100.0))) if is_late else 0
+    late_days = max(0, delta)
+    late_fee = int(round(late_days * safe_rate * (late_pct / 100.0))) if is_late else 0
 
     return {
         "daysDelta": delta,
+        "lateDays": late_days,
         "isEarly": is_early,
         "isLate": is_late,
-        "earlyRefundAmount": early_refund,
+        "earlyRefundAmount": 0,
         "lateFeeAmount": late_fee,
         "dailyRate": safe_rate,
         "lateFeePercentOfDailyRate": late_pct,
-        "earlyReturnRefundPercent": early_pct,
+        "earlyReturnRefundPercent": 0,
     }
 
 
@@ -1186,16 +1215,26 @@ def create_return_request(
         )
 
     policy = _load_return_policy()
-    end_date_str = str(booking.get("endDateIso") or booking.get("endDate") or "")[:10]
+    start_date_str = str(booking.get("startDateIso") or booking.get("startDate") or "")[:10]
+    if start_date_str and payload.returnDate < start_date_str:
+        raise HTTPException(
+            status_code=400,
+            detail=f"Return date cannot be before the delivery date ({start_date_str}).",
+        )
+    # Always preserve the original booked end date when computing late fees.
+    booked_end_date_str = str(
+        booking.get("bookedEndDateIso")
+        or booking.get("endDateIso")
+        or booking.get("endDate")
+        or ""
+    )[:10]
     daily_rate = _booking_daily_rate(booking)
     adj = compute_return_policy_adjustment(
-        end_date_str=end_date_str,
+        end_date_str=booked_end_date_str,
         return_date_str=payload.returnDate,
         daily_rate=daily_rate,
         policy=policy,
     )
-    if adj["isEarly"] and not policy["earlyReturnAllowed"]:
-        raise HTTPException(status_code=400, detail="Early returns are not allowed under current policy.")
 
     now = now_iso()
     return_tl = dict(booking.get("returnTimeline") or {})
@@ -1206,14 +1245,16 @@ def create_return_request(
 
     updates = {
         "stage": "return_requested",
+        "bookedEndDateIso": booked_end_date_str,
         "returnDate": payload.returnDate,
         "returnTimeSlot": payload.returnTimeSlot or "10:00 AM - 02:00 PM",
         "returnMode": payload.returnMode,
         "returnReason": (payload.reason or "").strip(),
         "returnNotes": (payload.conditionNotes or "").strip(),
         "returnAdjustment": adj,
+        "lateDays": adj["lateDays"],
         "lateFeeAmount": adj["lateFeeAmount"],
-        "earlyReturnRefundAmount": adj["earlyRefundAmount"],
+        "earlyReturnRefundAmount": 0,
         "returnTimeline": return_tl,
         "timeline": timeline,
         "updatedAt": now,

@@ -236,7 +236,9 @@ class _OrderCard extends ConsumerWidget {
                     Row(
                       children: [
                         ProviderStatusPill(
-                          label: order.statusLabel,
+                          label: order.isFutureScheduled
+                              ? 'Scheduled (${order.startDateIso.length >= 10 ? order.startDateIso.substring(0, 10) : order.dateRangeShort})'
+                              : order.statusLabel,
                           backgroundColor: badgeBg,
                           textColor: badgeText,
                         ),
@@ -274,12 +276,14 @@ class _OrderCard extends ConsumerWidget {
           if (order.stage == OrderStage.readyForHandover ||
               order.stage == OrderStage.upcoming)
             ProviderPrimaryButton(
-              label: order.stage == OrderStage.upcoming
-                  ? 'Prepare Handover'
-                  : 'Verify Handover',
-              showArrow: true,
+              label: order.isFutureScheduled
+                  ? 'Scheduled (${order.startDateIso.length >= 10 ? order.startDateIso.substring(0, 10) : order.dateRangeShort})'
+                  : (order.stage == OrderStage.upcoming
+                      ? 'Prepare Handover'
+                      : 'Verify Handover'),
+              showArrow: !order.isFutureScheduled,
               height: 40,
-              onPressed: onActionTap,
+              onPressed: order.isFutureScheduled ? null : onActionTap,
             )
           else if (order.stage == OrderStage.inUse)
             ProviderOutlinedButton(

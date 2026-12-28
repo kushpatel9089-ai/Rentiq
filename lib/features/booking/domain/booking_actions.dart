@@ -33,8 +33,12 @@ class BookingActionPolicy {
 
 /// Computes allowed actions and privacy visibility for any [rawStage] string.
 ///
-/// Rules confirmed in Step 0:
-/// - **Map visibility**: shown while active; hidden after Return, Completed, or Cancelled.
+/// Rules confirmed by user:
+/// - **Map visibility**:
+///   - Before delivery completes (`requested`..`out_for_delivery`): **SHOW** map.
+///   - After delivery completes (`delivered`/`in_use`/`overdue`): **HIDE** map.
+///   - When return pickup starts (`return_requested`/`return_inspection`): **SHOW** map again.
+///   - After return completes (`returned`/`completed`) or `cancelled`: **HIDE** map.
 /// - **Cancel cutoff**: allowed up to and including `out_for_delivery` (before `in_use`/delivered).
 /// - **Return**: allowed during `delivered`/`in_use`/`overdue`.
 /// - **Contact phone privacy**: hidden once Cancelled, Returned, or Completed;
@@ -80,7 +84,7 @@ BookingActionPolicy resolveBookingActions({
 
   if (stage == 'return_requested' || stage == 'return_inspection') {
     return const BookingActionPolicy(
-      showMap: false,
+      showMap: true,
       showTrack: false,
       showCancel: false,
       showReturn: false,
@@ -96,7 +100,7 @@ BookingActionPolicy resolveBookingActions({
 
   if (stage == 'in_use' || stage == 'delivered' || stage == 'overdue') {
     return const BookingActionPolicy(
-      showMap: true,
+      showMap: false,
       showTrack: true,
       showCancel: false,
       showReturn: true,
@@ -182,14 +186,15 @@ BookingActionPolicy resolveActionsForBooking(RentalBooking booking) {
   );
 }
 
-/// Computes early-return refund or late fee as a percentage of daily rental rate.
-({int daysDelta, bool isEarly, bool isLate, int earlyRefundAmount, int lateFeeAmount})
+/// Computes late return fee as a percentage of daily rental rate (default 50%).
+/// Early returns inside the booked period incur ₹0 fee and ₹0 early refund.
+({int daysDelta, int lateDays, bool isEarly, bool isLate, int earlyRefundAmount, int lateFeeAmount})
     computeReturnAdjustmentClient({
   required DateTime rentalEndDate,
   required DateTime returnDate,
   required int dailyRate,
   int earlyReturnRefundPercent = 0,
-  int lateFeePercentOfDailyRate = 100,
+  int lateFeePercentOfDailyRate = 50,
 }) {
   final endDay = DateTime(rentalEndDate.year, rentalEndDate.month, rentalEndDate.day);
   final retDay = DateTime(returnDate.year, returnDate.month, returnDate.day);
@@ -197,17 +202,16 @@ BookingActionPolicy resolveActionsForBooking(RentalBooking booking) {
   final safeRate = dailyRate < 0 ? 0 : dailyRate;
   final isEarly = delta < 0;
   final isLate = delta > 0;
-  final earlyRefund = isEarly
-      ? (delta.abs() * safeRate * (earlyReturnRefundPercent.clamp(0, 100) / 100.0)).round()
-      : 0;
+  final lateDays = delta > 0 ? delta : 0;
   final lateFee = isLate
-      ? (delta * safeRate * (lateFeePercentOfDailyRate.clamp(0, 500) / 100.0)).round()
+      ? (lateDays * safeRate * (lateFeePercentOfDailyRate.clamp(0, 500) / 100.0)).round()
       : 0;
   return (
     daysDelta: delta,
+    lateDays: lateDays,
     isEarly: isEarly,
     isLate: isLate,
-    earlyRefundAmount: earlyRefund,
+    earlyRefundAmount: 0,
     lateFeeAmount: lateFee,
   );
 }

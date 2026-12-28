@@ -115,6 +115,8 @@ class ProviderOrder {
     required this.refundFullDeposit,
     required this.damageFee,
     this.returnPhotos = const [],
+    this.lateDays = 0,
+    this.lateFeeAmount = 0,
   });
 
   final String id;
@@ -138,6 +140,21 @@ class ProviderOrder {
   final bool refundFullDeposit;
   final int damageFee;
   final List<String> returnPhotos;
+  final int lateDays;
+  final int lateFeeAmount;
+
+  /// True when the booking start date is still in the future (before today).
+  bool get isFutureScheduled {
+    if (stage == OrderStage.inUse || stage == OrderStage.completed) return false;
+    final raw = startDateIso.trim();
+    if (raw.isEmpty) return false;
+    final parsed = DateTime.tryParse(raw.length >= 10 ? raw.substring(0, 10) : raw);
+    if (parsed == null) return false;
+    final now = DateTime.now();
+    final todayDay = DateTime(now.year, now.month, now.day);
+    final startDay = DateTime(parsed.year, parsed.month, parsed.day);
+    return todayDay.isBefore(startDay);
+  }
 
   factory ProviderOrder.fromBookingMap(String id, Map<String, dynamic> map) {
     final stageStr = map['stage']?.toString() ?? 'confirmed';
@@ -235,6 +252,8 @@ class ProviderOrder {
               .where((e) => e.isNotEmpty)
               .toList() ??
           const <String>[],
+      lateDays: (map['lateDays'] as num?)?.toInt() ?? 0,
+      lateFeeAmount: (map['lateFeeAmount'] as num?)?.toInt() ?? 0,
     );
   }
 
@@ -269,6 +288,8 @@ class ProviderOrder {
       refundFullDeposit: refundFullDeposit ?? this.refundFullDeposit,
       damageFee: damageFee ?? this.damageFee,
       returnPhotos: returnPhotos,
+      lateDays: lateDays,
+      lateFeeAmount: lateFeeAmount,
     );
   }
 }

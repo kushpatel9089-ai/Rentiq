@@ -266,6 +266,9 @@ class RentalBooking {
     this.returnMode = '',
     this.returnDate = '',
     this.returnTimeline = const {},
+    this.deliveryScheduled = false,
+    this.lateDays = 0,
+    this.lateFeeAmount = 0,
   });
 
   final String id;
@@ -300,6 +303,20 @@ class RentalBooking {
   final String returnMode;
   final String returnDate;
   final Map<String, dynamic> returnTimeline;
+  final bool deliveryScheduled;
+  final int lateDays;
+  final int lateFeeAmount;
+
+  /// True when the booking's start/delivery date is still in the future and
+  /// delivery has not yet been completed or cancelled.
+  bool get isFutureScheduled {
+    if (isCompleted || isCancelled) return false;
+    final today = DateTime.now();
+    final todayDay = DateTime(today.year, today.month, today.day);
+    final startDay = DateTime(startDate.year, startDate.month, startDate.day);
+    return todayDay.isBefore(startDay) &&
+        (status == BookingStatus.requested || status == BookingStatus.confirmed);
+  }
 
   AppPaymentStatus get resolvedPaymentStatus => resolvePaymentStatus(
         rawPaymentStatus: paymentStatus,
@@ -516,6 +533,9 @@ class RentalBooking {
       returnTimeline: map['returnTimeline'] is Map
           ? (map['returnTimeline'] as Map).cast<String, dynamic>()
           : const {},
+      deliveryScheduled: map['deliveryScheduled'] as bool? ?? false,
+      lateDays: (map['lateDays'] as num?)?.toInt() ?? 0,
+      lateFeeAmount: (map['lateFeeAmount'] as num?)?.toInt() ?? 0,
     );
   }
 

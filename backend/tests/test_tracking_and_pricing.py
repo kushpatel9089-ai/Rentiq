@@ -39,11 +39,25 @@ def test_optimal_pricing_matches_flutter_rules():
 
 def test_tracking_progression_normal_timings():
     t0 = datetime(2027, 1, 1, 10, 0, tzinfo=timezone.utc)
+    # Future booking stays Scheduled until its start date
+    future_booking = {
+        "id": "RLX-1001-FUTURE",
+        "stage": "confirmed",
+        "createdAt": t0.isoformat(),
+        "startDateIso": "2027-01-05",
+        "deliveryDelayMinutes": 240,
+        "statusTimeline": {"confirmed": t0.isoformat()},
+    }
+    upd_f, ev_f = evaluate_tracking_transition(future_booking, now_dt=t0 + timedelta(hours=2, minutes=10), fast_test_mode=False)
+    assert ev_f == []
+    assert upd_f["deliveryScheduled"] is True
+
+    # Active/start-date booking progresses normally
     booking = {
         "id": "RLX-1001",
         "stage": "confirmed",
         "createdAt": t0.isoformat(),
-        "startDateIso": "2027-01-05",
+        "startDateIso": "2027-01-01",
         "deliveryDelayMinutes": 240,
         "statusTimeline": {"confirmed": t0.isoformat()},
     }

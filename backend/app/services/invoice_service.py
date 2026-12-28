@@ -43,7 +43,9 @@ def get_or_create_invoice(booking: Dict[str, Any]) -> Dict[str, Any]:
     settings_doc = store.get_doc("settings", "global") or {}
     gst_rate = float(settings_doc.get("financialRules", {}).get("gstRate", 18))
     escrow = int(booking.get("escrowAmount", 0))
-    total_paid = int(booking.get("totalAmount", 0))
+    late_fee = max(0, int(booking.get("lateFeeAmount", 0)))
+    late_days = max(0, int(booking.get("lateDays", 0)))
+    total_paid = int(booking.get("totalAmount", 0)) + late_fee
     rental_subtotal = int(booking.get("subtotal") or max(0, total_paid - escrow))
     base_rent = int(booking.get("baseSubtotal") or round(rental_subtotal / (1.0 + gst_rate / 100.0)))
     tax_amount = int(booking.get("taxAmount") or max(0, rental_subtotal - base_rent))
@@ -88,6 +90,8 @@ def get_or_create_invoice(booking: Dict[str, Any]) -> Dict[str, Any]:
             "gstAmount": tax_amount,
             "discountAmount": int(booking.get("discountAmount", 0)),
             "rentalSubtotal": rental_subtotal,
+            "lateDays": late_days,
+            "lateFeeAmount": late_fee,
             "securityDeposit": escrow,
             "totalPaid": total_paid,
             "paymentMethod": booking.get("paymentMethod", "upi"),

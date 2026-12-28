@@ -64,30 +64,59 @@ def test_permanent_fcm_error_classification():
 
 
 def test_return_policy_early_and_late_percent_of_daily_rate():
-    policy = {
-        "earlyReturnAllowed": True,
-        "earlyReturnRefundPercent": 50,
-        "lateFeePercentOfDailyRate": 120,
-    }
+    # Default 50% late fee, zero early-return refund
     early = compute_return_policy_adjustment(
-        end_date_str="2026-12-30",
-        return_date_str="2026-12-28",
-        daily_rate=1000,
-        policy=policy,
+        end_date_str="2026-01-08",
+        return_date_str="2026-01-05",
+        daily_rate=200,
     )
     assert early["isEarly"] is True
-    assert early["earlyRefundAmount"] == 1000  # 2 * 1000 * 50%
+    assert early["lateDays"] == 0
+    assert early["earlyRefundAmount"] == 0
     assert early["lateFeeAmount"] == 0
 
-    late = compute_return_policy_adjustment(
-        end_date_str="2026-12-25",
-        return_date_str="2026-12-27",
-        daily_rate=1000,
-        policy=policy,
+    on_time = compute_return_policy_adjustment(
+        end_date_str="2026-01-08",
+        return_date_str="2026-01-08",
+        daily_rate=200,
     )
-    assert late["isLate"] is True
-    assert late["lateFeeAmount"] == 2400  # 2 * 1000 * 120%
-    assert late["earlyRefundAmount"] == 0
+    assert on_time["lateDays"] == 0
+    assert on_time["lateFeeAmount"] == 0
+
+    one_day_late = compute_return_policy_adjustment(
+        end_date_str="2026-01-08",
+        return_date_str="2026-01-09",
+        daily_rate=200,
+    )
+    assert one_day_late["lateDays"] == 1
+    assert one_day_late["lateFeeAmount"] == 100
+
+    two_days_late = compute_return_policy_adjustment(
+        end_date_str="2026-01-08",
+        return_date_str="2026-01-10",
+        daily_rate=200,
+    )
+    assert two_days_late["isLate"] is True
+    assert two_days_late["lateDays"] == 2
+    assert two_days_late["lateFeeAmount"] == 200  # 2 * 200 * 0.5
+
+
+def test_future_booking_stays_scheduled_until_start_date():
+    from app.services.tracking_service import evaluate_tracking_transition
+
+    now = datetime(2026, 12, 28, 12, 0, tzinfo=timezone.utc)
+    future_booking = {
+        "id": "bk-future-1",
+        "stage": "confirmed",
+        "createdAt": (now - timedelta(hours=5)).isoformat(),
+        "startDateIso": "2027-01-03",
+        "endDateIso": "2027-01-08",
+    }
+    updates, events = evaluate_tracking_transition(future_booking, now_dt=now, fast_test_mode=False)
+    assert events == []
+    assert updates["stage"] == "confirmed"
+    assert updates["deliveryScheduled"] is True
+    assert updates["trackingSteps"][1]["key"] == "scheduled"
 
 
 def test_contact_phone_privacy_by_stage_and_role():

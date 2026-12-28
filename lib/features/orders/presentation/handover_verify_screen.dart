@@ -142,9 +142,13 @@ class _HandoverVerifyScreenState extends ConsumerState<HandoverVerifyScreen> {
             Padding(
               padding: AppSpacing.screenPadding.copyWith(top: 8, bottom: 16),
               child: ProviderPrimaryButton(
-                label: 'Confirm Handover',
-                showArrow: true,
-                onPressed: () async {
+                label: order.isFutureScheduled
+                    ? 'Scheduled (Starts ${order.startDateIso.length >= 10 ? order.startDateIso.substring(0, 10) : order.dateRangeShort})'
+                    : 'Confirm Handover',
+                showArrow: !order.isFutureScheduled,
+                onPressed: order.isFutureScheduled
+                    ? null
+                    : () async {
                   final otpValue =
                       _otpControllers.map((c) => c.text.trim()).join();
                   if (otpValue.length < 4) {

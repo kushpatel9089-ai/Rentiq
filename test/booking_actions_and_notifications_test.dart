@@ -35,10 +35,10 @@ void main() {
       expect(blocked.showCancel, isFalse);
     });
 
-    test('delivered/in_use/overdue show Return + Extend + Track (no Cancel)', () {
+    test('delivered/in_use/overdue hide map and show Return + Extend + Track (no Cancel)', () {
       for (final stage in ['in_use', 'delivered', 'overdue']) {
         final a = resolveBookingActions(rawStage: stage);
-        expect(a.showMap, isTrue);
+        expect(a.showMap, isFalse);
         expect(a.showTrack, isTrue);
         expect(a.showCancel, isFalse);
         expect(a.showReturn, isTrue);
@@ -46,10 +46,10 @@ void main() {
       }
     });
 
-    test('return_requested/inspection hide map and show Track Return', () {
+    test('return_requested/inspection show map again and show Track Return', () {
       for (final stage in ['return_requested', 'return_inspection']) {
         final a = resolveBookingActions(rawStage: stage);
-        expect(a.showMap, isFalse);
+        expect(a.showMap, isTrue);
         expect(a.showTrackReturn, isTrue);
         expect(a.showCancel, isFalse);
         expect(a.showReturn, isFalse);
@@ -78,27 +78,33 @@ void main() {
   });
 
   group('computeReturnAdjustmentClient', () {
-    test('calculates early refund and late fee as % of daily rate', () {
+    test('calculates 50% daily-rate late fee with zero early-return refund', () {
       final early = computeReturnAdjustmentClient(
-        rentalEndDate: DateTime(2026, 12, 30),
-        returnDate: DateTime(2026, 12, 28),
-        dailyRate: 1000,
-        earlyReturnRefundPercent: 50,
-        lateFeePercentOfDailyRate: 120,
+        rentalEndDate: DateTime(2026, 1, 8),
+        returnDate: DateTime(2026, 1, 5),
+        dailyRate: 200,
       );
       expect(early.isEarly, isTrue);
-      expect(early.earlyRefundAmount, 1000);
+      expect(early.lateDays, 0);
+      expect(early.earlyRefundAmount, 0);
       expect(early.lateFeeAmount, 0);
 
+      final onTime = computeReturnAdjustmentClient(
+        rentalEndDate: DateTime(2026, 1, 8),
+        returnDate: DateTime(2026, 1, 8),
+        dailyRate: 200,
+      );
+      expect(onTime.lateDays, 0);
+      expect(onTime.lateFeeAmount, 0);
+
       final late = computeReturnAdjustmentClient(
-        rentalEndDate: DateTime(2026, 12, 25),
-        returnDate: DateTime(2026, 12, 27),
-        dailyRate: 1000,
-        earlyReturnRefundPercent: 50,
-        lateFeePercentOfDailyRate: 120,
+        rentalEndDate: DateTime(2026, 1, 8),
+        returnDate: DateTime(2026, 1, 10),
+        dailyRate: 200,
       );
       expect(late.isLate, isTrue);
-      expect(late.lateFeeAmount, 2400);
+      expect(late.lateDays, 2);
+      expect(late.lateFeeAmount, 200);
       expect(late.earlyRefundAmount, 0);
     });
   });

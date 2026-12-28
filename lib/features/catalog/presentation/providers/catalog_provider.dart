@@ -8,7 +8,6 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import '../../../auth/presentation/providers/auth_provider.dart';
 import '../../../../core/services/firestore_quota_guard.dart';
-import '../../../../core/services/runtime_config_provider.dart';
 import '../../data/catalog_repository.dart';
 import '../../data/category_repository.dart';
 import '../../domain/category.dart';
@@ -150,13 +149,63 @@ final selectedHomeDateRangeProvider =
   SelectedHomeDateRangeNotifier.new,
 );
 
+/// Fallback sample reviews shown ONLY when zero real reviews and zero Firestore
+/// demo reviews exist. Marked `isDemo: true` so every UI displays "Sample review"
+/// and every rating/count calculation excludes them.
+const List<Map<String, dynamic>> _fallbackDemoReviews = [
+  {
+    'id': 'demo_rev_01',
+    'reviewerName': 'Aarav',
+    'city': 'Ahmedabad',
+    'category': 'Cameras & Gear',
+    'rating': 5,
+    'comment':
+        'Picked up a mirrorless camera kit for a weekend trip. Clean gear, timely handover, and smooth return.',
+    'isDemo': true,
+    'status': 'published',
+  },
+  {
+    'id': 'demo_rev_02',
+    'reviewerName': 'Priya',
+    'city': 'Bengaluru',
+    'category': 'Laptops & Work',
+    'rating': 5,
+    'comment':
+        'Rented a MacBook for a short client sprint. Transparent pricing and deposit refund arrived quickly.',
+    'isDemo': true,
+    'status': 'published',
+  },
+  {
+    'id': 'demo_rev_03',
+    'reviewerName': 'Rohan',
+    'city': 'Mumbai',
+    'category': 'Gaming Consoles',
+    'rating': 5,
+    'comment':
+        'Booked a console bundle with extra controllers for a weekend hangout. Everything worked right out of the box.',
+    'isDemo': true,
+    'status': 'published',
+  },
+  {
+    'id': 'demo_rev_04',
+    'reviewerName': 'Neha',
+    'city': 'Pune',
+    'category': 'Audio & Events',
+    'rating': 5,
+    'comment':
+        'Great condition microphones and speaker for a family event. Helpful provider and zero hidden charges.',
+    'isDemo': true,
+    'status': 'published',
+  },
+];
+
 /// Top published reviews across the catalog for the Home reviews slider (cached 15m).
-/// Excludes `isDemo: true` reviews from real ratings; demo reviews only display
-/// when `app_config/public.showDemoReviews` is true AND no real reviews exist.
+/// Excludes `isDemo: true` reviews from real ratings; when no real reviews exist,
+/// displays Firestore demo reviews (or safe in-app sample reviews as fallback).
 final topReviewsProvider = StreamProvider<List<Map<String, dynamic>>>((ref) {
-  if (Firebase.apps.isEmpty) return Stream.value(const []);
-  final showDemo =
-      ref.watch(runtimeAppConfigProvider).value?.showDemoReviews ?? false;
+  if (Firebase.apps.isEmpty) {
+    return Stream.value(_fallbackDemoReviews);
+  }
   return Stream.fromFuture(
     FirestoreQuotaGuard.getCollectionCached<Map<String, dynamic>>(
       cacheKey: 'top_reviews_30',
@@ -173,7 +222,7 @@ final topReviewsProvider = StreamProvider<List<Map<String, dynamic>>>((ref) {
       final demo = all.where((r) => r['isDemo'] == true).toList();
       final chosen = real.isNotEmpty
           ? real
-          : (showDemo ? demo : const <Map<String, dynamic>>[]);
+          : (demo.isNotEmpty ? demo : _fallbackDemoReviews);
       final sorted = [...chosen];
       sorted.sort((a, b) {
         final ra = (a['rating'] as num?)?.toDouble() ?? 0;
@@ -183,7 +232,7 @@ final topReviewsProvider = StreamProvider<List<Map<String, dynamic>>>((ref) {
             .compareTo(a['createdAt']?.toString() ?? '');
       });
       return sorted.take(10).toList();
-    }),
+    }).catchError((_) => _fallbackDemoReviews),
   );
 });
 

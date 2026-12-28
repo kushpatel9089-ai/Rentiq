@@ -84,7 +84,7 @@ def compute_target_schedule(
     qc_at = confirmed_at + timedelta(hours=2)
     default_ofd = confirmed_at + timedelta(days=2)
     start_dt = _parse_iso(rental_start_iso)
-    if start_dt is not None:
+    if start_dt is not None and start_dt.date() > confirmed_at.date():
         ofd_at = min(default_ofd, start_dt)
     else:
         ofd_at = default_ofd
@@ -174,6 +174,16 @@ def build_tracking_steps_from_timeline(
     return steps
 
 
+def _is_future_booking_date(booking: Dict[str, Any], now_dt: datetime) -> Tuple[bool, Optional[str]]:
+    start_iso = str(booking.get("startDateIso") or "").strip()[:10]
+    start_dt = _parse_iso(start_iso)
+    if start_dt is None:
+        return False, None
+    if now_dt.date() < start_dt.date():
+        return True, start_iso
+    return False, start_iso
+
+
 def evaluate_tracking_transition(
     booking: Dict[str, Any],
     *,
@@ -183,7 +193,8 @@ def evaluate_tracking_transition(
     """Pure, idempotent tracking evaluator.
 
     Returns `(updates_dict, new_stage_events)`. If `updates_dict` is empty,
-    no write is needed. Cancelled/completed orders never move forward.
+    no write is needed. Cancelled/completed orders never move forward, and
+    future bookings remain Scheduled (`confirmed`) until their start date.
     """
     stage = str(booking.get("stage", "confirmed")).lower()
     if stage in TERMINAL_STAGES or stage == "requested":
@@ -192,6 +203,46 @@ def evaluate_tracking_transition(
     now = (now_dt or datetime.now(timezone.utc)).astimezone(timezone.utc)
     if fast_test_mode is None:
         fast_test_mode = bool(get_settings().tracking_fast_test_mode)
+
+    is_future, start_iso = _is_future_booking_date(booking, now)
+    if is_future and not fast_test_mode:
+        if booking.get("deliveryScheduled") is True and booking.get("stage") == "confirmed":
+            return {}, []
+        status_tl = dict(booking.get("statusTimeline") or {})
+        confirmed_dt = (
+            _parse_iso(status_tl.get("confirmed"))
+            or _parse_iso(booking.get("createdAt"))
+            or now
+        )
+        status_tl.setdefault("confirmed", confirmed_dt.isoformat())
+        steps = [
+            {
+                "key": "confirmed",
+                "title": "Order Confirmed",
+                "timeLabel": _fmt_label(confirmed_dt, "Confirmed"),
+                "isCompleted": True,
+                "isCurrent": False,
+                "timestamp": confirmed_dt.isoformat(),
+            },
+            {
+                "key": "scheduled",
+                "title": "Scheduled for Delivery",
+                "timeLabel": f"Starts on {start_iso}" if start_iso else "Scheduled",
+                "isCompleted": False,
+                "isCurrent": True,
+                "timestamp": start_iso,
+            },
+        ]
+        return (
+            {
+                "stage": "confirmed",
+                "deliveryScheduled": True,
+                "statusTimeline": status_tl,
+                "trackingSteps": steps,
+                "updatedAt": now.isoformat(),
+            },
+            [],
+        )
 
     status_timeline: Dict[str, Any] = dict(booking.get("statusTimeline") or {})
     confirmed_dt = (
@@ -264,6 +315,7 @@ def evaluate_tracking_transition(
     )
     updates: Dict[str, Any] = {
         "stage": target_stage,
+        "deliveryScheduled": False,
         "timeline": timeline_list,
         "statusTimeline": status_timeline,
         "deliveryDelayMinutes": int(delay_mins),
