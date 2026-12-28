@@ -31,18 +31,8 @@ async function loadSettings() {
   try {
     const data = await apiFetch('/settings');
     const c = data.settings?.platformControls || {};
-    document.getElementById('ctrlKyc').checked = !!c.mandatoryUserKyc;
-    document.getElementById('ctrlAutoApprove').checked = !!c.providerAutoApprove;
-    document.getElementById('ctrlUpi').checked = !!c.instantUpiCheckout;
-    document.getElementById('ctrlQr').checked = !!c.qrOtpHandover;
-    document.getElementById('ctrlMaint').checked = !!c.emergencyMaintenance;
-    if (c.minSecurityDeposit) {
-      const depEl = document.getElementById('ctrlMinDeposit');
-      depEl.value = String(c.minSecurityDeposit);
-      depEl.dataset.prevValue = depEl.value;
-    }
-    document.getElementById('lastModifiedText').textContent =
-      `Last modified: ${data.settings?.lastModifiedText || '—'} by ${data.settings?.lastModifiedBy || 'Admin'}`;
+    const maintEl = document.getElementById('ctrlMaint');
+    if (maintEl) maintEl.checked = !!c.emergencyMaintenance;
 
     initRealtimeSessions();
   } catch (err) {
@@ -193,12 +183,7 @@ window.addEventListener('pagehide', () => {
 
 function getControlsPayload() {
   return {
-    mandatoryUserKyc: document.getElementById('ctrlKyc').checked,
-    providerAutoApprove: document.getElementById('ctrlAutoApprove').checked,
-    instantUpiCheckout: document.getElementById('ctrlUpi').checked,
-    qrOtpHandover: document.getElementById('ctrlQr').checked,
-    emergencyMaintenance: document.getElementById('ctrlMaint').checked,
-    minSecurityDeposit: Number(document.getElementById('ctrlMinDeposit').value),
+    emergencyMaintenance: Boolean(document.getElementById('ctrlMaint')?.checked),
   };
 }
 
@@ -228,13 +213,11 @@ async function savePlatformControls({ reload = false } = {}) {
       { merge: true }
     );
   }
-  const lm = document.getElementById('lastModifiedText');
-  if (lm) lm.textContent = 'Last modified: just now by Super Admin';
   showToast('Global platform controls saved');
   if (reload) loadSettings();
 }
 
-['ctrlKyc', 'ctrlAutoApprove', 'ctrlUpi', 'ctrlQr', 'ctrlMaint', 'ctrlMinDeposit'].forEach((id) => {
+['ctrlMaint'].forEach((id) => {
   const el = document.getElementById(id);
   if (!el) return;
   el.addEventListener('change', async () => {

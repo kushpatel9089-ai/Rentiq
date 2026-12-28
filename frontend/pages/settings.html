@@ -9,7 +9,7 @@
   <link rel="stylesheet" href="../css/global.css">
   <style>
     .settings-grid {
-      display: grid; grid-template-columns: 1.15fr 1fr; gap: 18px; align-items: stretch;
+      display: grid; grid-template-columns: 1.15fr 1fr; gap: 18px; align-items: start;
     }
     .ctrl-row {
       display: flex; align-items: center; justify-content: space-between; gap: 12px;
@@ -57,35 +57,9 @@
             </div>
 
             <div class="ctrl-row">
-              <div><div class="ctrl-title">Mandatory User KYC before Booking</div><div class="ctrl-sub">Require verified KYC before users can reserve high-value items</div></div>
-              <label class="toggle"><input type="checkbox" id="ctrlKyc" checked><span class="toggle-slider"></span></label>
-            </div>
-            <div class="ctrl-row">
-              <div><div class="ctrl-title">Provider Auto-Approve Listings</div><div class="ctrl-sub">Automatically publish new listings from verified providers</div></div>
-              <label class="toggle"><input type="checkbox" id="ctrlAutoApprove"><span class="toggle-slider"></span></label>
-            </div>
-            <div class="ctrl-row">
-              <div><div class="ctrl-title">Instant UPI &amp; Card Checkout</div><div class="ctrl-sub">Enable direct UPI, NetBanking and credit cards</div></div>
-              <label class="toggle"><input type="checkbox" id="ctrlUpi" checked><span class="toggle-slider"></span></label>
-            </div>
-            <div class="ctrl-row">
-              <div><div class="ctrl-title">QR + OTP Handover Verification</div><div class="ctrl-sub">Require mutual scan and OTP verification at delivery</div></div>
-              <label class="toggle"><input type="checkbox" id="ctrlQr" checked><span class="toggle-slider"></span></label>
-            </div>
-            <div class="ctrl-row">
               <div><div class="ctrl-title">Emergency Maintenance Mode</div><div class="ctrl-sub">Temporarily restrict new bookings for platform maintenance</div></div>
               <label class="toggle"><input type="checkbox" id="ctrlMaint"><span class="toggle-slider"></span></label>
             </div>
-
-            <div style="display:flex;align-items:center;justify-content:space-between;margin-top:12px;">
-              <span class="ctrl-title">Minimum Security Deposit Threshold</span>
-              <select class="form-control" id="ctrlMinDeposit" style="width:170px;height:34px;">
-                <option value="5000">₹5,000 (Standard)</option>
-                <option value="10000">₹10,000 (High Value)</option>
-                <option value="2500">₹2,500 (Flexible)</option>
-              </select>
-            </div>
-            <div class="ctrl-sub" style="margin-top:12px;" id="lastModifiedText">Loading...</div>
           </section>
 
           <!-- Top-Right: Broadcast Push & Announcements -->
