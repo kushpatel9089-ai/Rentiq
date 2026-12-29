@@ -68,6 +68,7 @@ jobs:
           tag_name: admin-latest
           name: Rentiq Admin App (Latest APK)
           body: Direct APK download for approved Rentiq admin team members. Non-admins cannot sign in.
+          make_latest: 'false'
           files: |
             admin_app/build/app/outputs/flutter-apk/rentiq-admin-release.apk
         env:
