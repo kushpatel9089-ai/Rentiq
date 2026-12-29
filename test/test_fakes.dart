@@ -904,5 +904,6 @@ List<Override> buildTestOverrides({
     providerNotificationRepositoryProvider.overrideWithValue(
       FakeProviderNotificationRepository(empty: emptyDatabase),
     ),
+    topReviewsProvider.overrideWith((_) => Stream.value(const [])),
   ];
 }

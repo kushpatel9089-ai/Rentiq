@@ -1575,35 +1575,42 @@ class _HomeReviewsCarouselState extends State<HomeReviewsCarousel>
                                     size: 18,
                                     color: AppColors.primaryBlue,
                                   ),
-                                const SizedBox(width: 8),
+                                SizedBox(width: isDemo ? 6 : 8),
                                 ...List.generate(
                                   5,
                                   (s) => Icon(
                                     s < rating
                                         ? Icons.star_rounded
                                         : Icons.star_outline_rounded,
-                                    size: 17,
+                                    size: isDemo ? 15 : 17,
                                     color: AppColors.ratingGold,
                                   ),
                                 ),
                                 if (isDemo) ...[
-                                  const Spacer(),
-                                  Container(
-                                    padding: const EdgeInsets.symmetric(
-                                      horizontal: 7,
-                                      vertical: 2,
-                                    ),
-                                    decoration: const BoxDecoration(
-                                      color: AppColors.surfaceMuted,
-                                      borderRadius: AppRadius.brPill,
-                                    ),
-                                    child: Text(
-                                      'Sample review',
-                                      style: AppTypography.caption(
-                                        color: AppColors.textMuted,
-                                      ).copyWith(
-                                        fontSize: 9.5,
-                                        fontWeight: FontWeight.w600,
+                                  const SizedBox(width: 6),
+                                  Expanded(
+                                    child: Align(
+                                      alignment: Alignment.centerRight,
+                                      child: Container(
+                                        padding: const EdgeInsets.symmetric(
+                                          horizontal: 7,
+                                          vertical: 2,
+                                        ),
+                                        decoration: const BoxDecoration(
+                                          color: AppColors.surfaceMuted,
+                                          borderRadius: AppRadius.brPill,
+                                        ),
+                                        child: Text(
+                                          'Sample review',
+                                          maxLines: 1,
+                                          overflow: TextOverflow.ellipsis,
+                                          style: AppTypography.caption(
+                                            color: AppColors.textMuted,
+                                          ).copyWith(
+                                            fontSize: 9.5,
+                                            fontWeight: FontWeight.w600,
+                                          ),
+                                        ),
                                       ),
                                     ),
                                   ),

@@ -532,7 +532,7 @@ void main() {
           'A',
         );
         await tester.enterText(
-          find.widgetWithText(TextFormField, 'Phone Number'),
+          find.widgetWithText(TextFormField, '10-digit Phone Number'),
           '12345',
         );
         await tester.enterText(
@@ -541,7 +541,10 @@ void main() {
         );
         await tester.pump();
         expect(find.text('Name must be at least 2 characters'), findsOneWidget);
-        expect(find.text('Enter 10-digit phone number'), findsOneWidget);
+        expect(
+          find.text('Phone number must be exactly 10 digits'),
+          findsOneWidget,
+        );
         expect(find.text('Enter a valid 6-digit pincode'), findsOneWidget);
 
         await tester.ensureVisible(find.text('Save Address'));
@@ -557,7 +560,7 @@ void main() {
           'Aarav Patel',
         );
         await tester.enterText(
-          find.widgetWithText(TextFormField, 'Phone Number'),
+          find.widgetWithText(TextFormField, '10-digit Phone Number'),
           '9876543210',
         );
         await tester.enterText(
@@ -592,7 +595,10 @@ void main() {
         await tester.pump();
 
         expect(find.text('Name must be at least 2 characters'), findsNothing);
-        expect(find.text('Enter 10-digit phone number'), findsNothing);
+        expect(
+          find.text('Phone number must be exactly 10 digits'),
+          findsNothing,
+        );
         expect(find.text('Enter a valid 6-digit pincode'), findsNothing);
 
         tester.view.resetViewInsets();
@@ -618,7 +624,7 @@ void main() {
           'Aarav Work',
         );
         await tester.enterText(
-          find.widgetWithText(TextFormField, 'Phone Number'),
+          find.widgetWithText(TextFormField, '10-digit Phone Number'),
           '9876501234',
         );
         await tester.enterText(
@@ -745,7 +751,7 @@ void main() {
           'Riya Shah',
         );
         await tester.enterText(
-          find.widgetWithText(TextFormField, 'Phone Number'),
+          find.widgetWithText(TextFormField, '10-digit Phone Number'),
           '9876543210',
         );
         await tester.enterText(
@@ -827,7 +833,7 @@ void main() {
           'Kush Patel',
         );
         await tester.enterText(
-          find.widgetWithText(TextFormField, 'Phone Number'),
+          find.widgetWithText(TextFormField, '10-digit Phone Number'),
           '9898989898',
         );
         await tester.enterText(
