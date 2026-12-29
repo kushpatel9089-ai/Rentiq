@@ -164,7 +164,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
             _activeBannerIndex.clamp(0, slides.length - 1),
             slides[_activeBannerIndex.clamp(0, slides.length - 1)],
           );
-    final topTint = AppColors.tintForAccent(activeBannerAccent, strength: 0.22);
+    final topTint = AppColors.tintForAccent(activeBannerAccent, strength: 0.13);
 
     return PopScope(
       canPop: false,
@@ -172,9 +172,10 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
         if (!didPop) SystemNavigator.pop();
       },
       child: Scaffold(
-        backgroundColor: AppColors.pageBg,
+        backgroundColor: AppColors.surface,
         body: AccentGradientBackground(
           tintColor: topTint,
+          bottomColor: AppColors.surface,
           child: SafeArea(
             bottom: false,
             child: Center(

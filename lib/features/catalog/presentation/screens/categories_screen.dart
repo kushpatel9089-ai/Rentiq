@@ -64,7 +64,7 @@ class _CategoriesScreenState extends ConsumerState<CategoriesScreen> {
                 .firstOrNull ??
             categories.first);
     final activeAccent = activeCategory?.accentColor ?? AppColors.accentPurple;
-    final topTint = AppColors.tintForAccent(activeAccent, strength: 0.22);
+    final topTint = AppColors.tintForAccent(activeAccent, strength: 0.13);
 
     return Scaffold(
       backgroundColor: AppColors.pageBg,

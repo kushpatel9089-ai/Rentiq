@@ -9,7 +9,7 @@ class AccentGradientBackground extends StatelessWidget {
     required this.tintColor,
     required this.child,
     this.duration = const Duration(milliseconds: 350),
-    this.bottomColor = AppColors.pageBg,
+    this.bottomColor = AppColors.surface,
   });
 
   final Color tintColor;
@@ -19,14 +19,16 @@ class AccentGradientBackground extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final midColor = Color.lerp(tintColor, bottomColor, 0.28) ?? tintColor;
     return AnimatedContainer(
       duration: duration,
       curve: Curves.easeOutCubic,
       decoration: BoxDecoration(
         gradient: LinearGradient(
           begin: Alignment.topCenter,
-          end: const Alignment(0, 0.45),
-          colors: [tintColor, bottomColor],
+          end: Alignment.bottomCenter,
+          stops: const [0.0, 0.26, 0.52],
+          colors: [tintColor, midColor, bottomColor],
         ),
       ),
       child: child,
