@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 import '../i18n/admin_strings.dart';
 import '../theme/admin_theme.dart';

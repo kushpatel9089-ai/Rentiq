@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 abstract final class AdminColors {
   static const Color primary = Color(0xFF1945E6);
