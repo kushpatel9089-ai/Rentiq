@@ -3,12 +3,16 @@ name: Rentiq Admin App CI
 on:
   push:
     branches: [main]
+    tags: ['admin-v*']
     paths:
       - 'admin_app/**'
       - 'shared/i18n/**'
       - 'scripts/check_plain_words.py'
       - '.github/workflows/admin-app-ci.yml'
   workflow_dispatch:
+
+permissions:
+  contents: write
 
 jobs:
   verify-and-build:
@@ -48,8 +52,23 @@ jobs:
       - name: Build Android APK Artifact (debug-signed until release keystore secret is set)
         run: flutter build apk --release --dart-define=APP_ENV=prod --dart-define=API_URL=https://rentiq-api-0j75.onrender.com/api/v1
 
+      - name: Copy Admin APK with stable release filename
+        run: cp build/app/outputs/flutter-apk/app-release.apk build/app/outputs/flutter-apk/rentiq-admin-release.apk
+
       - name: Upload Android APK Artifact
         uses: actions/upload-artifact@v4
         with:
           name: rentiq-admin-apk
-          path: admin_app/build/app/outputs/flutter-apk/app-release.apk
+          path: admin_app/build/app/outputs/flutter-apk/rentiq-admin-release.apk
+
+      - name: Publish Admin APK to GitHub Releases
+        if: startsWith(github.ref, 'refs/tags/admin-v') || github.ref == 'refs/heads/main'
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: admin-latest
+          name: Rentiq Admin App (Latest APK)
+          body: Direct APK download for approved Rentiq admin team members. Non-admins cannot sign in.
+          files: |
+            admin_app/build/app/outputs/flutter-apk/rentiq-admin-release.apk
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}

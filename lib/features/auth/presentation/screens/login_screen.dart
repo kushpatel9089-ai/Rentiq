@@ -4,11 +4,13 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_svg/flutter_svg.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:url_launcher/url_launcher.dart';
 import '../../../../core/config/app_backend_config.dart';
 import '../../../../core/constants/app_assets.dart';
 import '../../../../core/constants/app_spacing.dart';
 import '../../../../core/constants/app_strings.dart';
 import '../../../../core/services/api_client.dart';
+import '../../../../core/services/runtime_config_provider.dart';
 import '../../../../core/theme/app_colors.dart';
 import '../../../../core/theme/app_typography.dart';
 import '../../../../core/utils/app_validators.dart';
@@ -286,6 +288,55 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                                                 ),
                                               ),
                                             ],
+                                          ),
+                                        ),
+                                      ),
+                                    ),
+                                    const SizedBox(height: 2),
+                                    Center(
+                                      child: TextButton.icon(
+                                        onPressed: () async {
+                                          final cfgUrl = ref
+                                              .read(runtimeAppConfigProvider)
+                                              .value
+                                              ?.adminApkUrl
+                                              .trim();
+                                          final rawUrl =
+                                              (cfgUrl != null && cfgUrl.isNotEmpty)
+                                                  ? cfgUrl
+                                                  : kDefaultAdminApkUrl;
+                                          final uri = Uri.tryParse(rawUrl);
+                                          if (uri == null) return;
+                                          final opened = await launchUrl(
+                                            uri,
+                                            mode: LaunchMode.externalApplication,
+                                          );
+                                          if (!opened && context.mounted) {
+                                            ScaffoldMessenger.of(context)
+                                              ..hideCurrentSnackBar()
+                                              ..showSnackBar(
+                                                const SnackBar(
+                                                  content: Text(
+                                                    'Could not open the Admin App download link.',
+                                                  ),
+                                                ),
+                                              );
+                                          }
+                                        },
+                                        style: TextButton.styleFrom(
+                                          foregroundColor: AppColors.textMuted,
+                                          minimumSize: const Size(120, 44),
+                                        ),
+                                        icon: const Icon(
+                                          Icons.admin_panel_settings_outlined,
+                                          size: 16,
+                                        ),
+                                        label: Text(
+                                          'Download Admin App',
+                                          style: AppTypography.caption(
+                                            color: AppColors.textMuted,
+                                          ).copyWith(
+                                            fontWeight: FontWeight.w600,
                                           ),
                                         ),
                                       ),

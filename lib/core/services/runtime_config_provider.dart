@@ -6,6 +6,9 @@ import 'firestore_quota_guard.dart';
 const String kDefaultMaintenanceMessage =
     'We are performing scheduled maintenance to improve Rentiq. Please try again shortly.';
 
+const String kDefaultAdminApkUrl =
+    'https://github.com/kushpatel9089-ai/Rentiq/releases/download/admin-latest/rentiq-admin-release.apk';
+
 class RuntimeAppConfig {
   const RuntimeAppConfig({
     this.helplinePhone = '',
@@ -16,6 +19,7 @@ class RuntimeAppConfig {
     this.appVersion = '1.0.0',
     this.latestVersion = '',
     this.apkUrl = '',
+    this.adminApkUrl = '',
     this.legalTerms = '',
     this.privacyPolicy = '',
     this.rentalTerms = '',
@@ -40,6 +44,7 @@ class RuntimeAppConfig {
   final String appVersion;
   final String latestVersion;
   final String apkUrl;
+  final String adminApkUrl;
   final String legalTerms;
   final String privacyPolicy;
   final String rentalTerms;
@@ -108,6 +113,9 @@ class RuntimeAppConfig {
     final apkStr = map['apk_url']?.toString().trim() ??
         map['apkUrl']?.toString().trim() ??
         '';
+    final adminApkStr = map['admin_apk_url']?.toString().trim() ??
+        map['adminApkUrl']?.toString().trim() ??
+        '';
     return RuntimeAppConfig(
       helplinePhone: map['helplinePhone']?.toString() ?? '',
       minWithdrawalAmount:
@@ -120,6 +128,7 @@ class RuntimeAppConfig {
       appVersion: versionStr,
       latestVersion: latestStr.isNotEmpty ? latestStr : versionStr,
       apkUrl: apkStr,
+      adminApkUrl: adminApkStr,
       legalTerms: map['legalTerms']?.toString() ?? '',
       privacyPolicy: map['privacyPolicy']?.toString() ?? '',
       rentalTerms: map['rentalTerms']?.toString() ?? '',
