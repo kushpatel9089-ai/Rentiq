@@ -5,8 +5,6 @@ import { escapeHtml } from '../utils/format.js';
 import { DEFAULT_PAGE_SIZE, paginateArray, renderPagination } from '../components/pagination.js';
 import {
   bindDigitsOnly,
-  buildCityOptionsHtml,
-  fetchActiveCities,
   isValidPhone10,
   isValidPrice6,
   normalizePhone10,
@@ -59,40 +57,6 @@ export function mountSettingsCms({ mountId }) {
           </table>
         </div>
         <div class="table-footer" id="faqsFooter"></div>
-      </div>
-    </section>
-
-    <section class="card" style="margin-top:16px;">
-      <div class="card-header">
-        <div>
-          <h2 class="card-title">Targeted Notification</h2>
-          <div class="card-subtitle">Send targeted FCM notification to a specific user or audience cohort</div>
-        </div>
-      </div>
-      <div style="max-width:560px;">
-        <div class="form-group">
-          <label class="form-label" for="tnAudience">Recipient Audience</label>
-          <select class="form-control" id="tnAudience">
-            <option value="all_users">All Users</option>
-            <option value="specific_user">Specific User</option>
-            <option value="all_providers">All Providers</option>
-          </select>
-        </div>
-        <div class="form-group" id="tnUserGroup" style="margin-top:8px;display:none;">
-          <label class="form-label" for="tnUserSelect">Select User</label>
-          <select class="form-control" id="tnUserSelect">
-            <option value="">Loading users...</option>
-          </select>
-        </div>
-        <div class="form-group" id="tnCityGroup" style="margin-top:8px;">
-          <label class="form-label" for="tnCitySelect">City</label>
-          <select class="form-control" id="tnCitySelect">
-            <option value="">All Cities</option>
-          </select>
-        </div>
-        <div class="form-group" style="margin-top:8px;"><label class="form-label" for="tnTitle">Title</label><input class="form-control" id="tnTitle" placeholder="Weekend Camera Sale!"></div>
-        <div class="form-group" style="margin-top:8px;"><label class="form-label" for="tnBody">Body</label><input class="form-control" id="tnBody" placeholder="Flat 20% off Sony & Canon kits."></div>
-        <button type="button" class="btn btn-dark" id="sendTargetedBtn" style="margin-top:10px;">Send Notification →</button>
       </div>
     </section>
 
@@ -273,17 +237,8 @@ export function mountSettingsCms({ mountId }) {
     });
   };
 
-  let cachedUsers = [];
-  let cachedActiveCities = [];
   let cachedAllCities = [];
   let citiesPage = 1;
-
-  function populateCitiesDropdown() {
-    const citySel = document.getElementById('tnCitySelect');
-    if (!citySel) return;
-    const prev = citySel.value;
-    citySel.innerHTML = buildCityOptionsHtml(cachedActiveCities, prev, 'All Cities');
-  }
 
   async function loadManagedCities() {
     const tbody = document.getElementById('citiesTableBody');
@@ -293,12 +248,8 @@ export function mountSettingsCms({ mountId }) {
       cachedAllCities = [...(res?.items || [])].sort((a, b) =>
         String(a.name || '').localeCompare(String(b.name || ''))
       );
-      cachedActiveCities = cachedAllCities.filter((c) => c.active !== false);
-      populateCitiesDropdown();
       renderCitiesTable();
     } catch (err) {
-      cachedActiveCities = await fetchActiveCities();
-      populateCitiesDropdown();
       if (tbody) {
         tbody.innerHTML = `<tr><td colspan="4" class="empty-state" style="color:var(--status-rejected-text);">${escapeHtml(err.message || 'Failed to load cities.')}</td></tr>`;
       }
@@ -424,114 +375,6 @@ export function mountSettingsCms({ mountId }) {
     });
   });
 
-  function populateUsersDropdown() {
-    const userSel = document.getElementById('tnUserSelect');
-    if (!userSel) return;
-    const sorted = [...cachedUsers].sort((a, b) =>
-      String(a.name || a.displayName || a.email || a.id).localeCompare(
-        String(b.name || b.displayName || b.email || b.id)
-      )
-    );
-    if (!sorted.length) {
-      userSel.innerHTML = '<option value="">No users found</option>';
-      return;
-    }
-    userSel.innerHTML =
-      '<option value="">Select a user...</option>' +
-      sorted
-        .map((u) => {
-          const name = u.name || u.displayName || u.email || u.id;
-          const extra = [u.email && u.email !== name ? u.email : '', u.city || '']
-            .filter(Boolean)
-            .join(' • ');
-          const label = extra ? `${name} (${extra})` : name;
-          return `<option value="${escapeHtml(u.id)}">${escapeHtml(label)}</option>`;
-        })
-        .join('');
-  }
-
-  function syncTargetedAudienceUi() {
-    const aud = document.getElementById('tnAudience')?.value || 'all_users';
-    const userGroup = document.getElementById('tnUserGroup');
-    const cityGroup = document.getElementById('tnCityGroup');
-    if (userGroup) userGroup.style.display = aud === 'specific_user' ? 'block' : 'none';
-    if (cityGroup) cityGroup.style.display = aud === 'specific_user' ? 'none' : 'block';
-    if (aud !== 'specific_user') {
-      populateCitiesDropdown();
-    }
-  }
-
-  async function loadTargetedOptions() {
-    try {
-      const fetchUpTo300 = async (basePath) => {
-        const first = await apiFetch(`${basePath}?page=1&limit=100`);
-        const all = [...(first?.items || [])];
-        const totalPages = Math.min(3, Number(first?.totalPages || 1));
-        for (let pg = 2; pg <= totalPages; pg++) {
-          const next = await apiFetch(`${basePath}?page=${pg}&limit=100`);
-          all.push(...(next?.items || []));
-        }
-        return all;
-      };
-      cachedUsers = await fetchUpTo300('/users').catch(() => []);
-      populateUsersDropdown();
-      syncTargetedAudienceUi();
-    } catch {
-      populateUsersDropdown();
-      syncTargetedAudienceUi();
-    }
-  }
-
-  document.getElementById('tnAudience')?.addEventListener('change', syncTargetedAudienceUi);
-
-  document.getElementById('sendTargetedBtn').onclick = async (e) => {
-    const btn = e.currentTarget;
-    try {
-      const aud = document.getElementById('tnAudience').value;
-      const selectedUid = document.getElementById('tnUserSelect')?.value.trim() || '';
-      const selectedCity = document.getElementById('tnCitySelect')?.value.trim() || '';
-      const title = document.getElementById('tnTitle').value.trim();
-      const body = document.getElementById('tnBody').value.trim();
-      if (aud === 'specific_user' && !selectedUid) {
-        showToast('Please select a user.', 'error');
-        return;
-      }
-      if (!title || !body) {
-        showToast('Notification title & body are required.', 'error');
-        return;
-      }
-      btn.disabled = true;
-      const payload =
-        aud === 'specific_user'
-          ? { recipientUid: selectedUid, audience: null, city: null, title, body, sendPush: true }
-          : {
-              recipientUid: null,
-              audience: aud,
-              city: selectedCity || null,
-              title,
-              body,
-              sendPush: true,
-            };
-      const res = await apiFetch('/notifications/send', {
-        method: 'POST',
-        body: JSON.stringify(payload),
-      });
-      const count = Number(res?.sent ?? 0);
-      showToast(
-        count === 1
-          ? 'Notification sent to 1 recipient!'
-          : `Notification sent to ${count} recipients!`,
-        'success'
-      );
-      document.getElementById('tnTitle').value = '';
-      document.getElementById('tnBody').value = '';
-    } catch (err) {
-      showToast(err.message, 'error');
-    } finally {
-      btn.disabled = false;
-    }
-  };
-
   const checkAiHealthBtn = document.getElementById('checkAiHealthBtn');
   const aiHealthResult = document.getElementById('aiHealthResult');
   const toggleDemoReviewsChk = document.getElementById('toggleDemoReviewsChk');
@@ -613,6 +456,5 @@ export function mountSettingsCms({ mountId }) {
 
   loadConfigAndFaqs();
   loadManagedCities();
-  loadTargetedOptions();
   loadAiAndDemoFlags();
 }

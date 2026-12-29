@@ -278,7 +278,7 @@ function renderControlPanel(o) {
 function renderTable() {
   const tbody = document.getElementById('ordersTableBody');
   if (!ordersList.length) {
-    tbody.innerHTML = `<tr><td colspan="6" class="empty-state">No orders found.</td></tr>`;
+    tbody.innerHTML = `<tr><td colspan="5" class="empty-state">No orders found.</td></tr>`;
     return;
   }
   tbody.innerHTML = ordersList
@@ -312,7 +312,6 @@ function renderTable() {
           <div class="sub-line">Escrow: ${formatINR(o.escrowAmount)}</div>
         </td>
         <td>${stageBadge(o.stage)}</td>
-        <td><span class="icon-btn" style="width:28px;height:28px;">···</span></td>
       </tr>
     `)
     .join('');

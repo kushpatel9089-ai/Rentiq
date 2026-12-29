@@ -16,7 +16,7 @@
       flex-wrap: wrap; gap: 10px; margin-bottom: 16px;
     }
     .product-grid {
-      display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px;
+      display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px;
     }
     .product-card {
       background: var(--bg-surface); border: 1px solid var(--border-card);
@@ -35,21 +35,10 @@
       display: flex; align-items: center; justify-content: space-between; gap: 8px;
       padding-top: 6px; border-top: 1px solid var(--border-subtle); flex-wrap: wrap;
     }
-    .rule-box {
-      border-radius: var(--radius-md); padding: 12px 14px; margin-bottom: 10px;
+    @media (max-width: 1180px) {
+      .product-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
     }
-    .rule-box.lavender { background: var(--accent-lavender-soft); border: 1px solid #DEC8FA; }
-    .rule-box.mint { background: var(--accent-mint-soft); border: 1px solid #B7E5C8; }
-    .hero-preview {
-      display: flex; align-items: center; justify-content: space-between; gap: 10px;
-      padding: 10px; border: 1px solid var(--border-subtle); border-radius: var(--radius-sm);
-      margin-bottom: 10px;
-    }
-    .bottom-stats {
-      display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px;
-      padding-top: 12px; border-top: 1px solid var(--border-subtle); margin-top: 14px;
-    }
-    @media (max-width: 960px) {
+    @media (max-width: 720px) {
       .product-grid { grid-template-columns: 1fr; }
     }
   </style>
@@ -63,7 +52,7 @@
       <main class="page-content">
         <div class="cat-pills" id="categoryPills"></div>
 
-        <section class="split-layout">
+        <section>
           <div>
             <div class="toolbar-row">
               <div class="pill-tabs" id="statusFilterTabs">
@@ -83,39 +72,6 @@
             <div class="product-grid" id="productGrid"></div>
             <div class="table-footer" id="listingsFooter" style="margin-top:12px;"></div>
           </div>
-
-          <aside class="card">
-            <div class="card-header" style="margin-bottom:12px;">
-              <h2 class="card-title">Category &amp; Deposit Rules</h2>
-            </div>
-
-            <div id="categoryRulesList">
-              <div class="rule-box lavender"><span class="skeleton-line"></span></div>
-            </div>
-
-            <div style="display:flex;align-items:center;justify-content:space-between;padding:10px 0 14px;">
-              <span style="font-weight:600;font-size:12.5px;">Auto-Hide Below 3.5★</span>
-              <label class="toggle"><input type="checkbox" id="autoHideToggle" checked><span class="toggle-slider"></span></label>
-            </div>
-
-            <div style="border:1px solid var(--border-subtle);border-radius:var(--radius-md);padding:12px;">
-              <div style="font-weight:600;font-size:12.5px;margin-bottom:8px;">Homepage Hero Banner Control</div>
-              <div class="hero-preview">
-                <div>
-                  <div style="font-weight:700;font-size:12px;" id="heroTitlePreview">—</div>
-                  <div style="font-size:11px;color:var(--text-muted);" id="heroSubPreview">Loading...</div>
-                </div>
-                <img id="heroImgPreview" src="../assets/images/products/hero-camera.svg" alt="Hero" width="64" height="40" style="border-radius:6px;object-fit:cover;">
-              </div>
-              <button type="button" class="btn btn-dark btn-block btn-sm" id="updateBannerBtn">Update Banner</button>
-            </div>
-
-            <div class="bottom-stats">
-              <div><div class="product-meta">Total Active:</div><strong class="tabular-nums" id="statTotalActive" style="font-size:15px;">—</strong></div>
-              <div><div class="product-meta">Avg Daily Rate:</div><strong class="tabular-nums" id="statAvgRate" style="font-size:15px;">—</strong></div>
-              <div><div class="product-meta">Global Escrow:</div><strong class="tabular-nums" id="statGlobalEscrow" style="font-size:15px;">—</strong></div>
-            </div>
-          </aside>
         </section>
       </main>
     </div>

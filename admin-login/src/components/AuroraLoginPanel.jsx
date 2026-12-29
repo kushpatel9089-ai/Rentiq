@@ -5,16 +5,13 @@ import {
   checkExistingSession,
   friendlyAuthError,
   isValidEmail,
-  loadRememberedEmail,
   prewarmBackend,
-  requestPasswordReset,
   signInAdmin,
 } from '../services/authService.js';
 import AuroraButton from './AuroraButton.jsx';
 import CarouselScene3D from './CarouselScene3D.jsx';
 import FloatingLabelInput from './FloatingLabelInput.jsx';
 import FloatingStatChips from './FloatingStatChips.jsx';
-import ToggleSwitch from './ToggleSwitch.jsx';
 import WebGLErrorBoundary from './WebGLErrorBoundary.jsx';
 
 export default function AuroraLoginPanel({
@@ -25,9 +22,8 @@ export default function AuroraLoginPanel({
   webglReady,
   onWebGLFail,
 }) {
-  const [email, setEmail] = useState(() => loadRememberedEmail().email);
+  const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
-  const [remember, setRemember] = useState(() => loadRememberedEmail().remember);
   const [showPassword, setShowPassword] = useState(false);
 
   const [emailError, setEmailError] = useState('');
@@ -36,7 +32,6 @@ export default function AuroraLoginPanel({
 
   const [submitStatus, setSubmitStatus] = useState('idle');
   const [loadingLabel, setLoadingLabel] = useState('Signing in...');
-  const [resetBusy, setResetBusy] = useState(false);
   const shakeControls = useAnimationControls();
 
   useEffect(() => {
@@ -92,32 +87,6 @@ export default function AuroraLoginPanel({
     document.getElementById('emailInput')?.focus();
   };
 
-  const handleForgotPassword = async () => {
-    const trimmed = email.trim();
-    setBanner({ message: '', type: 'error' });
-    if (!trimmed || !isValidEmail(trimmed)) {
-      setEmailError('Enter a valid admin email address to receive a reset link.');
-      setBanner({
-        message: 'Please enter your Admin Email above, then click Forgot Password.',
-        type: 'error',
-      });
-      triggerShake();
-      document.getElementById('emailInput')?.focus();
-      return;
-    }
-    setEmailError('');
-    setResetBusy(true);
-    try {
-      const msg = await requestPasswordReset(trimmed);
-      setBanner({ message: msg, type: 'success' });
-    } catch (err) {
-      setBanner({ message: friendlyAuthError(err), type: 'error' });
-      triggerShake();
-    } finally {
-      setResetBusy(false);
-    }
-  };
-
   const handleSubmit = async (e) => {
     e.preventDefault();
     if (submitStatus !== 'idle') return;
@@ -158,7 +127,7 @@ export default function AuroraLoginPanel({
       await signInAdmin({
         email: trimmedEmail,
         password,
-        remember,
+        remember: false,
         onProgress: (msg) => setLoadingLabel(msg),
       });
       setSubmitStatus('success');
@@ -393,25 +362,9 @@ export default function AuroraLoginPanel({
                   }
                 />
 
-                <div className="mb-7 mt-1 flex flex-wrap items-center justify-between gap-3">
-                  <ToggleSwitch
-                    id="rememberMeSwitch"
-                    checked={remember}
-                    onChange={setRemember}
-                    label="Remember Me"
-                  />
-
-                  <button
-                    type="button"
-                    onClick={handleForgotPassword}
-                    disabled={resetBusy}
-                    className="focus-ring-aurora rounded px-1 py-0.5 text-[12.5px] font-semibold text-blue-600 transition-colors hover:text-violet-600 hover:underline disabled:cursor-not-allowed disabled:opacity-60 md:text-[#22D3EE] md:hover:text-[#C6F432]"
-                  >
-                    {resetBusy ? 'Sending link...' : 'Forgot Password?'}
-                  </button>
+                <div className="mt-5">
+                  <AuroraButton status={submitStatus} label={loadingLabel} />
                 </div>
-
-                <AuroraButton status={submitStatus} label={loadingLabel} />
               </form>
 
               <div className="mt-7 flex items-center justify-center gap-1.5 text-center text-[11.5px] text-slate-500 md:justify-start md:text-[#A8B3CF]/85">
