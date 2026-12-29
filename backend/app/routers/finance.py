@@ -1,5 +1,6 @@
 import csv
 import io
+from datetime import datetime, timedelta, timezone
 from typing import Any, Dict, List, Optional, Tuple
 from fastapi import APIRouter, Depends, HTTPException, Query
 from fastapi.responses import StreamingResponse
@@ -7,7 +8,7 @@ from fastapi.responses import StreamingResponse
 from app.core.firebase import get_db
 from app.core.security import require_roles, verify_admin_token
 from app.models.schemas import FinancialRulesUpdate, TransactionActionRequest
-from app.services.store import filter_by_month, now_iso, paginate_items, store
+from app.services.store import IST, filter_by_month, now_iso, paginate_items, store
 
 router = APIRouter(prefix="/finance", tags=["Finance & Escrow"])
 
@@ -163,6 +164,65 @@ def _approve_payout_doc(
     return updated, ""
 
 
+def _compute_next_batch_label(now_dt: Optional[datetime] = None) -> str:
+    """Compute next upcoming 15th-of-month 10:00 AM IST disbursement schedule dynamically."""
+    now_ist = (now_dt or datetime.now(timezone.utc)).astimezone(IST)
+    target = datetime(now_ist.year, now_ist.month, 15, 10, 0, 0, tzinfo=IST)
+    if now_ist >= target:
+        year = now_ist.year + (1 if now_ist.month == 12 else 0)
+        month = 1 if now_ist.month == 12 else now_ist.month + 1
+        target = datetime(year, month, 15, 10, 0, 0, tzinfo=IST)
+    days_left = max(0, (target.date() - now_ist.date()).days)
+    suffix = "today" if days_left == 0 else (f"in 1 day" if days_left == 1 else f"in {days_left} days")
+    return f"Next batch: {target.strftime('%d %b %Y, %I:%M %p')} IST ({suffix})"
+
+
+def auto_release_due_deposits() -> Dict[str, Any]:
+    """Release eligible user deposit holds 24h after booking return completion when enabled."""
+    settings_doc = store.get_doc("settings", "global") or {}
+    rules = settings_doc.get("financialRules") or {}
+    if not bool(rules.get("autoReleaseDeposit24h", True)):
+        return {"enabled": False, "released": 0}
+
+    cutoff = datetime.now(timezone.utc) - timedelta(hours=24)
+    bookings_by_code = {
+        str(b.get("orderCode") or "").strip(): b
+        for b in store.list_collection("bookings")
+        if b.get("orderCode")
+    }
+    released = 0
+    now = now_iso()
+    for tx in store.list_collection("transactions"):
+        if tx.get("type") != "user_refund" or str(tx.get("status", "")).lower() not in ("held", "pending", "approved"):
+            continue
+        order_ref = str(tx.get("orderCode") or "").replace("Order ", "").strip()
+        booking = bookings_by_code.get(order_ref)
+        if not booking or str(booking.get("stage", "")).lower() not in ("completed", "returned"):
+            continue
+        done_raw = str(booking.get("returnedAt") or booking.get("completedAt") or booking.get("updatedAt") or "")
+        if not done_raw or "T" not in done_raw:
+            continue
+        try:
+            done_dt = datetime.fromisoformat(done_raw.replace("Z", "+00:00"))
+            if done_dt.tzinfo is None:
+                done_dt = done_dt.replace(tzinfo=timezone.utc)
+        except ValueError:
+            continue
+        if done_dt <= cutoff:
+            store.update_doc("transactions", str(tx["id"]), {"status": "released", "autoReleasedAt": now, "updatedAt": now})
+            store.add_audit(
+                f"Auto-released deposit {tx.get('refCode', tx['id'])} after 24h post-return",
+                admin_id="system_auto_release",
+                action="deposit_auto_release",
+                collection="transactions",
+                doc_id=str(tx["id"]),
+                previous_status=str(tx.get("status", "")),
+                new_status="released",
+            )
+            released += 1
+    return {"enabled": True, "released": released}
+
+
 @router.get("/summary")
 def get_finance_summary(
     month: str = Query(default="all"),
@@ -210,13 +270,15 @@ def get_finance_summary(
             "awaitingRefunds": awaiting_refunds,
         },
         "rules": rules,
-        "nextBatch": settings_doc.get("nextBatchSchedule", "Auto-scheduled 15th of month, 10:00 AM IST"),
+        "nextBatch": _compute_next_batch_label(),
     }
 
 
 @router.get("/pending-batch")
 def get_pending_payout_batch(_admin: Dict = Depends(verify_admin_token)):
     """Return pending provider payouts with payment verification checks and history."""
+    settings_doc = store.get_doc("settings", "global") or {}
+    instant_threshold = int((settings_doc.get("financialRules") or {}).get("instantPayoutThreshold", 50000) or 0)
     cols = store.list_collections_parallel(["payouts", "transactions", "bookings", "payments"])
     source_col, source_items = _resolve_payout_source(cols)
     bookings_by_id, bookings_by_code, payments_by_booking = _build_payout_lookups(cols)
@@ -245,6 +307,7 @@ def get_pending_payout_batch(_admin: Dict = Depends(verify_admin_token)):
             "bookingStatus": booking_status,
             "paymentStatus": payment_status,
             "eligible": eligible,
+            "eligibleForInstantPayout": bool(eligible and amt <= instant_threshold),
             "blockReason": block_reason,
             "approvedBy": item.get("approvedBy", ""),
             "approvedAt": item.get("approvedAt", ""),
@@ -416,14 +479,24 @@ def process_batch_payouts(admin: Dict = Depends(require_roles(["finance_ops"])))
 
 
 @router.patch("/rules")
-def update_financial_rules(payload: FinancialRulesUpdate, _admin: Dict = Depends(require_roles(["finance_ops"]))):
+def update_financial_rules(payload: FinancialRulesUpdate, admin: Dict = Depends(require_roles(["finance_ops"]))):
     settings_doc = store.get_doc("settings", "global") or {}
-    rules = dict(settings_doc.get("financialRules", {}))
-    rules.update({k: v for k, v in payload.model_dump().items() if v is not None})
-    store.update_doc("settings", "global", {"financialRules": rules})
+    prev_rules = dict(settings_doc.get("financialRules", {}))
+    rules = dict(prev_rules)
+    changed = {k: v for k, v in payload.model_dump().items() if v is not None}
+    rules.update(changed)
+    store.set_doc("settings", "global", {"financialRules": rules}, merge=True)
     store.sync_public_config()
-    store.add_audit("Updated Global Pricing & Commission Rules")
-    return {"rules": rules}
+    actor = str(admin.get("email") or admin.get("uid") or "admin")
+    store.add_audit(
+        f"{actor} updated Global Pricing & Commission Rules",
+        admin_id=str(admin.get("uid") or actor),
+        action="financial_rules_update",
+        collection="settings",
+        doc_id="global",
+        details={"previous": prev_rules, "updated": rules},
+    )
+    return {"rules": rules, "nextBatch": _compute_next_batch_label()}
 
 
 def _csv_safe(val):

@@ -209,7 +209,7 @@ function renderControlPanel(user) {
     <div class="perm-row"><span>Chat Access</span><label class="toggle"><input type="checkbox" data-perm="chatAccess" ${perms.chatAccess ? 'checked' : ''}><span class="toggle-slider"></span></label></div>
 
     <div style="display:flex;flex-direction:column;gap:8px;margin-top:12px;">
-      <a href="orders.html" class="btn btn-dark btn-block">View Full Rental History →</a>
+      <a href="orders.html?user=${encodeURIComponent(user.id)}&amp;userName=${encodeURIComponent(user.name || '')}" class="btn btn-dark btn-block">View Full Rental History →</a>
       <button type="button" class="btn btn-outline btn-block" id="resetOtpBtn">Force Logout / Revoke Session</button>
       ${isSuspendedOrBanned
         ? `<button type="button" class="btn btn-dark btn-block" id="unsuspendUserBtn">✓ Unsuspend / Unban User</button>`
@@ -370,17 +370,24 @@ function renderControlPanel(user) {
 
   panel.querySelectorAll('input[data-perm]').forEach((input) => {
     input.addEventListener('change', async () => {
-      const updatedPerms = { ...perms, [input.dataset.perm]: input.checked };
+      const nextChecked = input.checked;
+      const permKey = input.dataset.perm;
+      const label = permKey === 'instantCheckout' ? 'Instant Checkout' : 'Chat Access';
+      const updatedPerms = { ...perms, [permKey]: nextChecked };
+      input.disabled = true;
       try {
-        const updated = await apiFetch(`/users/${user.id}`, {
+        const updated = await apiFetch(`/users/${encodeURIComponent(user.id)}`, {
           method: 'PATCH',
           body: JSON.stringify({ permissions: updatedPerms }),
         });
         Object.assign(user, updated);
-        showToast('Permissions updated');
+        Object.assign(perms, updatedPerms);
+        showToast(`${label} ${nextChecked ? 'enabled' : 'disabled'} for ${user.name}`);
       } catch (err) {
-        showToast(err.message, 'error');
-        input.checked = !input.checked;
+        showToast(err.message || `Failed to update ${label}`, 'error');
+        input.checked = !nextChecked;
+      } finally {
+        input.disabled = false;
       }
     });
   });
@@ -424,13 +431,26 @@ function renderControlPanel(user) {
     });
   };
 
-  panel.querySelector('#resetOtpBtn').onclick = async () => {
-    try {
-      await apiFetch(`/users/${user.id}/force-logout`, { method: 'POST' });
-      showToast(`Forced logout & revoked tokens for ${user.name}`);
-    } catch (err) {
-      showToast(err.message, 'error');
-    }
+  panel.querySelector('#resetOtpBtn').onclick = () => {
+    openModal({
+      title: `Force Logout — ${user.name}`,
+      bodyHtml: `
+        <p style="margin-bottom:8px;">Revoke all active login sessions and refresh tokens for <strong>${escapeHtml(user.name)}</strong>?</p>
+        <div class="sub-line">Their current device tokens will be invalidated immediately and they will be required to sign in again.</div>
+      `,
+      confirmLabel: 'Force Logout & Revoke',
+      confirmVariant: 'btn-danger-soft',
+      onConfirm: async () => {
+        try {
+          await apiFetch(`/users/${encodeURIComponent(user.id)}/force-logout`, { method: 'POST' });
+          showToast(`Forced logout & revoked tokens for ${user.name}`);
+          return true;
+        } catch (err) {
+          showToast(err.message || 'Failed to revoke session', 'error');
+          return false;
+        }
+      },
+    });
   };
 
   async function runUserStatusAction(actionPath, patchData, postBody) {

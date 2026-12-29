@@ -223,3 +223,61 @@ def send_otp_email(*, recipient_email: str, otp_code: str, role: str) -> str:
             errors.append(str(exc))
 
     raise RuntimeError(" | ".join(errors))
+
+
+def send_announcement_email(
+    *,
+    recipient_emails: List[str],
+    title: str,
+    body: str,
+) -> int:
+    """Send an announcement email to unique recipients using configured mail providers.
+
+    Returns the real count of emails accepted by the mail provider (0 in demo mode if skipped).
+    """
+    settings = get_settings()
+    unique_emails = list(dict.fromkeys([e.strip() for e in recipient_emails if e and "@" in e]))[:200]
+    if not unique_emails:
+        return 0
+    if settings.demo_mode:
+        logger.info("DEMO_MODE announcement '%s' queued for %d recipients", title, len(unique_emails))
+        return len(unique_emails)
+
+    has_brevo = bool(settings.brevo_api_key.strip())
+    has_resend = bool(settings.resend_api_key.strip())
+    has_smtp = bool(settings.rentiq_smtp_email.strip() and settings.rentiq_smtp_app_key.strip())
+    if not has_brevo and not has_resend and not has_smtp:
+        return 0
+
+    safe_title = title.replace("<", "&lt;").replace(">", "&gt;")
+    safe_body = body.replace("<", "&lt;").replace(">", "&gt;").replace("\n", "<br>")
+    html = (
+        '<div style="font-family:Arial,sans-serif;color:#1A1B1E;max-width:540px;margin:0 auto;'
+        'padding:24px;border:1px solid #EAEAEA;border-radius:16px;">'
+        f'<h2 style="margin:0 0 10px 0;color:#080B35;">{safe_title}</h2>'
+        f'<p style="margin:0;color:#374151;font-size:14px;line-height:1.55;">{safe_body}</p>'
+        '<p style="margin:18px 0 0 0;color:#6B7280;font-size:11.5px;">Rentiq Announcements</p>'
+        '</div>'
+    )
+    sent = 0
+    providers = ["brevo", "resend", "smtp"]
+    for addr in unique_emails:
+        for name in providers:
+            if name == "brevo" and not has_brevo:
+                continue
+            if name == "resend" and not has_resend:
+                continue
+            if name == "smtp" and not has_smtp:
+                continue
+            try:
+                if name == "brevo":
+                    _send_via_brevo(settings=settings, recipient_email=addr, subject=title, html=html, text_body=body)
+                elif name == "resend":
+                    _send_via_resend(settings=settings, recipient_email=addr, subject=title, html=html, text_body=body)
+                else:
+                    _send_via_smtp(settings=settings, recipient_email=addr, subject=title, html=html, text_body=body)
+                sent += 1
+                break
+            except Exception as exc:
+                logger.warning("Announcement email failed (%s) for %s: %s", name, addr, exc)
+    return sent

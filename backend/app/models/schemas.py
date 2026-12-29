@@ -198,10 +198,10 @@ class TransactionActionRequest(BaseModel):
 class FinancialRulesUpdate(BaseModel):
     defaultCommission: Optional[int] = Field(default=None, ge=0, le=50)
     userServiceFee: Optional[int] = Field(default=None, ge=0, le=30)
-    latePenaltyPerDay: Optional[int] = Field(default=None, ge=0)
+    latePenaltyPerDay: Optional[int] = Field(default=None, ge=0, le=999999)
     gstRate: Optional[int] = Field(default=None, ge=0, le=30)
     autoReleaseDeposit24h: Optional[bool] = None
-    instantPayoutThreshold: Optional[int] = Field(default=None, ge=0)
+    instantPayoutThreshold: Optional[int] = Field(default=None, ge=0, le=999999)
 
 
 class DisputeResolveRequest(BaseModel):

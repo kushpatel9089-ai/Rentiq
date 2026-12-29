@@ -223,13 +223,17 @@ async function loadSummary({ skipCache = false, silent = false } = {}) {
 
     const actionsEl = document.getElementById('pendingActionsList');
     const pendingList = data.pendingActions || [];
+    const totalPendingCount = pendingList.reduce((acc, act) => acc + Number(act.count || 0), 0);
     if (!pendingList.length) {
       actionsEl.innerHTML = `<div class="empty-state" style="padding:18px 8px;">All caught up — no pending admin actions.</div>`;
     } else {
-      actionsEl.innerHTML = pendingList
+      const bannerHtml = totalPendingCount === 0
+        ? `<div class="sub-line" style="padding:4px 2px 8px;color:var(--accent-mint-text);font-weight:600;">All caught up — no pending admin actions right now.</div>`
+        : '';
+      actionsEl.innerHTML = bannerHtml + pendingList
         .map(
           (act) => `
-          <div class="action-row" data-action-id="${escapeHtml(act.id || '')}">
+          <div class="action-row" data-action-id="${escapeHtml(act.id || '')}" data-count="${Number(act.count || 0)}">
             <span>${escapeHtml(act.label)}</span>
             <a href="${escapeHtml(act.route)}" class="btn btn-sm ${act.variant === 'dark' ? 'btn-dark' : 'btn-outline'}">${escapeHtml(act.cta)}</a>
           </div>`
@@ -505,11 +509,19 @@ document.getElementById('activityTabs').addEventListener('click', (e) => {
   loadActivity();
 });
 
-loadSummary();
+loadSummary({ skipCache: true });
 loadActivity();
 initRealtimeRecentOrders();
+window.addEventListener('pageshow', (e) => {
+  if (e.persisted) loadSummary({ skipCache: true, silent: true });
+});
+document.addEventListener('visibilitychange', () => {
+  if (document.visibilityState === 'visible' && !isModalOpen()) {
+    loadSummary({ skipCache: true, silent: true });
+  }
+});
 summarySyncTimer = setInterval(() => {
   if (document.visibilityState === 'visible' && !isModalOpen()) {
-    loadSummary({ silent: true });
+    loadSummary({ skipCache: true, silent: true });
   }
 }, 5000);

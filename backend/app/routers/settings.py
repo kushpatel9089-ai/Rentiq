@@ -1,4 +1,5 @@
-from typing import Any, Dict
+from datetime import datetime, timedelta, timezone
+from typing import Any, Dict, List, Tuple
 from fastapi import APIRouter, Body, Depends, HTTPException
 
 from app.core.config import get_settings
@@ -12,6 +13,7 @@ from app.models.schemas import (
     PlatformControlsUpdate,
     PromoCreate,
 )
+from app.services.mailer import send_announcement_email
 from app.services.notifications_service import (
     DEFAULT_NOTIFICATION_TEMPLATES,
     load_notification_templates,
@@ -271,68 +273,223 @@ def delete_promo(promo_id: str, admin: Dict = Depends(require_roles(["super_admi
     return {"deleted": True, "id": promo_id}
 
 
-@router.post("/notifications/broadcast")
-def send_broadcast(payload: BroadcastRequest, _admin: Dict = Depends(require_roles(["support_lead", "kyc_officer"]))):
-    settings = get_settings()
-    notif = store.create_doc("notifications", {
-        **payload.model_dump(),
-        "type": "broadcast",
-        "read": False,
-        "status": "scheduled" if payload.scheduleAt else "sent",
-    })
+def _record_matches_city(record: Dict[str, Any], target_city: str) -> bool:
+    want = target_city.strip().lower()
+    if not want:
+        return False
+    for key in ("city", "pickupZone", "ownerLocation"):
+        val = str(record.get(key) or "").strip().lower()
+        if val and val == want:
+            return True
+    return False
 
-    # Send FCM topic push (and device tokens if stored) when running with live Firebase
-    if not settings.demo_mode and payload.channels.get("push") and not payload.scheduleAt:
+
+def _collect_broadcast_targets(audience: str, city: str) -> Tuple[List[str], List[str], int]:
+    """Return (fcm_tokens, emails, recipient_count) scoped strictly to the selected audience/city."""
+    tokens: List[str] = []
+    emails: List[str] = []
+    recipient_ids: set[str] = set()
+
+    def _absorb(rec: Dict[str, Any]) -> None:
+        rid = str(rec.get("id") or rec.get("uid") or "").strip()
+        if rid:
+            recipient_ids.add(rid)
+        fcm_list = rec.get("fcmTokens") or []
+        if isinstance(fcm_list, list):
+            tokens.extend([t for t in fcm_list if isinstance(t, str) and t])
+        tok = rec.get("fcmToken") or rec.get("deviceToken")
+        if isinstance(tok, str) and tok:
+            tokens.append(tok)
+        em = str(rec.get("email") or "").strip()
+        if em and "@" in em:
+            emails.append(em)
+
+    if audience in ("all_users", "both", "city"):
+        for u in store.list_collection("users"):
+            if str(u.get("status", "active")).lower() in ("suspended", "banned"):
+                continue
+            if audience == "city" and not _record_matches_city(u, city):
+                continue
+            _absorb(u)
+
+    if audience in ("all_providers", "both", "city"):
+        for p in store.list_collection("providers"):
+            if str(p.get("status", "active")).lower() in ("suspended", "banned"):
+                continue
+            if audience == "city" and not _record_matches_city(p, city):
+                continue
+            _absorb(p)
+
+    return list(dict.fromkeys(tokens))[:500], list(dict.fromkeys(emails))[:200], len(recipient_ids)
+
+
+def _deliver_broadcast(payload_dict: Dict[str, Any], notif_id: str) -> Dict[str, int]:
+    """Execute actual FCM + email delivery for a broadcast record (never fakes counts)."""
+    settings = get_settings()
+    audience = str(payload_dict.get("audience") or "all_users")
+    city = str(payload_dict.get("city") or "").strip()
+    title = str(payload_dict.get("title") or "")
+    body = str(payload_dict.get("body") or "")
+    channels = payload_dict.get("channels") or {}
+    push_on = bool(channels.get("push", False))
+    email_on = bool(channels.get("email", False))
+
+    tokens, emails, recipient_count = _collect_broadcast_targets(audience, city)
+    push_sent = 0
+    email_sent = 0
+
+    if push_on and not settings.demo_mode:
         messaging = get_messaging()
-        topics = (
-            ["all_users", "all_providers"]
-            if payload.audience == "both"
-            else (["all_providers"] if payload.audience == "all_providers" else ["all_users"])
-        )
+        # Only send global topics when targeting an entire cohort (never for city-scoped broadcasts).
+        topics: List[str] = []
+        if audience == "both":
+            topics = ["all_users", "all_providers"]
+        elif audience == "all_providers":
+            topics = ["all_providers"]
+        elif audience == "all_users":
+            topics = ["all_users"]
         for topic in topics:
             try:
-                msg = messaging.Message(
-                    notification=messaging.Notification(title=payload.title, body=payload.body),
-                    data={"type": "broadcast", "audience": payload.audience, "notifId": notif["id"]},
-                    topic=topic,
+                messaging.send(
+                    messaging.Message(
+                        notification=messaging.Notification(title=title, body=body),
+                        data={"type": "broadcast", "audience": audience, "notifId": notif_id},
+                        topic=topic,
+                    )
                 )
-                messaging.send(msg)
             except Exception:
                 pass
-
-        # Also send to stored fcmToken fields on users/providers for apps not subscribed to topics
-        try:
-            tokens = []
-            if payload.audience in ("all_users", "both", "city"):
-                for u in store.list_collection("users"):
-                    if payload.audience == "city" and payload.city and payload.city.lower() not in str(u.get("city", "")).lower():
-                        continue
-                    fcm_list = u.get("fcmTokens") or []
-                    if isinstance(fcm_list, list):
-                        tokens.extend([t for t in fcm_list if isinstance(t, str) and t])
-                    tok = u.get("fcmToken") or u.get("deviceToken")
-                    if tok:
-                        tokens.append(tok)
-            if payload.audience in ("all_providers", "both"):
-                for p in store.list_collection("providers"):
-                    fcm_list = p.get("fcmTokens") or []
-                    if isinstance(fcm_list, list):
-                        tokens.extend([t for t in fcm_list if isinstance(t, str) and t])
-                    tok = p.get("fcmToken") or p.get("deviceToken")
-                    if tok:
-                        tokens.append(tok)
-            unique_tokens = list(dict.fromkeys(tokens))[:500]
-            if unique_tokens:
+        if tokens:
+            try:
                 multi = messaging.MulticastMessage(
-                    notification=messaging.Notification(title=payload.title, body=payload.body),
-                    data={"type": "broadcast", "audience": payload.audience, "notifId": notif["id"]},
-                    tokens=unique_tokens,
+                    notification=messaging.Notification(title=title, body=body),
+                    data={"type": "broadcast", "audience": audience, "city": city, "notifId": notif_id},
+                    tokens=tokens,
                 )
-                messaging.send_each_for_multicast(multi)
-        except Exception:
-            pass
+                resp = messaging.send_each_for_multicast(multi)
+                push_sent = int(getattr(resp, "success_count", len(tokens)))
+            except Exception:
+                push_sent = 0
+    elif push_on and settings.demo_mode:
+        push_sent = len(tokens) or recipient_count
 
-    store.add_audit(f"Broadcast '{payload.title}' ({notif['status']})")
+    if email_on and emails:
+        email_sent = send_announcement_email(recipient_emails=emails, title=title, body=body)
+
+    return {
+        "recipientCount": recipient_count,
+        "pushSent": push_sent,
+        "emailEligible": len(emails),
+        "emailSent": email_sent,
+    }
+
+
+def dispatch_due_scheduled_broadcasts() -> Dict[str, int]:
+    """Send any scheduled broadcasts whose scheduleAt timestamp has arrived."""
+    now_dt = datetime.now(timezone.utc)
+    sent_count = 0
+    checked = 0
+    for item in store.list_collection("notifications"):
+        if item.get("type") != "broadcast" or item.get("status") != "scheduled":
+            continue
+        sched_raw = str(item.get("scheduleAt") or "").strip()
+        if not sched_raw:
+            continue
+        checked += 1
+        try:
+            sched_dt = datetime.fromisoformat(sched_raw.replace("Z", "+00:00"))
+            if sched_dt.tzinfo is None:
+                sched_dt = sched_dt.replace(tzinfo=timezone.utc)
+        except ValueError:
+            continue
+        if sched_dt <= now_dt:
+            stats = _deliver_broadcast(item, str(item["id"]))
+            store.update_doc(
+                "notifications",
+                str(item["id"]),
+                {**stats, "status": "sent", "sentAt": now_iso()},
+            )
+            store.add_audit(f"Scheduled broadcast '{item.get('title', '')}' dispatched ({stats['recipientCount']} targets)")
+            sent_count += 1
+    return {"checked": checked, "dispatched": sent_count}
+
+
+@router.post("/notifications/broadcast")
+def send_broadcast(payload: BroadcastRequest, admin: Dict = Depends(require_roles(["support_lead", "kyc_officer"]))):
+    push_on = bool(payload.channels.get("push", False))
+    email_on = bool(payload.channels.get("email", False))
+    if not push_on and not email_on:
+        raise HTTPException(status_code=400, detail="Select at least one channel (App Push or Email Newsletter).")
+
+    city_clean = str(payload.city or "").strip() if payload.audience == "city" else ""
+    if payload.audience == "city" and not city_clean:
+        raise HTTPException(status_code=400, detail="Target city is required when targeting a specific city.")
+
+    schedule_at = str(payload.scheduleAt or "").strip() or None
+    if schedule_at:
+        try:
+            sched_dt = datetime.fromisoformat(schedule_at.replace("Z", "+00:00"))
+            if sched_dt.tzinfo is None:
+                sched_dt = sched_dt.replace(tzinfo=timezone.utc)
+        except ValueError as exc:
+            raise HTTPException(status_code=400, detail="Invalid scheduleAt timestamp.") from exc
+        if sched_dt <= datetime.now(timezone.utc) + timedelta(seconds=30):
+            raise HTTPException(status_code=400, detail="Scheduled time must be at least 1 minute in the future.")
+        schedule_at = sched_dt.isoformat()
+
+    # Guard against accidental duplicate submissions within 60 seconds.
+    cutoff = datetime.now(timezone.utc) - timedelta(seconds=60)
+    for existing in store.list_collection("notifications"):
+        if existing.get("type") != "broadcast":
+            continue
+        if (
+            str(existing.get("audience") or "") == payload.audience
+            and str(existing.get("city") or "").strip().lower() == city_clean.lower()
+            and str(existing.get("title") or "").strip() == payload.title.strip()
+            and str(existing.get("body") or "").strip() == payload.body.strip()
+            and str(existing.get("scheduleAt") or "") == str(schedule_at or "")
+        ):
+            try:
+                created_dt = datetime.fromisoformat(str(existing.get("createdAt") or "").replace("Z", "+00:00"))
+                if created_dt.tzinfo is None:
+                    created_dt = created_dt.replace(tzinfo=timezone.utc)
+                if created_dt >= cutoff:
+                    raise HTTPException(status_code=409, detail="Identical broadcast was already submitted less than 60 seconds ago.")
+            except ValueError:
+                pass
+
+    data = {
+        "audience": payload.audience,
+        "city": city_clean,
+        "title": payload.title.strip(),
+        "body": payload.body.strip(),
+        "channels": {"push": push_on, "sms": False, "email": email_on},
+        "scheduleAt": schedule_at,
+        "type": "broadcast",
+        "read": False,
+        "status": "scheduled" if schedule_at else "sent",
+        "sentBy": str(admin.get("email") or admin.get("uid") or "admin"),
+    }
+    notif = store.create_doc("notifications", data)
+
+    stats = {"recipientCount": 0, "pushSent": 0, "emailEligible": 0, "emailSent": 0}
+    if not schedule_at:
+        stats = _deliver_broadcast(data, notif["id"])
+        notif = store.update_doc("notifications", notif["id"], {**stats, "sentAt": now_iso()}) or {**notif, **stats}
+    else:
+        _, emails, recipient_count = _collect_broadcast_targets(payload.audience, city_clean)
+        stats["recipientCount"] = recipient_count
+        stats["emailEligible"] = len(emails)
+        notif = store.update_doc("notifications", notif["id"], stats) or {**notif, **stats}
+
+    store.add_audit(
+        f"{data['sentBy']} broadcast '{data['title']}' ({notif['status']}, {stats['recipientCount']} targets)",
+        admin_id=str(admin.get("uid") or data["sentBy"]),
+        action="broadcast_schedule" if schedule_at else "broadcast_send",
+        collection="notifications",
+        doc_id=notif["id"],
+        new_status=notif["status"],
+    )
     return notif
 
 

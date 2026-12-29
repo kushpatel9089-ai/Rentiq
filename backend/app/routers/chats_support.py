@@ -15,6 +15,9 @@ router = APIRouter(tags=["Chats & Support"])
 def start_or_get_chat(payload: ChatStartRequest, user: Dict = Depends(verify_user_token)):
     """Create or fetch a participant-scoped conversation thread between renter and provider."""
     uid = user["uid"]
+    user_doc = store.get_doc("users", uid) or {}
+    if user_doc.get("status") in ("suspended", "banned") or (user_doc.get("permissions") or {}).get("chatAccess") is False:
+        raise HTTPException(status_code=403, detail="Chat access is restricted for your account.")
     prod_key = payload.productId or "general"
     chat_id = f"{uid}_{payload.providerId}_{prod_key}"
 
@@ -22,7 +25,6 @@ def start_or_get_chat(payload: ChatStartRequest, user: Dict = Depends(verify_use
     if existing:
         return existing
 
-    user_doc = store.get_doc("users", uid) or {}
     provider_doc = store.get_doc("providers", payload.providerId) or {}
     now = now_iso()
     chat_doc = store.create_doc(

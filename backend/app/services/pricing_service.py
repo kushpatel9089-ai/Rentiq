@@ -132,6 +132,7 @@ def calculate_booking_quote(
     quantity: int,
     gst_rate_pct: float = 18.0,
     commission_pct: float = 12.0,
+    user_service_fee_pct: float = 0.0,
     promo: Optional[Dict[str, Any]] = None,
 ) -> Dict[str, Any]:
     """Authoritative server-side rental quote and escrow split computation.
@@ -188,7 +189,8 @@ def calculate_booking_quote(
     tax_amount = subtotal_after_discount - base_rent
 
     escrow_amount = unit_deposit * quantity
-    total_amount = subtotal_after_discount + escrow_amount + delivery_fee
+    service_fee = round(subtotal_after_discount * (max(0.0, float(user_service_fee_pct)) / 100.0))
+    total_amount = subtotal_after_discount + service_fee + escrow_amount + delivery_fee
 
     platform_commission = round(subtotal_after_discount * (max(0.0, float(commission_pct)) / 100.0))
     net_provider_payout = max(0, subtotal_after_discount - platform_commission)
@@ -205,6 +207,8 @@ def calculate_booking_quote(
         "baseRent": base_rent,
         "gstRate": gst_rate_pct,
         "taxAmount": tax_amount,
+        "serviceFeeRate": user_service_fee_pct,
+        "serviceFee": service_fee,
         "deliveryFee": delivery_fee,
         "escrowAmount": escrow_amount,
         "totalAmount": total_amount,
@@ -214,6 +218,8 @@ def calculate_booking_quote(
         "priceBreakdown": {
             "rent": rental_total,
             "baseRent": base_rent,
+            "serviceFee": service_fee,
+            "serviceFeeRate": user_service_fee_pct,
             "deposit": escrow_amount,
             "delivery": delivery_fee,
             "taxes": tax_amount,

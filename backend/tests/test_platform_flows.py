@@ -135,7 +135,8 @@ def test_booking_transaction_double_booking_and_settlement():
     )
     assert b1.status_code == 201
     bid = b1.json()["id"]
-    assert b1.json()["totalAmount"] == 7000
+    # 3000 rental + 3% default userServiceFee (90) + 4000 escrow = 7090
+    assert b1.json()["totalAmount"] == 7090
 
     # Overlapping double booking rejected (409)
     b2 = client.post(
@@ -1098,6 +1099,152 @@ def test_global_phone_price_and_city_validation():
     # Delete city cleans up
     r_del = client.delete(f"/api/v1/admin/cities/{cid}", headers=ADMIN_HEADERS)
     assert r_del.status_code == 200
+
+
+def test_broadcast_validation_city_and_scheduler():
+    # 1) Neither channel selected -> 400
+    r_no_ch = client.post(
+        "/api/v1/notifications/broadcast",
+        headers=ADMIN_HEADERS,
+        json={"audience": "all_users", "title": "No Chan", "body": "Testing validation", "channels": {"push": False, "email": False}},
+    )
+    assert r_no_ch.status_code == 400
+
+    # 2) Specific city missing city name -> 400
+    r_no_city = client.post(
+        "/api/v1/notifications/broadcast",
+        headers=ADMIN_HEADERS,
+        json={"audience": "city", "city": "", "title": "City Test", "body": "Missing city", "channels": {"push": True, "email": False}},
+    )
+    assert r_no_city.status_code == 400
+
+    # 3) Past schedule time -> 400
+    past_iso = (datetime.now(timezone.utc) - timedelta(minutes=10)).isoformat()
+    r_past = client.post(
+        "/api/v1/notifications/broadcast",
+        headers=ADMIN_HEADERS,
+        json={"audience": "all_users", "title": "Past", "body": "Should fail", "channels": {"push": True}, "scheduleAt": past_iso},
+    )
+    assert r_past.status_code == 400
+
+    # 4) Valid immediate broadcast succeeds & duplicate within 60s -> 409
+    payload = {
+        "audience": "both",
+        "title": "Audit Broadcast Unique",
+        "body": "Testing real broadcast delivery counts.",
+        "channels": {"push": True, "email": True},
+    }
+    r_ok = client.post("/api/v1/notifications/broadcast", headers=ADMIN_HEADERS, json=payload)
+    assert r_ok.status_code == 200
+    assert r_ok.json()["status"] == "sent"
+    assert r_ok.json()["recipientCount"] >= 1
+    assert r_ok.json()["emailSent"] >= 1
+
+    r_dup = client.post("/api/v1/notifications/broadcast", headers=ADMIN_HEADERS, json=payload)
+    assert r_dup.status_code == 409
+
+    # 5) Future scheduled broadcast gets stored & dispatched when due
+    from app.routers.settings import dispatch_due_scheduled_broadcasts
+
+    future_iso = (datetime.now(timezone.utc) + timedelta(minutes=5)).isoformat()
+    r_sched = client.post(
+        "/api/v1/notifications/broadcast",
+        headers=ADMIN_HEADERS,
+        json={"audience": "city", "city": "Ahmedabad", "title": "Scheduled City Note", "body": "Hello Ahmedabad", "channels": {"push": True, "email": True}, "scheduleAt": future_iso},
+    )
+    assert r_sched.status_code == 200
+    sid = r_sched.json()["id"]
+    assert r_sched.json()["status"] == "scheduled"
+    store.update_doc("notifications", sid, {"scheduleAt": past_iso})
+    res_tick = dispatch_due_scheduled_broadcasts()
+    assert res_tick["dispatched"] >= 1
+    assert store.get_doc("notifications", sid)["status"] == "sent"
+
+
+def test_financial_rules_service_fee_and_user_permissions():
+    orig_settings = store.get_doc("settings", "global")
+    orig_user = store.get_doc("users", "USR-90412")
+    try:
+        # 1) Invalid negative/over-limit financial rules rejected (422)
+        assert client.patch("/api/v1/finance/rules", headers=ADMIN_HEADERS, json={"defaultCommission": 55}).status_code == 422
+        assert client.patch("/api/v1/finance/rules", headers=ADMIN_HEADERS, json={"userServiceFee": -1}).status_code == 422
+        assert client.patch("/api/v1/finance/rules", headers=ADMIN_HEADERS, json={"gstRate": 35}).status_code == 422
+        assert client.patch("/api/v1/finance/rules", headers=ADMIN_HEADERS, json={"latePenaltyPerDay": 1000000}).status_code == 422
+
+        # 2) Valid financial rules save & compute dynamic nextBatch + serviceFee in quote
+        r_rules = client.patch(
+            "/api/v1/finance/rules",
+            headers=ADMIN_HEADERS,
+            json={"defaultCommission": 10, "userServiceFee": 5, "gstRate": 18, "latePenaltyPerDay": 400, "autoReleaseDeposit24h": True, "instantPayoutThreshold": 25000},
+        )
+        assert r_rules.status_code == 200
+        assert "IST" in r_rules.json()["nextBatch"]
+        assert "Next batch:" in r_rules.json()["nextBatch"]
+
+        # Verify quote uses 5% userServiceFee
+        q = calculate_booking_quote(
+            product={"pricePerDay": 1000, "depositAmount": 2000},
+            plan_type="days",
+            start_date_iso="2027-02-01",
+            end_date_iso="2027-02-03",
+            quantity=1,
+            gst_rate_pct=18,
+            commission_pct=10,
+            user_service_fee_pct=5,
+        )
+        assert q["subtotal"] == 2000
+        assert q["serviceFee"] == 100
+        assert q["totalAmount"] == 4100
+
+        # 3) Chat access disabled -> 403 on POST /chats/start
+        client.patch(
+            "/api/v1/users/USR-90412",
+            headers=ADMIN_HEADERS,
+            json={"permissions": {"chatAccess": False, "instantCheckout": False}},
+        )
+        r_chat = client.post("/api/v1/chats/start", headers=USER_HEADERS, json={"providerId": "PRV-001"})
+        assert r_chat.status_code == 403
+
+        # 4) Instant checkout disabled -> booking starts as 'requested' instead of 'confirmed'
+        prods = store.list_collection("products")
+        live_prod = next(p for p in prods if p.get("status") == "live")
+        r_bk = client.post(
+            "/api/v1/bookings",
+            headers=USER_HEADERS,
+            json={
+                "productId": live_prod["id"],
+                "planType": "days",
+                "startDate": "2027-05-10",
+                "endDate": "2027-05-12",
+                "quantity": 1,
+                "paymentMethod": "upi",
+                "addressSnapshot": {"name": "Farhan", "city": "Ahmedabad"},
+            },
+        )
+        assert r_bk.status_code == 201
+        assert r_bk.json()["stage"] == "requested"
+
+        # 5) GET /bookings?userId= filters strictly to that user
+        r_hist = client.get("/api/v1/bookings?userId=USR-90412", headers=ADMIN_HEADERS)
+        assert r_hist.status_code == 200
+        assert all(b.get("userId") == "USR-90412" for b in r_hist.json()["items"])
+
+        # 6) Auto-release deposit after 24h post-return
+        from app.routers.finance import auto_release_due_deposits
+
+        old_done = (datetime.now(timezone.utc) - timedelta(hours=30)).isoformat()
+        bk_code = f"#AUTOTEST-{os.getpid()}"
+        store.create_doc("bookings", {"orderCode": bk_code, "stage": "completed", "completedAt": old_done})
+        tx = store.create_doc("transactions", {"refCode": "#TX-AR", "type": "user_refund", "orderCode": f"Order {bk_code}", "netAmount": 1000, "status": "held"})
+        ar = auto_release_due_deposits()
+        assert ar["released"] >= 1
+        assert store.get_doc("transactions", tx["id"])["status"] == "released"
+    finally:
+        if orig_settings:
+            store.set_doc("settings", "global", orig_settings, merge=False)
+        if orig_user:
+            store.set_doc("users", "USR-90412", orig_user, merge=False)
+
 
 
 

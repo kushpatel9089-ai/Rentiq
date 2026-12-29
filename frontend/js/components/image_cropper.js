@@ -116,7 +116,7 @@ export function openImageCropper({
             </div>
             <div style="display:flex;align-items:center;gap:10px;margin-top:10px;">
               <span style="font-size:12px;color:#4D4E52;font-weight:600;">Zoom</span>
-              <input id="rcZoom" type="range" min="1" max="3.5" step="0.02" value="1" style="flex:1;accent-color:#1945E6;">
+              <input id="rcZoom" type="range" min="0.5" max="3.5" step="0.02" value="1" style="flex:1;accent-color:#1945E6;">
               <span id="rcZoomVal" style="font-size:12px;font-weight:700;color:#041034;min-width:36px;text-align:right;">1.0×</span>
             </div>
           </div>
@@ -288,7 +288,7 @@ export function openImageCropper({
 
     canvas.addEventListener('wheel', (e) => {
       e.preventDefault();
-      zoom = Math.max(1, Math.min(3.5, zoom - e.deltaY * 0.0015));
+      zoom = Math.max(0.5, Math.min(3.5, zoom - e.deltaY * 0.0015));
       zoomInput.value = String(zoom.toFixed(2));
       zoomLabel.textContent = `${zoom.toFixed(1)}×`;
       renderAll();

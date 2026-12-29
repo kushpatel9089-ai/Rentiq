@@ -97,15 +97,15 @@
 
           <aside class="card">
             <h2 class="card-title" style="margin-bottom:14px;">Global Pricing &amp; Commission Rules</h2>
-            <div class="rule-row"><span>Default Platform Commission</span><input class="form-control rule-input tabular-nums" id="ruleComm" type="number" value="12"></div>
-            <div class="rule-row"><span>User Service Fee (%)</span><input class="form-control rule-input tabular-nums" id="ruleFee" type="number" value="3"></div>
-            <div class="rule-row"><span>Late Return Penalty (₹/day)</span><input class="form-control rule-input tabular-nums" id="rulePenalty" type="number" value="500"></div>
-            <div class="rule-row"><span>GST Rate (%)</span><input class="form-control rule-input tabular-nums" id="ruleGst" type="number" value="18"></div>
+            <div class="rule-row"><span>Default Platform Commission (%)</span><input class="form-control rule-input tabular-nums" id="ruleComm" type="number" min="0" max="50" step="1" value="12"></div>
+            <div class="rule-row"><span>User Service Fee (%)</span><input class="form-control rule-input tabular-nums" id="ruleFee" type="number" min="0" max="30" step="1" value="3"></div>
+            <div class="rule-row"><span>Late Return Penalty (₹/day)</span><input class="form-control rule-input tabular-nums" id="rulePenalty" type="number" min="0" max="999999" step="1" value="500"></div>
+            <div class="rule-row"><span>GST Rate (%)</span><input class="form-control rule-input tabular-nums" id="ruleGst" type="number" min="0" max="30" step="1" value="18"></div>
             <div class="rule-row">
               <span>Auto-Release Deposit after 24h</span>
               <label class="toggle"><input type="checkbox" id="ruleAutoRel" checked><span class="toggle-slider"></span></label>
             </div>
-            <div class="rule-row"><span>Instant Payout Threshold (₹)</span><input class="form-control rule-input tabular-nums" id="ruleThresh" type="number" value="50000"></div>
+            <div class="rule-row"><span>Instant Payout Threshold (₹)</span><input class="form-control rule-input tabular-nums" id="ruleThresh" type="number" min="0" max="999999" step="1" value="50000"></div>
 
             <button type="button" class="btn btn-dark btn-block" id="updateRulesBtn" style="margin-top:8px;">Update Financial Rules →</button>
 

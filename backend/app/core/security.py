@@ -68,11 +68,11 @@ def verify_user_token(
 
     id_token = authorization.split(" ", 1)[1].strip()
     try:
-        decoded = get_auth().verify_id_token(id_token)
+        decoded = get_auth().verify_id_token(id_token, check_revoked=True)
     except Exception as exc:
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
-            detail=f"Invalid or expired Firebase ID token: {exc}",
+            detail=f"Invalid, revoked, or expired Firebase ID token: {exc}",
         ) from exc
 
     return decoded

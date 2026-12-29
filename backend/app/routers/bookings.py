@@ -134,13 +134,14 @@ def _find_promo(promo_code: str | None) -> Dict[str, Any] | None:
     return None
 
 
-def _get_pricing_rules(provider_id: str) -> tuple[float, float]:
+def _get_pricing_rules(provider_id: str) -> tuple[float, float, float]:
     settings_doc = store.get_doc("settings", "global") or {}
     rules = settings_doc.get("financialRules") or {}
     gst_rate = float(rules.get("gstRate", 18))
+    user_service_fee = float(rules.get("userServiceFee", 0) or 0)
     provider_doc = store.get_doc("providers", provider_id) or {}
     commission_pct = float(provider_doc.get("commissionRate") or rules.get("defaultCommission", 12))
-    return gst_rate, commission_pct
+    return gst_rate, commission_pct, user_service_fee
 
 
 def _format_display_date(iso_str: str) -> str:
@@ -189,7 +190,7 @@ def preview_booking_quote(payload: BookingQuoteRequest, _user: Dict = Depends(ve
     product = store.get_doc("products", payload.productId)
     if not product:
         raise HTTPException(status_code=404, detail="Product not found")
-    gst_rate, commission_pct = _get_pricing_rules(str(product.get("providerId", "")))
+    gst_rate, commission_pct, user_service_fee = _get_pricing_rules(str(product.get("providerId", "")))
     promo = _find_promo(payload.promoCode)
     try:
         quote = calculate_booking_quote(
@@ -200,6 +201,7 @@ def preview_booking_quote(payload: BookingQuoteRequest, _user: Dict = Depends(ve
             quantity=payload.quantity,
             gst_rate_pct=gst_rate,
             commission_pct=commission_pct,
+            user_service_fee_pct=user_service_fee,
             promo=promo,
         )
     except ValueError as exc:
@@ -240,7 +242,7 @@ def create_booking(payload: BookingCreateRequest, user: Dict = Depends(verify_us
             raise HTTPException(status_code=409, detail="Selected dates are already booked. Please choose other dates.")
 
         provider_id = str(product.get("providerId", "PRV-001"))
-        gst_rate, commission_pct = _get_pricing_rules(provider_id)
+        gst_rate, commission_pct, user_service_fee = _get_pricing_rules(provider_id)
         quote = calculate_booking_quote(
             product=product,
             plan_type=payload.planType,
@@ -249,10 +251,13 @@ def create_booking(payload: BookingCreateRequest, user: Dict = Depends(verify_us
             quantity=payload.quantity,
             gst_rate_pct=gst_rate,
             commission_pct=commission_pct,
+            user_service_fee_pct=user_service_fee,
             promo=promo,
         )
 
-        instant = bool(product.get("instantBooking", True))
+        instant = bool(product.get("instantBooking", True)) and (
+            (user_doc.get("permissions") or {}).get("instantCheckout", True) is not False
+        )
         stage = "confirmed" if instant else "requested"
         addr = payload.addressSnapshot or {}
         location_label = str(addr.get("area") or addr.get("city") or user_doc.get("city") or "India")
@@ -303,7 +308,12 @@ def create_booking(payload: BookingCreateRequest, user: Dict = Depends(verify_us
                 float(p_loc["lat"]), float(p_loc["lng"])
             )
             delivery_fee = int(delivery_estimate["deliveryFee"])
-            total_amount = int(quote["subtotal"]) + int(quote["escrowAmount"]) + delivery_fee
+            total_amount = (
+                int(quote["subtotal"])
+                + int(quote.get("serviceFee", 0))
+                + int(quote["escrowAmount"])
+                + delivery_fee
+            )
 
         status_timeline = {"confirmed": now_dt.isoformat()} if instant else {"requested": now_dt.isoformat()}
         if delivery_estimate and isinstance(delivery_estimate.get("stageTimestamps"), dict):
@@ -790,7 +800,7 @@ def extend_booking(
                     detail="Selected extra dates are already booked by another renter.",
                 )
 
-    gst_rate, commission_pct = _get_pricing_rules(str(booking.get("providerId", "")))
+    gst_rate, commission_pct, user_service_fee = _get_pricing_rules(str(booking.get("providerId", "")))
     quote = calculate_booking_quote(
         product=product,
         plan_type="days",
@@ -799,6 +809,7 @@ def extend_booking(
         quantity=qty,
         gst_rate_pct=gst_rate,
         commission_pct=commission_pct,
+        user_service_fee_pct=user_service_fee,
         promo=None,
     )
     old_total = int(booking.get("totalAmount") or 0)
@@ -1435,12 +1446,16 @@ def list_bookings(
     tab: str = Query(default="all"),
     search: str = Query(default=""),
     month: str = Query(default="all"),
+    user_id: str = Query(default="", alias="userId"),
     page: int = Query(default=1, ge=1),
     limit: int = Query(default=10, ge=1, le=50),
     _admin: Dict = Depends(verify_admin_token),
 ):
     all_bookings = list(filter_by_month(store.list_collection("bookings"), month))
     items = list(all_bookings)
+    if user_id.strip():
+        target_uid = user_id.strip()
+        items = [b for b in items if str(b.get("userId", "")).strip() == target_uid]
     if tab == "pending_handover":
         items = [b for b in items if b.get("stage") in ("pending_handover", "qr_verified", "requested", "confirmed")]
     elif tab == "in_transit":

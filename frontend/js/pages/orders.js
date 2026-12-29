@@ -8,11 +8,14 @@ import { escapeHtml, formatDateIST, formatINR } from '../utils/format.js';
 
 if (!requireAuth()) throw new Error('Unauthorized');
 
+const _ordParams = new URLSearchParams(window.location.search);
 let currentTab = 'all';
 let currentSearch = '';
 let currentPage = 1;
+let currentUserFilter = _ordParams.get('user') || '';
+let currentUserFilterName = _ordParams.get('userName') || '';
 let ordersList = [];
-let selectedId = new URLSearchParams(window.location.search).get('id');
+let selectedId = _ordParams.get('id');
 
 renderSidebar('orders');
 renderHeader({
@@ -327,9 +330,29 @@ function renderTable() {
 
 async function loadOrders() {
   try {
+    const userParam = currentUserFilter ? `&userId=${encodeURIComponent(currentUserFilter)}` : '';
     const data = await apiFetch(
-      `/bookings?tab=${currentTab}&search=${encodeURIComponent(currentSearch)}&page=${currentPage}&limit=${DEFAULT_PAGE_SIZE}`
+      `/bookings?tab=${currentTab}&search=${encodeURIComponent(currentSearch)}${userParam}&page=${currentPage}&limit=${DEFAULT_PAGE_SIZE}`
     );
+    let filterBanner = document.getElementById('ordersUserFilterBanner');
+    if (currentUserFilter) {
+      if (!filterBanner) {
+        filterBanner = document.createElement('div');
+        filterBanner.id = 'ordersUserFilterBanner';
+        filterBanner.style.cssText = 'display:flex;align-items:center;justify-content:space-between;gap:10px;padding:8px 12px;margin-bottom:10px;border-radius:10px;background:var(--accent-lavender-soft);border:1px solid #DEC8FA;font-size:12px;';
+        document.getElementById('orderFilterTabs')?.parentElement?.after(filterBanner);
+      }
+      filterBanner.innerHTML = `<span>Showing rental history for <strong>${escapeHtml(currentUserFilterName || currentUserFilter)}</strong></span><button type="button" class="btn btn-outline btn-sm" id="clearUserFilterBtn">Show All Orders</button>`;
+      filterBanner.querySelector('#clearUserFilterBtn').onclick = () => {
+        currentUserFilter = '';
+        currentUserFilterName = '';
+        currentPage = 1;
+        filterBanner.remove();
+        loadOrders();
+      };
+    } else if (filterBanner) {
+      filterBanner.remove();
+    }
     ordersList = data.items;
     const k = data.kpis || {};
     const kpiVals = document.querySelectorAll('.kpi-grid .kpi-value');

@@ -15,6 +15,7 @@ let currentStatus = _finParams.get('status') || 'all';
 let currentSearch = '';
 let currentMonth = 'all';
 let currentPage = 1;
+let lastLoadedRules = null;
 const autoOpenBatch = _finParams.get('openBatch') === '1';
 
 const monthOptions = getLastNMonths(12)
@@ -190,6 +191,7 @@ async function loadSummary() {
     document.getElementById('finAwaitSub').textContent = `${k.awaitingRefunds || 0} deposits awaiting`;
 
     const r = summary.rules || {};
+    lastLoadedRules = { ...r };
     if (r.defaultCommission != null) document.getElementById('ruleComm').value = r.defaultCommission;
     if (r.userServiceFee != null) document.getElementById('ruleFee').value = r.userServiceFee;
     if (r.latePenaltyPerDay != null) document.getElementById('rulePenalty').value = r.latePenaltyPerDay;
@@ -231,28 +233,89 @@ document.getElementById('txSearchInput').oninput = debounce((e) => {
   loadTransactions();
 }, 250);
 
-document.getElementById('updateRulesBtn').onclick = async (e) => {
-  const btn = e.currentTarget;
-  btn.disabled = true;
-  try {
-    await apiFetch('/finance/rules', {
-      method: 'PATCH',
-      body: JSON.stringify({
-        defaultCommission: Number(document.getElementById('ruleComm').value),
-        userServiceFee: Number(document.getElementById('ruleFee').value),
-        latePenaltyPerDay: Number(document.getElementById('rulePenalty').value),
-        gstRate: Number(document.getElementById('ruleGst').value),
-        autoReleaseDeposit24h: document.getElementById('ruleAutoRel').checked,
-        instantPayoutThreshold: Number(document.getElementById('ruleThresh').value),
-      }),
-    });
-    showToast('Global financial rules updated');
-    loadSummary();
-  } catch (err) {
-    showToast(err.message, 'error');
-  } finally {
-    btn.disabled = false;
+document.getElementById('updateRulesBtn').onclick = () => {
+  const commRaw = document.getElementById('ruleComm').value.trim();
+  const feeRaw = document.getElementById('ruleFee').value.trim();
+  const penRaw = document.getElementById('rulePenalty').value.trim();
+  const gstRaw = document.getElementById('ruleGst').value.trim();
+  const threshRaw = document.getElementById('ruleThresh').value.trim();
+  const autoRel = Boolean(document.getElementById('ruleAutoRel').checked);
+
+  const parsed = {
+    defaultCommission: Number(commRaw),
+    userServiceFee: Number(feeRaw),
+    latePenaltyPerDay: Number(penRaw),
+    gstRate: Number(gstRaw),
+    autoReleaseDeposit24h: autoRel,
+    instantPayoutThreshold: Number(threshRaw),
+  };
+
+  if (commRaw === '' || !Number.isInteger(parsed.defaultCommission) || parsed.defaultCommission < 0 || parsed.defaultCommission > 50) {
+    showToast('Default Platform Commission must be a whole number between 0% and 50%.', 'error');
+    return;
   }
+  if (feeRaw === '' || !Number.isInteger(parsed.userServiceFee) || parsed.userServiceFee < 0 || parsed.userServiceFee > 30) {
+    showToast('User Service Fee must be a whole number between 0% and 30%.', 'error');
+    return;
+  }
+  if (gstRaw === '' || !Number.isInteger(parsed.gstRate) || parsed.gstRate < 0 || parsed.gstRate > 30) {
+    showToast('GST Rate must be a whole number between 0% and 30%.', 'error');
+    return;
+  }
+  if (penRaw === '' || !Number.isInteger(parsed.latePenaltyPerDay) || parsed.latePenaltyPerDay < 0 || parsed.latePenaltyPerDay > 999999) {
+    showToast('Late Return Penalty must be a whole number between ₹0 and ₹9,99,999.', 'error');
+    return;
+  }
+  if (threshRaw === '' || !Number.isInteger(parsed.instantPayoutThreshold) || parsed.instantPayoutThreshold < 0 || parsed.instantPayoutThreshold > 999999) {
+    showToast('Instant Payout Threshold must be a whole number between ₹0 and ₹9,99,999.', 'error');
+    return;
+  }
+
+  const prev = lastLoadedRules || {};
+  const diffRow = (label, oldVal, newVal) => `
+    <div style="display:flex;justify-content:space-between;gap:12px;padding:4px 0;border-bottom:1px solid var(--border-subtle);font-size:12px;">
+      <span style="color:var(--text-muted);">${escapeHtml(label)}</span>
+      <span class="tabular-nums" style="font-weight:600;">${escapeHtml(String(oldVal))} → <strong>${escapeHtml(String(newVal))}</strong></span>
+    </div>
+  `;
+
+  openModal({
+    title: 'Confirm Global Financial Rules Update',
+    bodyHtml: `
+      <p style="margin-bottom:8px;font-size:12.5px;">These rules immediately apply to all new bookings, quotes, and payout schedules:</p>
+      <div style="background:var(--bg-page);border:1px solid var(--border-subtle);border-radius:10px;padding:10px 12px;">
+        ${diffRow('Platform Commission', `${prev.defaultCommission ?? '—'}%`, `${parsed.defaultCommission}%`)}
+        ${diffRow('User Service Fee', `${prev.userServiceFee ?? '—'}%`, `${parsed.userServiceFee}%`)}
+        ${diffRow('Late Return Penalty', `₹${prev.latePenaltyPerDay ?? '—'}/day`, `₹${parsed.latePenaltyPerDay}/day`)}
+        ${diffRow('GST Rate', `${prev.gstRate ?? '—'}%`, `${parsed.gstRate}%`)}
+        ${diffRow('Auto-Release Deposit (24h)', prev.autoReleaseDeposit24h ? 'ON' : 'OFF', parsed.autoReleaseDeposit24h ? 'ON' : 'OFF')}
+        <div style="display:flex;justify-content:space-between;gap:12px;padding:4px 0 0;font-size:12px;">
+          <span style="color:var(--text-muted);">Instant Payout Threshold</span>
+          <span class="tabular-nums" style="font-weight:600;">₹${escapeHtml(String(prev.instantPayoutThreshold ?? '—'))} → <strong>₹${escapeHtml(String(parsed.instantPayoutThreshold))}</strong></span>
+        </div>
+      </div>
+    `,
+    confirmLabel: 'Apply Financial Rules',
+    onConfirm: async () => {
+      const btn = document.getElementById('updateRulesBtn');
+      if (btn) btn.disabled = true;
+      try {
+        await apiFetch('/finance/rules', {
+          method: 'PATCH',
+          body: JSON.stringify(parsed),
+        });
+        clearApiCache();
+        showToast('Global financial rules updated');
+        await loadSummary();
+        return true;
+      } catch (err) {
+        showToast(err.message, 'error');
+        return false;
+      } finally {
+        if (btn) btn.disabled = false;
+      }
+    },
+  });
 };
 
 async function openPayoutBatchModal() {

@@ -354,10 +354,15 @@ document.getElementById('audienceTabs').addEventListener('click', (e) => {
   document.getElementById('bcCityGroup').style.display = audience === 'city' ? 'block' : 'none';
 });
 
+let isBroadcasting = false;
+
 async function dispatchBroadcast(scheduleAt = null) {
+  if (isBroadcasting) return false;
   const title = document.getElementById('bcTitle').value.trim();
   const body = document.getElementById('bcBody').value.trim();
   const city = document.getElementById('bcCityInput')?.value.trim() || '';
+  const pushOn = Boolean(document.getElementById('chPush')?.checked);
+  const emailOn = Boolean(document.getElementById('chEmail')?.checked);
   if (title.length < 2 || body.length < 2) {
     showToast('Title and message body must be at least 2 characters', 'error');
     return false;
@@ -366,84 +371,150 @@ async function dispatchBroadcast(scheduleAt = null) {
     showToast('Please select a target city', 'error');
     return false;
   }
+  if (!pushOn && !emailOn) {
+    showToast('Select at least one channel (App Push or Email Newsletter)', 'error');
+    return false;
+  }
+  if (scheduleAt) {
+    const schedMs = Date.parse(scheduleAt);
+    if (Number.isNaN(schedMs) || schedMs <= Date.now() + 30000) {
+      showToast('Scheduled time must be in the future (at least 1 minute from now)', 'error');
+      return false;
+    }
+  }
   const sendBtn = document.getElementById('sendBroadcastBtn');
   const schedBtn = document.getElementById('scheduleBroadcastBtn');
-  if (sendBtn) sendBtn.disabled = true;
-  if (schedBtn) schedBtn.disabled = true;
+  const prevSendText = sendBtn?.textContent || 'Send Broadcast →';
+  const prevSchedText = schedBtn?.textContent || 'Schedule for Later';
+  isBroadcasting = true;
+  if (sendBtn) {
+    sendBtn.disabled = true;
+    if (!scheduleAt) sendBtn.textContent = 'Sending...';
+  }
+  if (schedBtn) {
+    schedBtn.disabled = true;
+    if (scheduleAt) schedBtn.textContent = 'Scheduling...';
+  }
 
   const payload = {
     audience,
-    city,
+    city: audience === 'city' ? city : '',
     title,
     body,
     channels: {
-      push: document.getElementById('chPush').checked,
+      push: pushOn,
       sms: false,
-      email: document.getElementById('chEmail').checked,
+      email: emailOn,
     },
     scheduleAt,
   };
 
   try {
-    try {
-      await apiFetch('/notifications/broadcast', {
-        method: 'POST',
-        body: JSON.stringify(payload),
-      });
-    } catch (apiErr) {
-      const msg = String(apiErr.message || '');
-      if (!msg.includes('404') && !msg.includes('Not Found') && !msg.includes('405') && !msg.includes('Method Not Allowed')) {
-        throw apiErr;
-      }
-      const auth = await getFirebaseAuth();
-      if (!auth) throw apiErr;
-      const { getFirestore, collection, addDoc } = await import('https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js');
-      const db = getFirestore(auth.app);
-      const now = new Date().toISOString();
-      await addDoc(collection(db, 'notifications'), {
-        ...payload,
-        type: 'broadcast',
-        read: false,
-        status: scheduleAt ? 'scheduled' : 'sent',
-        createdAt: now,
-      });
-      await addDoc(collection(db, 'audit_logs'), {
-        message: `Broadcast '${title}' (${scheduleAt ? 'scheduled' : 'sent'})`,
-        createdAt: now,
-      });
-    }
+    const res = await apiFetch('/notifications/broadcast', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    });
     document.getElementById('bcTitle').value = '';
     document.getElementById('bcBody').value = '';
     if (document.getElementById('bcCityInput')) document.getElementById('bcCityInput').value = '';
-    showToast(scheduleAt ? 'Broadcast scheduled' : 'Broadcast sent');
+    if (scheduleAt) {
+      showToast(`Broadcast scheduled for ${formatDateIST(scheduleAt, true)}`);
+    } else {
+      const recipCount = Number(res?.recipientCount ?? 0);
+      const emailSent = Number(res?.emailSent ?? 0);
+      const details = [];
+      if (pushOn) details.push(`${recipCount} push target${recipCount === 1 ? '' : 's'}`);
+      if (emailOn) details.push(`${emailSent} email${emailSent === 1 ? '' : 's'} sent`);
+      showToast(`Broadcast sent (${details.join(', ') || 'completed'})`);
+    }
     loadSettings();
     return true;
   } catch (err) {
     showToast(err.message || 'Failed to send broadcast', 'error');
     return false;
   } finally {
-    if (sendBtn) sendBtn.disabled = false;
-    if (schedBtn) schedBtn.disabled = false;
+    isBroadcasting = false;
+    if (sendBtn) {
+      sendBtn.disabled = false;
+      sendBtn.textContent = prevSendText;
+    }
+    if (schedBtn) {
+      schedBtn.disabled = false;
+      schedBtn.textContent = prevSchedText;
+    }
   }
 }
 
-document.getElementById('sendBroadcastBtn').onclick = () => dispatchBroadcast(null);
+function getAudienceLabel() {
+  if (audience === 'all_users') return 'All Users';
+  if (audience === 'all_providers') return 'All Providers';
+  if (audience === 'both') return 'All Users & Providers';
+  const city = document.getElementById('bcCityInput')?.value.trim() || 'selected city';
+  return `City: ${city}`;
+}
+
+document.getElementById('sendBroadcastBtn').onclick = () => {
+  const title = document.getElementById('bcTitle').value.trim();
+  const body = document.getElementById('bcBody').value.trim();
+  const city = document.getElementById('bcCityInput')?.value.trim() || '';
+  const pushOn = Boolean(document.getElementById('chPush')?.checked);
+  const emailOn = Boolean(document.getElementById('chEmail')?.checked);
+  if (title.length < 2 || body.length < 2) {
+    showToast('Title and message body must be at least 2 characters', 'error');
+    return;
+  }
+  if (audience === 'city' && !city) {
+    showToast('Please select a target city', 'error');
+    return;
+  }
+  if (!pushOn && !emailOn) {
+    showToast('Select at least one channel (App Push or Email Newsletter)', 'error');
+    return;
+  }
+  const channels = [pushOn ? 'App Push' : '', emailOn ? 'Email Newsletter' : ''].filter(Boolean).join(' + ');
+  openModal({
+    title: 'Confirm Live Broadcast',
+    bodyHtml: `
+      <p style="margin-bottom:8px;">Send this announcement immediately to <strong>${escapeHtml(getAudienceLabel())}</strong>?</p>
+      <div style="background:var(--bg-page);border:1px solid var(--border-subtle);border-radius:10px;padding:10px 12px;font-size:12.5px;display:flex;flex-direction:column;gap:4px;">
+        <div><strong>Channels:</strong> ${escapeHtml(channels)}</div>
+        <div><strong>Title:</strong> ${escapeHtml(title)}</div>
+        <div><strong>Body:</strong> ${escapeHtml(body)}</div>
+      </div>
+    `,
+    confirmLabel: 'Send Now',
+    onConfirm: async () => await dispatchBroadcast(null),
+  });
+};
 document.getElementById('scheduleBroadcastBtn').onclick = () => {
   const title = document.getElementById('bcTitle').value.trim();
   const body = document.getElementById('bcBody').value.trim();
+  const city = document.getElementById('bcCityInput')?.value.trim() || '';
+  const pushOn = Boolean(document.getElementById('chPush')?.checked);
+  const emailOn = Boolean(document.getElementById('chEmail')?.checked);
   if (title.length < 2 || body.length < 2) {
     showToast('Enter a title and message body first', 'error');
     return;
   }
+  if (audience === 'city' && !city) {
+    showToast('Please select a target city', 'error');
+    return;
+  }
+  if (!pushOn && !emailOn) {
+    showToast('Select at least one channel (App Push or Email Newsletter)', 'error');
+    return;
+  }
+  const minIst = new Date(Date.now() + 2 * 60000 + 5.5 * 3600000).toISOString().slice(0, 16);
   const tomorrow = new Date(Date.now() + 86400000 + 5.5 * 3600000);
   const defaultIst = tomorrow.toISOString().slice(0, 16);
   openModal({
-    title: 'Schedule Broadcast',
+    title: `Schedule Broadcast — ${escapeHtml(getAudienceLabel())}`,
     bodyHtml: `
       <div class="form-group">
         <label class="form-label">Send Date &amp; Time (IST)</label>
-        <input class="form-control" id="bcScheduleAt" type="datetime-local" value="${defaultIst}">
+        <input class="form-control" id="bcScheduleAt" type="datetime-local" min="${minIst}" value="${defaultIst}">
       </div>
+      <div class="ctrl-sub" style="margin-top:6px;">Scheduled announcements are dispatched automatically by the server job once due.</div>
     `,
     confirmLabel: 'Schedule Broadcast',
     onConfirm: async (modal) => {
@@ -452,13 +523,22 @@ document.getElementById('scheduleBroadcastBtn').onclick = () => {
         showToast('Please pick a date and time', 'error');
         return false;
       }
-      return await dispatchBroadcast(new Date(`${val}:00+05:30`).toISOString());
+      const iso = new Date(`${val}:00+05:30`).toISOString();
+      if (Date.parse(iso) <= Date.now() + 30000) {
+        showToast('Please pick a future date and time', 'error');
+        return false;
+      }
+      return await dispatchBroadcast(iso);
     },
   });
 };
 document.getElementById('clearBroadcastBtn').onclick = () => {
   document.getElementById('bcTitle').value = '';
   document.getElementById('bcBody').value = '';
+  if (document.getElementById('bcCityInput')) document.getElementById('bcCityInput').value = '';
+  document.getElementById('chPush').checked = true;
+  document.getElementById('chEmail').checked = false;
+  document.getElementById('bcTitle')?.focus();
 };
 
 loadSettings();
