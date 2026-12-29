@@ -1,66 +1,20 @@
-import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:image_picker/image_picker.dart';
+import 'package:material_ui/material_ui.dart';
 
 import '../../core/services/admin_api_client.dart';
+import '../../core/services/admin_live_data.dart';
 import '../../core/theme/admin_theme.dart';
 import '../../core/widgets/admin_widgets.dart';
 
-class ContentScreen extends ConsumerStatefulWidget {
+class ContentScreen extends ConsumerWidget {
   const ContentScreen({super.key});
 
-  @override
-  ConsumerState<ContentScreen> createState() => _ContentScreenState();
-}
-
-class _ContentScreenState extends ConsumerState<ContentScreen> {
-  bool _loading = true;
-  String? _error;
-  List<Map<String, dynamic>> _banners = const [];
-  List<Map<String, dynamic>> _categories = const [];
-  List<Map<String, dynamic>> _impact = const [];
-
-  @override
-  void initState() {
-    super.initState();
-    _load();
-  }
-
-  List<Map<String, dynamic>> _items(Map<String, dynamic> m) =>
-      ((m['items'] as List?) ?? const [])
-          .whereType<Map>()
-          .map((e) => e.cast<String, dynamic>())
-          .toList();
-
-  Future<void> _load() async {
-    setState(() {
-      _loading = true;
-      _error = null;
-    });
-    try {
-      final api = ref.read(adminApiProvider);
-      final res = await Future.wait([
-        api.get('/admin/banners').catchError((_) => <String, dynamic>{'items': []}),
-        api.get('/categories?limit=50').catchError((_) => <String, dynamic>{'items': []}),
-        api.get('/settings/impact').catchError((_) => <String, dynamic>{'items': []}),
-      ]);
-      if (!mounted) return;
-      setState(() {
-        _banners = _items(res[0]);
-        _categories = _items(res[1]);
-        _impact = _items(res[2]);
-        _loading = false;
-      });
-    } catch (e) {
-      if (!mounted) return;
-      setState(() {
-        _error = e.toString();
-        _loading = false;
-      });
-    }
-  }
-
-  Future<void> _uploadBannerImage(Map<String, dynamic> banner) async {
+  Future<void> _uploadBannerImage(
+    BuildContext context,
+    WidgetRef ref,
+    Map<String, dynamic> banner,
+  ) async {
     final picker = ImagePicker();
     final file = await picker.pickImage(source: ImageSource.gallery, imageQuality: 85);
     if (file == null) return;
@@ -74,14 +28,13 @@ class _ContentScreenState extends ConsumerState<ContentScreen> {
       );
       final id = (banner['id'] ?? '').toString();
       await api.send('PATCH', '/admin/banners/$id', body: {'imageUrl': url});
-      if (mounted) showAdminSnack(context, 'Banner picture updated.');
-      _load();
+      if (context.mounted) showAdminSnack(context, 'Banner picture updated.');
     } catch (e) {
-      if (mounted) showAdminSnack(context, e.toString(), error: true);
+      if (context.mounted) showAdminSnack(context, e.toString(), error: true);
     }
   }
 
-  Future<void> _sendBroadcastDialog() async {
+  Future<void> _sendBroadcastDialog(BuildContext context, WidgetRef ref) async {
     final titleCtrl = TextEditingController();
     final bodyCtrl = TextEditingController();
     final ok = await showDialog<bool>(
@@ -121,93 +74,92 @@ class _ContentScreenState extends ConsumerState<ContentScreen> {
         'body': body,
         'sendPush': true,
       });
-      if (mounted) showAdminSnack(context, 'Message sent to renters.');
+      if (context.mounted) showAdminSnack(context, 'Message sent to renters.');
     } catch (e) {
-      if (mounted) showAdminSnack(context, e.toString(), error: true);
+      if (context.mounted) showAdminSnack(context, e.toString(), error: true);
     }
   }
 
   @override
-  Widget build(BuildContext context) {
-    if (_loading) return const RentiqAdminLoader(label: 'Loading content...');
-    if (_error != null) {
-      return Padding(
-        padding: const EdgeInsets.all(16),
-        child: AdminErrorCard(message: _error!, onRetry: _load),
-      );
-    }
-    return RefreshIndicator(
-      onRefresh: _load,
-      child: ListView(
-        padding: const EdgeInsets.all(16),
-        children: [
-          Wrap(
-            spacing: 10,
-            runSpacing: 10,
-            children: [
-              ElevatedButton.icon(
-                onPressed: _sendBroadcastDialog,
-                icon: const Icon(Icons.campaign_rounded),
-                label: const Text('Send a message'),
+  Widget build(BuildContext context, WidgetRef ref) {
+    final banners = ref.watch(liveBannersProvider).value ?? const [];
+    final categories = ref.watch(liveCategoriesProvider).value ?? const [];
+    final impactDoc = ref.watch(liveImpactDocProvider).value ?? const {};
+    final impact = ((impactDoc['items'] as List?) ?? const [])
+        .whereType<Map>()
+        .map((e) => e.cast<String, dynamic>())
+        .toList();
+
+    return ListView(
+      padding: const EdgeInsets.all(16),
+      children: [
+        Wrap(
+          spacing: 10,
+          runSpacing: 10,
+          children: [
+            ElevatedButton.icon(
+              onPressed: () => _sendBroadcastDialog(context, ref),
+              icon: const Icon(Icons.campaign_rounded),
+              label: const Text('Send a message'),
+            ),
+          ],
+        ),
+        const SizedBox(height: 20),
+        Text('Home banners (${banners.length})', style: Theme.of(context).textTheme.titleLarge),
+        const SizedBox(height: 8),
+        if (banners.isEmpty)
+          const AdminEmptyCard(message: 'No home banners added yet.')
+        else
+          ...banners.map(
+            (b) => Card(
+              margin: const EdgeInsets.only(bottom: 10),
+              child: ListTile(
+                contentPadding: const EdgeInsets.all(12),
+                leading: (b['imageUrl'] ?? '').toString().startsWith('http')
+                    ? ClipRRect(
+                        borderRadius: BorderRadius.circular(10),
+                        child: Image.network(b['imageUrl'].toString(), width: 64, height: 42, fit: BoxFit.cover),
+                      )
+                    : const Icon(Icons.image_outlined, size: 36),
+                title: Text((b['title'] ?? 'Banner').toString(), style: const TextStyle(fontWeight: FontWeight.w700)),
+                trailing: OutlinedButton(
+                  onPressed: () => _uploadBannerImage(context, ref, b),
+                  child: const Text('Change photo'),
+                ),
               ),
-            ],
+            ),
           ),
-          const SizedBox(height: 20),
-          Text('Home banners (${_banners.length})', style: Theme.of(context).textTheme.titleLarge),
-          const SizedBox(height: 8),
-          if (_banners.isEmpty)
-            const AdminEmptyCard(message: 'No home banners added yet.')
-          else
-            ..._banners.map(
-              (b) => Card(
-                margin: const EdgeInsets.only(bottom: 10),
-                child: ListTile(
-                  contentPadding: const EdgeInsets.all(12),
-                  leading: (b['imageUrl'] ?? '').toString().startsWith('http')
-                      ? ClipRRect(
-                          borderRadius: BorderRadius.circular(10),
-                          child: Image.network(b['imageUrl'].toString(), width: 64, height: 42, fit: BoxFit.cover),
-                        )
-                      : const Icon(Icons.image_outlined, size: 36),
-                  title: Text((b['title'] ?? 'Banner').toString(), style: const TextStyle(fontWeight: FontWeight.w700)),
-                  trailing: OutlinedButton(
-                    onPressed: () => _uploadBannerImage(b),
-                    child: const Text('Change photo'),
-                  ),
-                ),
+        const SizedBox(height: 20),
+        Text('Categories (${categories.length})', style: Theme.of(context).textTheme.titleLarge),
+        const SizedBox(height: 8),
+        if (categories.isEmpty)
+          const AdminEmptyCard(message: 'No categories added yet.')
+        else
+          ...categories.map(
+            (c) => Card(
+              margin: const EdgeInsets.only(bottom: 8),
+              child: SwitchListTile(
+                title: Text((c['name'] ?? 'Category').toString(), style: const TextStyle(fontWeight: FontWeight.w700)),
+                subtitle: Text(c['active'] == false ? 'Hidden from app' : 'Showing in app'),
+                value: c['active'] != false,
+                onChanged: (val) async {
+                  final id = (c['id'] ?? '').toString();
+                  try {
+                    await ref.read(adminApiProvider).send('PATCH', '/categories/$id', body: {'active': val});
+                  } catch (e) {
+                    if (context.mounted) showAdminSnack(context, e.toString(), error: true);
+                  }
+                },
               ),
             ),
-          const SizedBox(height: 20),
-          Text('Categories (${_categories.length})', style: Theme.of(context).textTheme.titleLarge),
-          const SizedBox(height: 8),
-          if (_categories.isEmpty)
-            const AdminEmptyCard(message: 'No categories added yet.')
-          else
-            ..._categories.map(
-              (c) => Card(
-                margin: const EdgeInsets.only(bottom: 8),
-                child: SwitchListTile(
-                  title: Text((c['name'] ?? 'Category').toString(), style: const TextStyle(fontWeight: FontWeight.w700)),
-                  subtitle: Text(c['active'] == false ? 'Hidden from app' : 'Showing in app'),
-                  value: c['active'] != false,
-                  onChanged: (val) async {
-                    final id = (c['id'] ?? '').toString();
-                    try {
-                      await ref.read(adminApiProvider).send('PATCH', '/categories/$id', body: {'active': val});
-                      _load();
-                    } catch (e) {
-                      if (mounted && context.mounted) {
-                        showAdminSnack(this.context, e.toString(), error: true);
-                      }
-                    }
-                  },
-                ),
-              ),
-            ),
-          const SizedBox(height: 20),
-          Text('Our Impact (${_impact.length} slots)', style: Theme.of(context).textTheme.titleLarge),
-          const SizedBox(height: 8),
-          ..._impact.map(
+          ),
+        const SizedBox(height: 20),
+        Text('Our Impact (${impact.length} slots)', style: Theme.of(context).textTheme.titleLarge),
+        const SizedBox(height: 8),
+        if (impact.isEmpty)
+          const AdminEmptyCard(message: 'Add real Our Impact numbers from the web admin Settings page.')
+        else
+          ...impact.map(
             (m) => Card(
               margin: const EdgeInsets.only(bottom: 8),
               child: ListTile(
@@ -224,8 +176,7 @@ class _ContentScreenState extends ConsumerState<ContentScreen> {
               ),
             ),
           ),
-        ],
-      ),
+      ],
     );
   }
 }

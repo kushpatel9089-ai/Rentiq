@@ -75,6 +75,11 @@ class AdminApiClient {
       } catch (e) {
         if (e is FriendlyAdminException) rethrow;
       }
+      if (res.statusCode == 404) {
+        throw const FriendlyAdminException(
+          'This item or screen is still updating. Please try again in a moment.',
+        );
+      }
       throw const FriendlyAdminException(
         'We couldn\'t complete that action. Check the details and try again.',
       );

@@ -1,41 +1,11 @@
-import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
+import 'package:material_ui/material_ui.dart';
 
 import '../../core/i18n/admin_strings.dart';
-import '../../core/services/admin_api_client.dart';
+import '../../core/services/admin_live_data.dart';
 import '../../core/theme/admin_theme.dart';
 import '../../core/widgets/admin_widgets.dart';
-
-class HomeSummaryData {
-  const HomeSummaryData({
-    required this.productsWaiting,
-    required this.idChecksWaiting,
-    required this.moneyWaiting,
-    required this.openTickets,
-    required this.returnsDueToday,
-    required this.goingOutToday,
-    required this.ordersToday,
-    required this.moneyToday,
-    required this.newPeopleToday,
-    required this.activeRentals,
-    required this.last7DayCounts,
-    required this.recentActivity,
-  });
-
-  final int productsWaiting;
-  final int idChecksWaiting;
-  final int moneyWaiting;
-  final int openTickets;
-  final int returnsDueToday;
-  final int goingOutToday;
-  final int ordersToday;
-  final num moneyToday;
-  final int newPeopleToday;
-  final int activeRentals;
-  final List<int> last7DayCounts;
-  final List<Map<String, dynamic>> recentActivity;
-}
 
 bool _isToday(dynamic raw) {
   if (raw == null) return false;
@@ -45,104 +15,6 @@ bool _isToday(dynamic raw) {
   return dt.year == now.year && dt.month == now.month && dt.day == now.day;
 }
 
-final homeSummaryProvider = FutureProvider<HomeSummaryData>((ref) async {
-  final api = ref.read(adminApiProvider);
-  final results = await Future.wait([
-    api.get('/products?limit=200').catchError((_) => <String, dynamic>{'items': []}),
-    api.get('/users?limit=200').catchError((_) => <String, dynamic>{'items': []}),
-    api.get('/providers?limit=200').catchError((_) => <String, dynamic>{'items': []}),
-    api.get('/admin/withdrawals?status=pending').catchError((_) => <String, dynamic>{'items': []}),
-    api.get('/admin/support-tickets').catchError((_) => <String, dynamic>{'items': []}),
-    api.get('/bookings?limit=200').catchError((_) => <String, dynamic>{'items': []}),
-    api.get('/admin/activity-history?limit=4').catchError((_) => <String, dynamic>{'items': []}),
-  ]);
-
-  List<Map<String, dynamic>> listOf(Map<String, dynamic> m) =>
-      ((m['items'] as List?) ?? const [])
-          .whereType<Map>()
-          .map((e) => e.cast<String, dynamic>())
-          .toList();
-
-  final products = listOf(results[0]);
-  final users = listOf(results[1]);
-  final providers = listOf(results[2]);
-  final withdrawals = listOf(results[3]);
-  final tickets = listOf(results[4]);
-  final orders = listOf(results[5]);
-  final activity = listOf(results[6]);
-
-  final prodWaiting = products
-      .where((p) => {'pending', 'pending_review'}
-          .contains((p['status'] ?? '').toString().toLowerCase()))
-      .length;
-  final userIds = users
-      .where((u) => (u['kycStatus'] ?? '').toString().toLowerCase() == 'pending')
-      .length;
-  final provIds = providers
-      .where((p) => {'pending', 'kyc_pending'}
-          .contains((p['kycStatus'] ?? '').toString().toLowerCase()))
-      .length;
-  final moneyWaiting = withdrawals
-      .where((w) => {'pending', 'requested'}
-          .contains((w['status'] ?? '').toString().toLowerCase()))
-      .length;
-  final openTickets = tickets
-      .where((t) => {'open', 'in_progress', 'investigating'}
-          .contains((t['status'] ?? '').toString().toLowerCase()))
-      .length;
-  final returnsDue = orders
-      .where((o) =>
-          _isToday(o['endDate'] ?? o['returnDate']) &&
-          !{'completed', 'returned', 'cancelled'}
-              .contains((o['status'] ?? '').toString().toLowerCase()))
-      .length;
-  final goingOut = orders
-      .where((o) =>
-          _isToday(o['startDate'] ?? o['deliveryDate']) &&
-          (o['status'] ?? '').toString().toLowerCase() != 'cancelled')
-      .length;
-
-  final todayOrders =
-      orders.where((o) => _isToday(o['createdAt'] ?? o['bookedAt'])).toList();
-  final moneyToday = todayOrders.fold<num>(
-    0,
-    (sum, o) => sum + ((o['totalAmount'] as num?) ?? 0),
-  );
-  final activeRentals = orders
-      .where((o) => !{'completed', 'returned', 'cancelled', 'rejected'}
-          .contains((o['status'] ?? '').toString().toLowerCase()))
-      .length;
-  final newPeople = users.where((u) => _isToday(u['createdAt'])).length;
-
-  final now = DateTime.now();
-  final counts = List<int>.filled(7, 0);
-  for (final o in orders) {
-    final dt = DateTime.tryParse((o['createdAt'] ?? o['bookedAt'] ?? '').toString())?.toLocal();
-    if (dt == null) continue;
-    final diff = DateTime(now.year, now.month, now.day)
-        .difference(DateTime(dt.year, dt.month, dt.day))
-        .inDays;
-    if (diff >= 0 && diff < 7) {
-      counts[6 - diff] += 1;
-    }
-  }
-
-  return HomeSummaryData(
-    productsWaiting: prodWaiting,
-    idChecksWaiting: userIds + provIds,
-    moneyWaiting: moneyWaiting,
-    openTickets: openTickets,
-    returnsDueToday: returnsDue,
-    goingOutToday: goingOut,
-    ordersToday: todayOrders.length,
-    moneyToday: moneyToday,
-    newPeopleToday: newPeople,
-    activeRentals: activeRentals,
-    last7DayCounts: counts,
-    recentActivity: activity,
-  );
-});
-
 class AdminHomeScreen extends ConsumerWidget {
   const AdminHomeScreen({super.key});
 
@@ -150,212 +22,336 @@ class AdminHomeScreen extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final strings =
         ref.watch(adminStringsProvider).value ?? AdminStrings.empty();
-    final summaryAsync = ref.watch(homeSummaryProvider);
 
-    return summaryAsync.when(
-      loading: () => RentiqAdminLoader(
-        label: strings.t('loadingText', 'Loading, please wait...'),
-      ),
-      error: (e, _) => Padding(
+    final productsAsync = ref.watch(liveProductsProvider);
+    final usersAsync = ref.watch(liveUsersProvider);
+    final providersAsync = ref.watch(liveProvidersProvider);
+    final withdrawalsAsync = ref.watch(liveWithdrawalsProvider);
+    final ticketsAsync = ref.watch(liveSupportTicketsProvider);
+    final ordersAsync = ref.watch(liveBookingsProvider);
+    final activityAsync = ref.watch(liveActivityLogsProvider);
+
+    final loading = ordersAsync.isLoading &&
+        productsAsync.isLoading &&
+        usersAsync.isLoading;
+    if (loading) {
+      return RentiqAdminLoader(
+        label: strings.t('loadingText', 'Loading live data...'),
+      );
+    }
+
+    final firstError = ordersAsync.error ?? productsAsync.error ?? usersAsync.error;
+    if (firstError != null && !ordersAsync.hasValue && !productsAsync.hasValue) {
+      return Padding(
         padding: const EdgeInsets.all(16),
         child: AdminErrorCard(
-          message: e.toString(),
-          onRetry: () => ref.invalidate(homeSummaryProvider),
+          message:
+              'We couldn\'t connect to live updates right now. Check your internet and try again.',
+          onRetry: () {
+            ref.invalidate(liveBookingsProvider);
+            ref.invalidate(liveProductsProvider);
+            ref.invalidate(liveUsersProvider);
+            ref.invalidate(liveProvidersProvider);
+            ref.invalidate(liveWithdrawalsProvider);
+            ref.invalidate(liveSupportTicketsProvider);
+            ref.invalidate(liveActivityLogsProvider);
+          },
         ),
-      ),
-      data: (data) => RefreshIndicator(
-        onRefresh: () async => ref.invalidate(homeSummaryProvider),
-        child: ListView(
-          padding: const EdgeInsets.all(16),
+      );
+    }
+
+    final products = productsAsync.value ?? const [];
+    final users = usersAsync.value ?? const [];
+    final providers = providersAsync.value ?? const [];
+    final withdrawals = withdrawalsAsync.value ?? const [];
+    final tickets = ticketsAsync.value ?? const [];
+    final orders = ordersAsync.value ?? const [];
+    final activity = (activityAsync.value ?? const []).take(4).toList();
+
+    final prodWaiting = products
+        .where((p) => {'pending', 'pending_review'}
+            .contains((p['status'] ?? '').toString().toLowerCase()))
+        .length;
+    final userIds = users
+        .where((u) => (u['kycStatus'] ?? '').toString().toLowerCase() == 'pending')
+        .length;
+    final provIds = providers
+        .where((p) => {'pending', 'kyc_pending'}
+            .contains((p['kycStatus'] ?? '').toString().toLowerCase()))
+        .length;
+    final moneyWaiting = withdrawals
+        .where((w) => {'pending', 'requested'}
+            .contains((w['status'] ?? '').toString().toLowerCase()))
+        .length;
+    final openTickets = tickets
+        .where((t) => {'open', 'in_progress', 'investigating'}
+            .contains((t['status'] ?? '').toString().toLowerCase()))
+        .length;
+    final returnsDue = orders
+        .where((o) =>
+            _isToday(o['endDate'] ?? o['returnDate']) &&
+            !{'completed', 'returned', 'cancelled'}
+                .contains((o['status'] ?? '').toString().toLowerCase()))
+        .length;
+    final goingOut = orders
+        .where((o) =>
+            _isToday(o['startDate'] ?? o['deliveryDate']) &&
+            (o['status'] ?? '').toString().toLowerCase() != 'cancelled')
+        .length;
+
+    final todayOrders =
+        orders.where((o) => _isToday(o['createdAt'] ?? o['bookedAt'])).toList();
+    final moneyToday = todayOrders.fold<num>(
+      0,
+      (sum, o) => sum + ((o['totalAmount'] as num?) ?? (o['total'] as num?) ?? 0),
+    );
+    final activeRentals = orders
+        .where((o) => !{'completed', 'returned', 'cancelled', 'rejected'}
+            .contains((o['status'] ?? '').toString().toLowerCase()))
+        .length;
+    final newPeople = users.where((u) => _isToday(u['createdAt'])).length;
+
+    final now = DateTime.now();
+    final counts = List<int>.filled(7, 0);
+    for (final o in orders) {
+      final dt =
+          DateTime.tryParse((o['createdAt'] ?? o['bookedAt'] ?? '').toString())
+              ?.toLocal();
+      if (dt == null) continue;
+      final diff = DateTime(now.year, now.month, now.day)
+          .difference(DateTime(dt.year, dt.month, dt.day))
+          .inDays;
+      if (diff >= 0 && diff < 7) {
+        counts[6 - diff] += 1;
+      }
+    }
+
+    return ListView(
+      padding: const EdgeInsets.all(16),
+      children: [
+        Row(
           children: [
-            Text(
-              strings.t('home.attentionTitle', 'Needs your attention'),
-              style: Theme.of(context).textTheme.titleLarge,
-            ),
-            const SizedBox(height: 10),
-            LayoutBuilder(
-              builder: (context, c) {
-                final cols = c.maxWidth >= 900 ? 3 : (c.maxWidth >= 560 ? 2 : 1);
-                final cards = [
-                  _AttentionTile(
-                    count: data.productsWaiting,
-                    label: strings.t('home.productsWaiting', 'Products waiting for approval'),
-                    btnLabel: strings.t('home.reviewBtn', 'Review'),
-                    onTap: () => context.go('/approvals?tab=products'),
-                  ),
-                  _AttentionTile(
-                    count: data.idChecksWaiting,
-                    label: strings.t('home.idChecksWaiting', 'ID checks waiting'),
-                    btnLabel: strings.t('home.checkBtn', 'Check'),
-                    onTap: () => context.go('/approvals?tab=ids'),
-                  ),
-                  _AttentionTile(
-                    count: data.moneyWaiting,
-                    label: strings.t('home.moneyWaiting', 'Money requests waiting'),
-                    btnLabel: strings.t('home.viewBtn', 'View'),
-                    onTap: () => context.go('/approvals?tab=money'),
-                  ),
-                  _AttentionTile(
-                    count: data.openTickets,
-                    label: strings.t('home.openTickets', 'Open help requests'),
-                    btnLabel: strings.t('home.replyBtn', 'Reply'),
-                    onTap: () => context.go('/support'),
-                  ),
-                  _AttentionTile(
-                    count: data.returnsDueToday,
-                    label: strings.t('home.returnsDue', 'Returns due today'),
-                    btnLabel: strings.t('home.trackBtn', 'Track'),
-                    onTap: () => context.go('/orders'),
-                  ),
-                  _AttentionTile(
-                    count: data.goingOutToday,
-                    label: strings.t('home.ordersGoingOut', 'Orders going out today'),
-                    btnLabel: strings.t('home.seeOrdersBtn', 'See orders'),
-                    onTap: () => context.go('/orders'),
-                  ),
-                ];
-                return GridView.count(
-                  shrinkWrap: true,
-                  physics: const NeverScrollableScrollPhysics(),
-                  crossAxisCount: cols,
-                  crossAxisSpacing: 12,
-                  mainAxisSpacing: 12,
-                  childAspectRatio: cols == 1 ? 2.55 : 1.75,
-                  children: cards,
-                );
-              },
-            ),
-            const SizedBox(height: 22),
-            Text(
-              strings.t('home.todayTitle', 'Today at a glance'),
-              style: Theme.of(context).textTheme.titleLarge,
-            ),
-            const SizedBox(height: 10),
-            LayoutBuilder(
-              builder: (context, c) {
-                final cols = c.maxWidth >= 900 ? 6 : (c.maxWidth >= 560 ? 3 : 2);
-                final metrics = [
-                  (strings.t('home.ordersToday', 'Orders today'), '${data.ordersToday}'),
-                  (strings.t('home.moneyToday', 'Money received today'), AdminStrings.formatRupees(data.moneyToday)),
-                  (strings.t('home.deliveriesToday', 'Deliveries today'), '${data.goingOutToday}'),
-                  (strings.t('home.returnsToday', 'Returns due today'), '${data.returnsDueToday}'),
-                  (strings.t('home.newPeople', 'New people'), '${data.newPeopleToday}'),
-                  (strings.t('home.activeRentals', 'Active rentals'), '${data.activeRentals}'),
-                ];
-                return GridView.count(
-                  shrinkWrap: true,
-                  physics: const NeverScrollableScrollPhysics(),
-                  crossAxisCount: cols,
-                  crossAxisSpacing: 10,
-                  mainAxisSpacing: 10,
-                  childAspectRatio: 1.55,
-                  children: metrics
-                      .map(
-                        (m) => Card(
-                          child: Padding(
-                            padding: const EdgeInsets.all(14),
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              mainAxisAlignment: MainAxisAlignment.center,
-                              children: [
-                                Text(
-                                  m.$1,
-                                  maxLines: 2,
-                                  overflow: TextOverflow.ellipsis,
-                                  style: const TextStyle(
-                                    fontSize: 13,
-                                    fontWeight: FontWeight.w600,
-                                    color: AdminColors.textSecondary,
-                                  ),
-                                ),
-                                const SizedBox(height: 4),
-                                FittedBox(
-                                  fit: BoxFit.scaleDown,
-                                  child: Text(
-                                    m.$2,
-                                    style: const TextStyle(
-                                      fontSize: 22,
-                                      fontWeight: FontWeight.w800,
-                                      color: AdminColors.textPrimary,
-                                    ),
-                                  ),
-                                ),
-                              ],
-                            ),
-                          ),
-                        ),
-                      )
-                      .toList(),
-                );
-              },
-            ),
-            const SizedBox(height: 22),
-            Card(
-              child: Padding(
-                padding: const EdgeInsets.all(16),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      strings.t('home.trendTitle', 'Orders in the last 7 days'),
-                      style: Theme.of(context).textTheme.titleMedium,
-                    ),
-                    const SizedBox(height: 16),
-                    _SimpleSevenDayBars(counts: data.last7DayCounts),
-                  ],
-                ),
+            Expanded(
+              child: Text(
+                strings.t('home.attentionTitle', 'Needs your attention'),
+                style: Theme.of(context).textTheme.titleLarge,
               ),
             ),
-            const SizedBox(height: 16),
-            Card(
-              child: Padding(
-                padding: const EdgeInsets.all(16),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Row(
-                      children: [
-                        Expanded(
-                          child: Text(
-                            strings.t('home.recentActivityTitle', 'Recent activity'),
-                            style: Theme.of(context).textTheme.titleMedium,
-                          ),
-                        ),
-                        TextButton(
-                          onPressed: () => context.go('/activity'),
-                          child: Text(strings.t('home.seeAllActivity', 'See full history')),
-                        ),
-                      ],
-                    ),
-                    if (data.recentActivity.isEmpty)
-                      Padding(
-                        padding: const EdgeInsets.symmetric(vertical: 8),
-                        child: Text(
-                          strings.t('home.noActivity', 'No actions recorded yet.'),
-                          style: const TextStyle(color: AdminColors.textMuted),
-                        ),
-                      )
-                    else
-                      ...data.recentActivity.map(
-                        (a) => ListTile(
-                          contentPadding: EdgeInsets.zero,
-                          dense: true,
-                          title: Text(
-                            (a['message'] ?? '').toString(),
-                            style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w600),
-                          ),
-                          subtitle: Text(
-                            AdminStrings.formatPlainDate(a['createdAt']),
-                            style: const TextStyle(fontSize: 13),
-                          ),
-                        ),
-                      ),
-                  ],
-                ),
-              ),
-            ),
+            const _LiveDotBadge(),
           ],
         ),
+        const SizedBox(height: 10),
+        LayoutBuilder(
+          builder: (context, c) {
+            final cols = c.maxWidth >= 900 ? 3 : (c.maxWidth >= 560 ? 2 : 1);
+            final cards = [
+              _AttentionTile(
+                count: prodWaiting,
+                label: strings.t('home.productsWaiting', 'Products waiting for approval'),
+                btnLabel: strings.t('home.reviewBtn', 'Review'),
+                onTap: () => context.go('/approvals?tab=products'),
+              ),
+              _AttentionTile(
+                count: userIds + provIds,
+                label: strings.t('home.idChecksWaiting', 'ID checks waiting'),
+                btnLabel: strings.t('home.checkBtn', 'Check'),
+                onTap: () => context.go('/approvals?tab=ids'),
+              ),
+              _AttentionTile(
+                count: moneyWaiting,
+                label: strings.t('home.moneyWaiting', 'Money requests waiting'),
+                btnLabel: strings.t('home.viewBtn', 'View'),
+                onTap: () => context.go('/approvals?tab=money'),
+              ),
+              _AttentionTile(
+                count: openTickets,
+                label: strings.t('home.openTickets', 'Open help requests'),
+                btnLabel: strings.t('home.replyBtn', 'Reply'),
+                onTap: () => context.go('/support'),
+              ),
+              _AttentionTile(
+                count: returnsDue,
+                label: strings.t('home.returnsDue', 'Returns due today'),
+                btnLabel: strings.t('home.trackBtn', 'Track'),
+                onTap: () => context.go('/orders'),
+              ),
+              _AttentionTile(
+                count: goingOut,
+                label: strings.t('home.ordersGoingOut', 'Orders going out today'),
+                btnLabel: strings.t('home.seeOrdersBtn', 'See orders'),
+                onTap: () => context.go('/orders'),
+              ),
+            ];
+            return GridView.count(
+              shrinkWrap: true,
+              physics: const NeverScrollableScrollPhysics(),
+              crossAxisCount: cols,
+              crossAxisSpacing: 12,
+              mainAxisSpacing: 12,
+              childAspectRatio: cols == 1 ? 2.55 : 1.75,
+              children: cards,
+            );
+          },
+        ),
+        const SizedBox(height: 22),
+        Text(
+          strings.t('home.todayTitle', 'Today at a glance'),
+          style: Theme.of(context).textTheme.titleLarge,
+        ),
+        const SizedBox(height: 10),
+        LayoutBuilder(
+          builder: (context, c) {
+            final cols = c.maxWidth >= 900 ? 6 : (c.maxWidth >= 560 ? 3 : 2);
+            final metrics = [
+              (strings.t('home.ordersToday', 'Orders today'), '${todayOrders.length}'),
+              (strings.t('home.moneyToday', 'Money received today'), AdminStrings.formatRupees(moneyToday)),
+              (strings.t('home.deliveriesToday', 'Deliveries today'), '$goingOut'),
+              (strings.t('home.returnsToday', 'Returns due today'), '$returnsDue'),
+              (strings.t('home.newPeople', 'New people'), '$newPeople'),
+              (strings.t('home.activeRentals', 'Active rentals'), '$activeRentals'),
+            ];
+            return GridView.count(
+              shrinkWrap: true,
+              physics: const NeverScrollableScrollPhysics(),
+              crossAxisCount: cols,
+              crossAxisSpacing: 10,
+              mainAxisSpacing: 10,
+              childAspectRatio: 1.55,
+              children: metrics
+                  .map(
+                    (m) => Card(
+                      child: Padding(
+                        padding: const EdgeInsets.all(14),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          mainAxisAlignment: MainAxisAlignment.center,
+                          children: [
+                            Text(
+                              m.$1,
+                              maxLines: 2,
+                              overflow: TextOverflow.ellipsis,
+                              style: const TextStyle(
+                                fontSize: 13,
+                                fontWeight: FontWeight.w600,
+                                color: AdminColors.textSecondary,
+                              ),
+                            ),
+                            const SizedBox(height: 4),
+                            FittedBox(
+                              fit: BoxFit.scaleDown,
+                              child: Text(
+                                m.$2,
+                                style: const TextStyle(
+                                  fontSize: 22,
+                                  fontWeight: FontWeight.w800,
+                                  color: AdminColors.textPrimary,
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                  )
+                  .toList(),
+            );
+          },
+        ),
+        const SizedBox(height: 22),
+        Card(
+          child: Padding(
+            padding: const EdgeInsets.all(16),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  strings.t('home.trendTitle', 'Orders in the last 7 days'),
+                  style: Theme.of(context).textTheme.titleMedium,
+                ),
+                const SizedBox(height: 16),
+                _SimpleSevenDayBars(counts: counts),
+              ],
+            ),
+          ),
+        ),
+        const SizedBox(height: 16),
+        Card(
+          child: Padding(
+            padding: const EdgeInsets.all(16),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  children: [
+                    Expanded(
+                      child: Text(
+                        strings.t('home.recentActivityTitle', 'Recent activity'),
+                        style: Theme.of(context).textTheme.titleMedium,
+                      ),
+                    ),
+                    TextButton(
+                      onPressed: () => context.go('/activity'),
+                      child: Text(strings.t('home.seeAllActivity', 'See full history')),
+                    ),
+                  ],
+                ),
+                if (activity.isEmpty)
+                  Padding(
+                    padding: const EdgeInsets.symmetric(vertical: 8),
+                    child: Text(
+                      strings.t('home.noActivity', 'No actions recorded yet.'),
+                      style: const TextStyle(color: AdminColors.textMuted),
+                    ),
+                  )
+                else
+                  ...activity.map(
+                    (a) => ListTile(
+                      contentPadding: EdgeInsets.zero,
+                      dense: true,
+                      title: Text(
+                        (a['message'] ?? a['action'] ?? '').toString(),
+                        style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w600),
+                      ),
+                      subtitle: Text(
+                        AdminStrings.formatPlainDate(a['createdAt'] ?? a['at']),
+                        style: const TextStyle(fontSize: 13),
+                      ),
+                    ),
+                  ),
+              ],
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+class _LiveDotBadge extends StatelessWidget {
+  const _LiveDotBadge();
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+      decoration: BoxDecoration(
+        color: AdminColors.successBg,
+        borderRadius: BorderRadius.circular(999),
+      ),
+      child: const Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Icon(Icons.circle, size: 8, color: AdminColors.success),
+          SizedBox(width: 5),
+          Text(
+            'Live',
+            style: TextStyle(
+              color: AdminColors.success,
+              fontSize: 12,
+              fontWeight: FontWeight.w700,
+            ),
+          ),
+        ],
       ),
     );
   }

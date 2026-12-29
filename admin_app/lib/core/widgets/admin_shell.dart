@@ -131,16 +131,49 @@ class _AdminShellState extends ConsumerState<AdminShell> {
       actions: [
         ...widget.actions,
         Padding(
-          padding: const EdgeInsets.symmetric(vertical: 10),
-          child: SegmentedButton<String>(
-            segments: const [
-              ButtonSegment(value: 'en', label: Text('EN')),
-              ButtonSegment(value: 'hi', label: Text('हिं')),
-            ],
-            selected: {lang},
-            showSelectedIcon: false,
-            onSelectionChanged: (s) =>
-                ref.read(adminLangProvider.notifier).setLang(s.first),
+          padding: const EdgeInsets.symmetric(vertical: 8),
+          child: Container(
+            height: 36,
+            padding: const EdgeInsets.all(2),
+            decoration: BoxDecoration(
+              color: AdminColors.pageBg,
+              borderRadius: BorderRadius.circular(999),
+              border: Border.all(color: AdminColors.border),
+            ),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                for (final entry in const [('en', 'EN'), ('hi', 'हिं')])
+                  InkWell(
+                    borderRadius: BorderRadius.circular(999),
+                    onTap: () => ref
+                        .read(adminLangProvider.notifier)
+                        .setLang(entry.$1),
+                    child: Container(
+                      height: 30,
+                      padding: const EdgeInsets.symmetric(horizontal: 11),
+                      alignment: Alignment.center,
+                      decoration: BoxDecoration(
+                        color: lang == entry.$1
+                            ? AdminColors.primary
+                            : Colors.transparent,
+                        borderRadius: BorderRadius.circular(999),
+                      ),
+                      child: Text(
+                        entry.$2,
+                        style: TextStyle(
+                          fontSize: 12.5,
+                          height: 1.0,
+                          fontWeight: FontWeight.w700,
+                          color: lang == entry.$1
+                              ? Colors.white
+                              : AdminColors.textSecondary,
+                        ),
+                      ),
+                    ),
+                  ),
+              ],
+            ),
           ),
         ),
         IconButton(

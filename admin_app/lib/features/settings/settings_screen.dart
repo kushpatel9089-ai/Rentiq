@@ -1,8 +1,9 @@
-import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
+import 'package:material_ui/material_ui.dart';
 
 import '../../core/services/admin_api_client.dart';
+import '../../core/services/admin_live_data.dart';
 import '../../core/services/admin_security.dart';
 import '../../core/theme/admin_theme.dart';
 import '../../core/widgets/admin_widgets.dart';
@@ -16,19 +17,11 @@ class SettingsScreen extends ConsumerStatefulWidget {
 }
 
 class _SettingsScreenState extends ConsumerState<SettingsScreen> {
-  bool _loading = true;
-  bool _maintenance = false;
-  bool _demoReviews = false;
+  bool _hydrated = false;
   final _latestVersionCtrl = TextEditingController();
   final _helplineCtrl = TextEditingController();
   final _minWdlCtrl = TextEditingController();
   final _maintMsgCtrl = TextEditingController();
-
-  @override
-  void initState() {
-    super.initState();
-    _load();
-  }
 
   @override
   void dispose() {
@@ -37,31 +30,6 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
     _minWdlCtrl.dispose();
     _maintMsgCtrl.dispose();
     super.dispose();
-  }
-
-  Future<void> _load() async {
-    setState(() => _loading = true);
-    try {
-      final api = ref.read(adminApiProvider);
-      final res = await api.get('/settings');
-      final flags = await api.get('/settings/public-flags').catchError((_) => <String, dynamic>{});
-      final cfg = ((res['settings'] as Map?)?['appConfig'] as Map?) ?? const {};
-      final controls = ((res['settings'] as Map?)?['platformControls'] as Map?) ?? const {};
-      if (!mounted) return;
-      setState(() {
-        _maintenance = controls['emergencyMaintenance'] == true;
-        _demoReviews = flags['showDemoReviews'] == true;
-        _latestVersionCtrl.text = (cfg['latest_version'] ?? cfg['appVersion'] ?? '').toString();
-        _helplineCtrl.text = (cfg['helplinePhone'] ?? '').toString();
-        _minWdlCtrl.text = (cfg['minWithdrawalAmount'] ?? 500).toString();
-        _maintMsgCtrl.text = (controls['maintenanceMessage'] ?? '').toString();
-        _loading = false;
-      });
-    } catch (e) {
-      if (!mounted) return;
-      setState(() => _loading = false);
-      showAdminSnack(context, e.toString(), error: true);
-    }
   }
 
   Future<void> _saveGeneral() async {
@@ -93,8 +61,12 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
         'emergencyMaintenance': next,
         'maintenanceMessage': _maintMsgCtrl.text.trim(),
       });
-      setState(() => _maintenance = next);
-      if (mounted) showAdminSnack(context, next ? 'App paused for maintenance.' : 'App is back online.');
+      if (mounted) {
+        showAdminSnack(
+          context,
+          next ? 'App paused for maintenance.' : 'App is back online.',
+        );
+      }
     } catch (e) {
       if (mounted) showAdminSnack(context, e.toString(), error: true);
     }
@@ -102,7 +74,27 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
 
   @override
   Widget build(BuildContext context) {
-    if (_loading) return const RentiqAdminLoader(label: 'Loading settings...');
+    final pubAsync = ref.watch(livePublicConfigDocProvider);
+    final globalAsync = ref.watch(liveSettingsGlobalDocProvider);
+    final pub = pubAsync.value ?? const {};
+    final global = globalAsync.value ?? const {};
+    final controls = (global['platformControls'] is Map)
+        ? (global['platformControls'] as Map).cast<String, dynamic>()
+        : const <String, dynamic>{};
+
+    if (!_hydrated && (pub.isNotEmpty || global.isNotEmpty)) {
+      _hydrated = true;
+      _latestVersionCtrl.text = (pub['latest_version'] ?? pub['appVersion'] ?? '').toString();
+      _helplineCtrl.text = (pub['helplinePhone'] ?? '').toString();
+      _minWdlCtrl.text = (pub['minWithdrawalAmount'] ?? 500).toString();
+      _maintMsgCtrl.text =
+          (controls['maintenanceMessage'] ?? pub['maintenanceMessage'] ?? '').toString();
+    }
+
+    final maintenance =
+        pub['emergencyMaintenance'] == true || controls['emergencyMaintenance'] == true;
+    final demoReviews = pub['showDemoReviews'] == true;
+
     return ListView(
       padding: const EdgeInsets.all(16),
       children: [
@@ -141,19 +133,21 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
           child: SwitchListTile(
             title: const Text('Show sample reviews on Home', style: TextStyle(fontWeight: FontWeight.w700)),
             subtitle: const Text('Only used when no real reviews exist yet'),
-            value: _demoReviews,
+            value: demoReviews,
             onChanged: (v) async {
               try {
                 await ref.read(adminApiProvider).send('PUT', '/settings/public-flags', body: {
                   'showDemoReviews': v,
                 });
-                setState(() => _demoReviews = v);
-                if (mounted && this.context.mounted) {
-                  showAdminSnack(this.context, v ? 'Sample reviews turned on.' : 'Sample reviews turned off.');
+                if (mounted && context.mounted) {
+                  showAdminSnack(
+                    context,
+                    v ? 'Sample reviews turned on.' : 'Sample reviews turned off.',
+                  );
                 }
               } catch (e) {
-                if (mounted && this.context.mounted) {
-                  showAdminSnack(this.context, e.toString(), error: true);
+                if (mounted && context.mounted) {
+                  showAdminSnack(context, e.toString(), error: true);
                 }
               }
             },
@@ -193,7 +187,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                   contentPadding: EdgeInsets.zero,
                   title: const Text('Pause the app for maintenance', style: TextStyle(fontWeight: FontWeight.w700)),
                   subtitle: const Text('Shows a pause message to all renters and providers'),
-                  value: _maintenance,
+                  value: maintenance,
                   onChanged: _toggleMaintenance,
                 ),
                 const SizedBox(height: 8),
