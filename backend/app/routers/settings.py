@@ -111,6 +111,39 @@ def update_public_feature_flags(
     return get_public_feature_flags(_admin)
 
 
+@router.post("/admin/demo-reviews/seed")
+def admin_seed_demo_reviews(_admin: Dict = Depends(require_roles(["super_admin"]))):
+    """Admin action: seed 4 generic `isDemo: true` reviews (excluded from averages)."""
+    demos = [
+        {"id": "demo_rev_01", "reviewerName": "Aarav", "city": "Ahmedabad", "category": "Cameras & Gear", "rating": 5, "comment": "Picked up a mirrorless camera kit for a weekend trip. Clean gear, timely handover, and smooth return."},
+        {"id": "demo_rev_02", "reviewerName": "Priya", "city": "Bengaluru", "category": "Laptops & Work", "rating": 5, "comment": "Rented a MacBook for a short client sprint. Transparent pricing and deposit refund arrived quickly."},
+        {"id": "demo_rev_03", "reviewerName": "Rohan", "city": "Mumbai", "category": "Gaming Consoles", "rating": 5, "comment": "Booked a console bundle with extra controllers for a weekend hangout. Everything worked right out of the box."},
+        {"id": "demo_rev_04", "reviewerName": "Neha", "city": "Pune", "category": "Audio & Events", "rating": 5, "comment": "Great condition microphones and speaker for a family event. Helpful provider and zero hidden charges."},
+    ]
+    now = now_iso()
+    for item in demos:
+        store.set_doc(
+            "reviews",
+            item["id"],
+            {**item, "isDemo": True, "status": "published", "createdAt": now, "updatedAt": now},
+            merge=True,
+        )
+    store.add_audit("Seeded 4 Home demo reviews (isDemo: true)")
+    return {"seeded": len(demos)}
+
+
+@router.delete("/admin/demo-reviews")
+def admin_remove_demo_reviews(_admin: Dict = Depends(require_roles(["super_admin"]))):
+    """Admin action: remove all `isDemo: true` reviews."""
+    removed = 0
+    for rev in list(store.list_collection("reviews")):
+        if rev.get("isDemo") is True and rev.get("id"):
+            if store.delete_doc("reviews", str(rev["id"])):
+                removed += 1
+    store.add_audit(f"Removed {removed} demo reviews")
+    return {"removed": removed}
+
+
 @router.get("/notifications")
 def list_notifications(_admin: Dict = Depends(verify_admin_token)):
     items = store.list_collection("notifications", limit=50, order_by_desc="createdAt")

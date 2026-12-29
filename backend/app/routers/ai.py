@@ -15,6 +15,7 @@ from pydantic import BaseModel, Field
 from app.core.config import get_settings
 from app.core.security import require_roles, verify_user_token
 from app.services.ai_service import (
+    check_ai_health,
     generate_assistant_reply,
     get_ai_config,
     save_chat_turn,
@@ -54,24 +55,28 @@ async def ai_chat_stream(payload: AiChatRequest, user: Dict = Depends(verify_use
 
     async def event_stream():
         yield f"data: {json.dumps({'type': 'meta', 'sessionId': session_id})}\n\n"
-        result = await generate_assistant_reply(
-            uid=uid,
-            user_text=payload.message,
-            history=hist,
-            role=role,
-        )
-        saved = save_chat_turn(uid, session_id, payload.message, result)
-        reply = result.get("reply") or ""
-        words = reply.split(" ")
-        chunk_size = 4
-        for i in range(0, len(words), chunk_size):
-            piece = " ".join(words[i : i + chunk_size])
-            if i + chunk_size < len(words):
-                piece += " "
-            yield f"data: {json.dumps({'type': 'delta', 'text': piece})}\n\n"
-            await asyncio.sleep(0.02)
+        yield ": keepalive\n\n"
+        try:
+            result = await generate_assistant_reply(
+                uid=uid,
+                user_text=payload.message,
+                history=hist,
+                role=role,
+            )
+            saved = save_chat_turn(uid, session_id, payload.message, result)
+            reply = result.get("reply") or ""
+            words = reply.split(" ")
+            chunk_size = 4
+            for i in range(0, len(words), chunk_size):
+                piece = " ".join(words[i : i + chunk_size])
+                if i + chunk_size < len(words):
+                    piece += " "
+                yield f"data: {json.dumps({'type': 'delta', 'text': piece})}\n\n"
+                await asyncio.sleep(0.015)
 
-        yield f"data: {json.dumps({'type': 'done', 'source': result.get('source', ''), 'cards': result.get('cards', []), 'links': result.get('links', []), 'messageId': saved.get('assistantMessageId', '')})}\n\n"
+            yield f"data: {json.dumps({'type': 'done', 'source': result.get('source', ''), 'cards': result.get('cards', []), 'links': result.get('links', []), 'messageId': saved.get('assistantMessageId', '')})}\n\n"
+        except Exception as exc:
+            yield f"data: {json.dumps({'type': 'error', 'source': type(exc).__name__, 'text': 'The assistant is temporarily unavailable. Please retry or tap Talk to Support.'})}\n\n"
 
     return StreamingResponse(
         event_stream(),
@@ -184,6 +189,12 @@ def submit_ai_feedback(payload: AiFeedbackRequest, user: Dict = Depends(verify_u
         except Exception:
             pass
     return {"recorded": True}
+
+
+@router.get("/ai/health")
+async def ai_health_check(_admin: Dict = Depends(require_roles(["super_admin"]))):
+    """Admin-only live probe checking GEMINI_API_KEY & configured model."""
+    return await check_ai_health()
 
 
 @router.get("/admin/ai/stats")

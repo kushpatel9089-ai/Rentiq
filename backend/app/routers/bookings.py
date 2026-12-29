@@ -339,7 +339,9 @@ def create_booking(payload: BookingCreateRequest, user: Dict = Depends(verify_us
             "endDate": _format_display_date(payload.endDate),
             "startDateIso": payload.startDate,
             "endDateIso": payload.endDate,
+            "bookedEndDateIso": payload.endDate,
             "days": quote["days"],
+            "dailyRate": int(product.get("pricePerDay") or 0),
             "pricePerDay": int(product.get("pricePerDay") or 0),
             "pricePerWeek": int(product.get("pricePerWeek") or (int(product.get("pricePerDay") or 0) * 6)),
             "pricePerMonth": int(product.get("pricePerMonth") or (int(product.get("pricePerDay") or 0) * 22)),
@@ -365,6 +367,7 @@ def create_booking(payload: BookingCreateRequest, user: Dict = Depends(verify_us
             "courierRating": 4.9,
             "timeline": ["booked"] + (["confirmed"] if instant else []),
             "statusTimeline": status_timeline,
+            "plannedTimeline": {k: v.isoformat() for k, v in schedule.items()},
             "deliveryDelayMinutes": delay_mins,
             "trackingSteps": build_tracking_steps_from_timeline(
                 stage=stage,
@@ -864,7 +867,9 @@ def _complete_return_settlement(
     deduction = min(escrow, max(0, int(damage_deduction)))
     late_fee = max(0, int(booking.get("lateFeeAmount", 0)))
     late_days = max(0, int(booking.get("lateDays", 0)))
-    refund_amount = max(0, escrow - deduction)
+    total_deductions = deduction + late_fee
+    refund_amount = max(0, escrow - total_deductions)
+    amount_due = max(0, total_deductions - escrow)
     provider_id = str(booking.get("providerId", ""))
     base_payout = int(booking.get("netRentalPayout") or booking.get("subtotal") or booking.get("totalAmount") or 0)
     net_payout = base_payout + late_fee
@@ -975,20 +980,29 @@ def _complete_return_settlement(
         "returnCondition": condition,
         "returnPhotos": return_photos,
         "damageDeduction": deduction,
+        "lateFee": late_fee,
+        "lateFeeAmount": late_fee,
+        "lateDays": late_days,
+        "depositRefunded": refund_amount,
         "depositRefundAmount": refund_amount,
+        "amountDue": amount_due,
         "invoiceId": invoice["invoiceNumber"],
     }
 
 
 def _load_return_policy() -> Dict[str, Any]:
     pub = store.get_doc("app_config", "public") or {}
-    raw = pub.get("returnPolicy") if isinstance(pub.get("returnPolicy"), dict) else {}
+    legacy_raw = pub.get("returnPolicy") if isinstance(pub.get("returnPolicy"), dict) else {}
+    returns_raw = pub.get("returns") if isinstance(pub.get("returns"), dict) else {}
+    late_pct = returns_raw.get("lateFeePercent", legacy_raw.get("lateFeePercentOfDailyRate", 50))
+    max_late = returns_raw.get("maxLateDays", legacy_raw.get("maxReturnWindowDays", 7))
     return {
-        "earlyReturnAllowed": bool(raw.get("earlyReturnAllowed", True)),
+        "earlyReturnAllowed": bool(legacy_raw.get("earlyReturnAllowed", True)),
         "earlyReturnRefundPercent": 0,
-        "lateFeePercentOfDailyRate": max(0, min(500, int(raw.get("lateFeePercentOfDailyRate", 50) or 50))),
-        "maxReturnWindowDays": max(1, min(90, int(raw.get("maxReturnWindowDays", 15) or 15))),
-        "handoverModes": raw.get("handoverModes") or ["provider_pickup", "self_handover"],
+        "lateFeePercentOfDailyRate": max(0, min(500, int(late_pct or 50))),
+        "maxReturnWindowDays": max(1, min(90, int(max_late or 7))),
+        "maxLateDays": max(1, min(90, int(max_late or 7))),
+        "handoverModes": legacy_raw.get("handoverModes") or ["provider_pickup", "self_handover"],
     }
 
 
@@ -1184,7 +1198,7 @@ class ReturnRequestPayload(BaseModel):
 
 
 class ReturnActionPayload(BaseModel):
-    action: str = Field(..., pattern="^(schedule_pickup|mark_received|inspect|complete)$")
+    action: str = Field(..., pattern="^(schedule_pickup|start_pickup|mark_received|inspect|complete)$")
     pickupDate: Optional[str] = None
     condition: Optional[str] = Field(default="ok", pattern="^(ok|damaged)$")
     notes: Optional[str] = ""
@@ -1321,15 +1335,36 @@ def handle_return_action(
     if payload.action == "schedule_pickup":
         return_tl["pickup_scheduled"] = now
         updates.update({
-            "stage": "return_requested",
+            "stage": "pickup_scheduled",
             "returnPickupDate": payload.pickupDate or booking.get("returnDate"),
             "returnTimeline": return_tl,
         })
         _notify(str(booking["userId"]), "return_pickup_scheduled", data=data, target_role="user", booking_id=booking_id)
+    elif payload.action == "start_pickup":
+        if str(booking.get("returnMode") or "provider_pickup") == "self_handover":
+            raise HTTPException(
+                status_code=400,
+                detail="Pickup tracking is only available for Provider pickup returns.",
+            )
+        return_tl["pickup_started"] = now
+        updates.update({
+            "stage": "pickup_started",
+            "returnTimeline": return_tl,
+        })
+        _notify(
+            str(booking["userId"]),
+            "return_pickup_scheduled",
+            data=data,
+            target_role="user",
+            booking_id=booking_id,
+            dedupe_key=f"{booking_id}:pickup_started:{booking['userId']}",
+            title_override="Return Pickup Started",
+            body_override=f"The provider has started pickup for order {order_code}.",
+        )
     elif payload.action == "mark_received":
         return_tl["picked_up"] = now
         updates.update({
-            "stage": "return_inspection",
+            "stage": "picked_up",
             "returnTimeline": return_tl,
         })
         _notify(str(booking["userId"]), "return_picked_up", data=data, target_role="user", booking_id=booking_id)

@@ -285,6 +285,34 @@ class _OrderCard extends ConsumerWidget {
               height: 40,
               onPressed: order.isFutureScheduled ? null : onActionTap,
             )
+          else if (order.canStartReturnPickup)
+            ProviderPrimaryButton(
+              label: 'Start Pickup',
+              showArrow: true,
+              height: 40,
+              onPressed: () async {
+                try {
+                  await ref.read(apiClientProvider).post(
+                    '/bookings/${Uri.encodeComponent(order.id)}/return-action',
+                    body: const {'action': 'start_pickup'},
+                  );
+                  if (!context.mounted) return;
+                  ScaffoldMessenger.of(context).showSnackBar(
+                    const SnackBar(
+                      content: Text('Return pickup started.'),
+                    ),
+                  );
+                  ref.read(ordersProvider.notifier).retry();
+                } catch (_) {
+                  if (!context.mounted) return;
+                  ScaffoldMessenger.of(context).showSnackBar(
+                    const SnackBar(
+                      content: Text('Could not start pickup right now.'),
+                    ),
+                  );
+                }
+              },
+            )
           else if (order.stage == OrderStage.inUse)
             ProviderOutlinedButton(
               label: 'Inspect Return',

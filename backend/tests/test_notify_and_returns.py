@@ -116,7 +116,26 @@ def test_future_booking_stays_scheduled_until_start_date():
     assert events == []
     assert updates["stage"] == "confirmed"
     assert updates["deliveryScheduled"] is True
-    assert updates["trackingSteps"][1]["key"] == "scheduled"
+    assert len(updates["trackingSteps"]) == 4
+    assert updates["trackingSteps"][0]["isCompleted"] is True
+    assert updates["trackingSteps"][3]["title"] == "Delivered"
+
+
+def test_ai_small_talk_and_late_fee_rounding():
+    from app.services.ai_service import match_small_talk
+
+    hi = match_small_talk("hi")
+    assert hi is not None and hi["source"] == "small_talk"
+    assert match_small_talk("find a sony camera") is None
+
+    # Daily rate 299, 2 days late -> 2 * 50% * 299 = 299
+    r299 = compute_return_policy_adjustment(
+        end_date_str="2026-01-10",
+        return_date_str="2026-01-12",
+        daily_rate=299,
+    )
+    assert r299["lateDays"] == 2
+    assert r299["lateFeeAmount"] == 299
 
 
 def test_contact_phone_privacy_by_stage_and_role():

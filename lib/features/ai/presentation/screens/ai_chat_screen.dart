@@ -156,6 +156,7 @@ class _AiChatScreenState extends ConsumerState<AiChatScreen>
   bool _isWakingServer = false;
   bool _isListening = false;
   double _lastInsetBottom = 0;
+  bool _hasText = false;
   http.Client? _activeClient;
   StreamSubscription<User?>? _authSub;
 
@@ -170,6 +171,7 @@ class _AiChatScreenState extends ConsumerState<AiChatScreen>
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
+    _inputCtrl.addListener(_syncHasText);
     _activeUid = FirebaseAuth.instance.currentUser?.uid ?? '';
     _authSub = FirebaseAuth.instance.authStateChanges().listen((user) {
       final nextUid = user?.uid ?? '';
@@ -178,6 +180,13 @@ class _AiChatScreenState extends ConsumerState<AiChatScreen>
       }
     });
     _warmServer();
+  }
+
+  void _syncHasText() {
+    final next = _inputCtrl.text.trim().isNotEmpty;
+    if (next != _hasText && mounted) {
+      setState(() => _hasText = next);
+    }
   }
 
   void _resetConversation({String? nextUid}) {
@@ -196,7 +205,10 @@ class _AiChatScreenState extends ConsumerState<AiChatScreen>
     if (!mounted) return;
     setState(() => _isWakingServer = true);
     try {
-      await ref.read(apiClientProvider).get('/health');
+      // Hit root `/health` (NOT `/api/v1/health` which returns 404).
+      await http
+          .get(Uri.parse(AppBackendConfig.healthUrl))
+          .timeout(const Duration(seconds: 25));
     } catch (_) {
     } finally {
       if (mounted) setState(() => _isWakingServer = false);
@@ -314,6 +326,7 @@ class _AiChatScreenState extends ConsumerState<AiChatScreen>
   Future<void> _sendMessage(String rawText) async {
     final text = rawText.trim();
     if (text.isEmpty || _isStreaming) return;
+    HapticFeedback.lightImpact();
     _inputCtrl.clear();
 
     final historyPayload = buildRecentAiHistory(
@@ -387,6 +400,16 @@ class _AiChatScreenState extends ConsumerState<AiChatScreen>
           } else if (type == 'delta') {
             setState(() {
               aiMsg.text += parsed['text']?.toString() ?? '';
+            });
+            _scrollToBottom();
+          } else if (type == 'error') {
+            setState(() {
+              aiMsg.isError = true;
+              aiMsg.text = parsed['text']?.toString() ??
+                  'The assistant is temporarily unavailable. Please retry.';
+              aiMsg.links = const [
+                {'label': 'Talk to Support', 'route': AppRoutes.support},
+              ];
             });
             _scrollToBottom();
           } else if (type == 'done') {
@@ -658,27 +681,30 @@ class _AiChatScreenState extends ConsumerState<AiChatScreen>
           ],
         ),
         actions: [
-          IconButton(
-            tooltip: 'Chat history',
-            icon: const Icon(Icons.history_rounded),
-            onPressed: _isStreaming ? null : _openHistorySheet,
-          ),
-          IconButton(
-            tooltip: 'New chat',
-            icon: const Icon(Icons.add_comment_outlined),
-            onPressed: _isStreaming ? null : () => _resetConversation(),
-          ),
           PopupMenuButton<String>(
+            tooltip: 'Chat options',
             onSelected: (val) {
+              if (val == 'history' && !_isStreaming) _openHistorySheet();
+              if (val == 'new' && !_isStreaming) _resetConversation();
               if (val == 'support') context.push(AppRoutes.support);
               if (val == 'delete') _deleteHistory();
             },
-            itemBuilder: (_) => const [
+            itemBuilder: (_) => [
               PopupMenuItem(
+                value: 'history',
+                enabled: !_isStreaming,
+                child: const Text('Chat history'),
+              ),
+              PopupMenuItem(
+                value: 'new',
+                enabled: !_isStreaming,
+                child: const Text('New chat'),
+              ),
+              const PopupMenuItem(
                 value: 'support',
                 child: Text('Talk to Support'),
               ),
-              PopupMenuItem(
+              const PopupMenuItem(
                 value: 'delete',
                 child: Text('Delete my chat history'),
               ),
@@ -843,7 +869,10 @@ class _AiChatScreenState extends ConsumerState<AiChatScreen>
                       textInputAction: TextInputAction.send,
                       onSubmitted: _sendMessage,
                       decoration: InputDecoration(
-                        hintText: 'Ask anything about Rentiq...',
+                        hintText: 'Ask anything about Rentiq…',
+                        hintStyle: AppTypography.bodySmall(
+                          color: AppColors.textMuted,
+                        ).copyWith(fontSize: 13),
                         filled: true,
                         fillColor: AppColors.pageBg,
                         isDense: true,
@@ -860,27 +889,54 @@ class _AiChatScreenState extends ConsumerState<AiChatScreen>
                   ),
                   const SizedBox(width: 8),
                   if (_isStreaming)
-                    IconButton.filled(
-                      tooltip: 'Stop generating',
-                      style: IconButton.styleFrom(
-                        backgroundColor: AppColors.dangerRed,
-                      ),
-                      onPressed: _stopGenerating,
-                      icon: const Icon(
-                        Icons.stop_rounded,
-                        color: AppColors.surface,
+                    Semantics(
+                      button: true,
+                      label: 'Stop generating',
+                      child: SizedBox(
+                        width: 48,
+                        height: 48,
+                        child: Material(
+                          color: AppColors.dangerRed,
+                          shape: const CircleBorder(),
+                          child: InkWell(
+                            customBorder: const CircleBorder(),
+                            onTap: _stopGenerating,
+                            child: const Icon(
+                              Icons.stop_rounded,
+                              color: AppColors.surface,
+                              size: 22,
+                            ),
+                          ),
+                        ),
                       ),
                     )
                   else
-                    IconButton.filled(
-                      tooltip: 'Send message',
-                      style: IconButton.styleFrom(
-                        backgroundColor: AppColors.primaryBlue,
-                      ),
-                      onPressed: () => _sendMessage(_inputCtrl.text),
-                      icon: const Icon(
-                        Icons.arrow_upward_rounded,
-                        color: AppColors.surface,
+                    Semantics(
+                      button: true,
+                      enabled: _hasText,
+                      label: 'Send message',
+                      child: SizedBox(
+                        width: 48,
+                        height: 48,
+                        child: Material(
+                          color: _hasText
+                              ? AppColors.primaryBlue
+                              : AppColors.surfaceTile,
+                          shape: const CircleBorder(),
+                          child: InkWell(
+                            customBorder: const CircleBorder(),
+                            onTap: _hasText
+                                ? () => _sendMessage(_inputCtrl.text)
+                                : null,
+                            child: Icon(
+                              Icons.arrow_upward_rounded,
+                              color: _hasText
+                                  ? AppColors.surface
+                                  : AppColors.textMuted,
+                              size: 22,
+                            ),
+                          ),
+                        ),
                       ),
                     ),
                 ],

@@ -10,6 +10,9 @@ void main() {
     final delta = parseSseDataLine('data: {"type":"delta","text":"Hello "}');
     expect(delta?['type'], 'delta');
     expect(delta?['text'], 'Hello ');
+    final err = parseSseDataLine('data: {"type":"error","text":"Busy"}');
+    expect(err?['type'], 'error');
+    expect(err?['text'], 'Busy');
     expect(parseSseDataLine(': keepalive'), isNull);
     expect(parseSseDataLine('data: {bad json'), isNull);
   });

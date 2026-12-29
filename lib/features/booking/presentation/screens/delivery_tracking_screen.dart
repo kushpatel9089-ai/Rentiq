@@ -401,7 +401,8 @@ class _DeliveryTrackingScreenState
                                           return RentiqFreeMap(
                                             center: estPoint,
                                             zoom: 12,
-                                            showEstimatedBadge: true,
+                                            showEstimatedBadge:
+                                                actions.showMovingMarker,
                                             fitPolylineBounds: true,
                                             polylinePoints: poly,
                                             markers: [
@@ -425,26 +426,27 @@ class _DeliveryTrackingScreenState
                                                   size: 26,
                                                 ),
                                               ),
-                                              Marker(
-                                                point: estPoint,
-                                                width: 32,
-                                                height: 32,
-                                                child: Container(
-                                                  decoration: BoxDecoration(
-                                                    color: AppColors.primaryBlue,
-                                                    shape: BoxShape.circle,
-                                                    border: Border.all(
+                                              if (actions.showMovingMarker)
+                                                Marker(
+                                                  point: estPoint,
+                                                  width: 32,
+                                                  height: 32,
+                                                  child: Container(
+                                                    decoration: BoxDecoration(
+                                                      color: AppColors.primaryBlue,
+                                                      shape: BoxShape.circle,
+                                                      border: Border.all(
+                                                        color: AppColors.surface,
+                                                        width: 2.5,
+                                                      ),
+                                                    ),
+                                                    child: const Icon(
+                                                      Icons.local_shipping_rounded,
                                                       color: AppColors.surface,
-                                                      width: 2.5,
+                                                      size: 16,
                                                     ),
                                                   ),
-                                                  child: const Icon(
-                                                    Icons.local_shipping_rounded,
-                                                    color: AppColors.surface,
-                                                    size: 16,
-                                                  ),
                                                 ),
-                                              ),
                                             ],
                                           );
                                         },

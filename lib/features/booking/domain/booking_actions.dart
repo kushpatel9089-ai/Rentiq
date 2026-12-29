@@ -1,11 +1,10 @@
 import 'booking.dart';
 
 /// Resolved UI capabilities for a booking based on its authoritative server stage.
-/// Shared across My Rentals, Rental Details, and Delivery Tracking so button
-/// visibility and privacy rules never drift apart.
 class BookingActionPolicy {
   const BookingActionPolicy({
     required this.showMap,
+    required this.showMovingMarker,
     required this.showTrack,
     required this.showCancel,
     required this.showReturn,
@@ -19,6 +18,7 @@ class BookingActionPolicy {
   });
 
   final bool showMap;
+  final bool showMovingMarker;
   final bool showTrack;
   final bool showCancel;
   final bool showReturn;
@@ -31,28 +31,29 @@ class BookingActionPolicy {
   final bool showRenterPhone;
 }
 
-/// Computes allowed actions and privacy visibility for any [rawStage] string.
+/// Computes allowed actions, map visibility, and privacy rules for any [rawStage].
 ///
-/// Rules confirmed by user:
-/// - **Map visibility**:
-///   - Before delivery completes (`requested`..`out_for_delivery`): **SHOW** map.
-///   - After delivery completes (`delivered`/`in_use`/`overdue`): **HIDE** map.
-///   - When return pickup starts (`return_requested`/`return_inspection`): **SHOW** map again.
-///   - After return completes (`returned`/`completed`) or `cancelled`: **HIDE** map.
-/// - **Cancel cutoff**: allowed up to and including `out_for_delivery` (before `in_use`/delivered).
-/// - **Return**: allowed during `delivered`/`in_use`/`overdue`.
-/// - **Contact phone privacy**: hidden once Cancelled, Returned, or Completed;
-///   provider sees renter phone only after `confirmed`.
+/// Exact rules:
+/// - **Map before delivery** (`requested`..`out_for_delivery`): shown; moving truck +
+///   "Estimated progress" badge ONLY on `out_for_delivery` / `in_transit`.
+/// - **After delivery** (`delivered`/`in_use`/`overdue`): map **hidden**.
+/// - **Return requested / pickup_scheduled**: map **hidden** until provider starts pickup.
+/// - **Pickup started** (`pickup_started`): map **shown** with moving marker ONLY for
+///   `provider_pickup` (never for `self_handover`).
+/// - **Picked up / Inspected / Returned / Completed / Cancelled**: map **hidden**.
 BookingActionPolicy resolveBookingActions({
   required String rawStage,
+  String returnMode = 'provider_pickup',
   bool hasReviewed = false,
   bool allowCancelAtOutForDelivery = true,
 }) {
   final stage = rawStage.trim().toLowerCase();
+  final isSelfHandover = returnMode.trim().toLowerCase() == 'self_handover';
 
   if (stage == 'cancelled') {
     return const BookingActionPolicy(
       showMap: false,
+      showMovingMarker: false,
       showTrack: false,
       showCancel: false,
       showReturn: false,
@@ -69,6 +70,7 @@ BookingActionPolicy resolveBookingActions({
   if (stage == 'returned' || stage == 'completed') {
     return BookingActionPolicy(
       showMap: false,
+      showMovingMarker: false,
       showTrack: false,
       showCancel: false,
       showReturn: false,
@@ -82,9 +84,31 @@ BookingActionPolicy resolveBookingActions({
     );
   }
 
-  if (stage == 'return_requested' || stage == 'return_inspection') {
+  if (stage == 'pickup_started') {
+    final showPickupMap = !isSelfHandover;
+    return BookingActionPolicy(
+      showMap: showPickupMap,
+      showMovingMarker: showPickupMap,
+      showTrack: false,
+      showCancel: false,
+      showReturn: false,
+      showTrackReturn: true,
+      showExtend: false,
+      showInvoice: false,
+      showRate: false,
+      showRentAgain: false,
+      showProviderPhone: true,
+      showRenterPhone: true,
+    );
+  }
+
+  if (stage == 'return_requested' ||
+      stage == 'pickup_scheduled' ||
+      stage == 'picked_up' ||
+      stage == 'return_inspection') {
     return const BookingActionPolicy(
-      showMap: true,
+      showMap: false,
+      showMovingMarker: false,
       showTrack: false,
       showCancel: false,
       showReturn: false,
@@ -101,6 +125,7 @@ BookingActionPolicy resolveBookingActions({
   if (stage == 'in_use' || stage == 'delivered' || stage == 'overdue') {
     return const BookingActionPolicy(
       showMap: false,
+      showMovingMarker: false,
       showTrack: true,
       showCancel: false,
       showReturn: true,
@@ -117,6 +142,7 @@ BookingActionPolicy resolveBookingActions({
   if (stage == 'out_for_delivery' || stage == 'in_transit') {
     return BookingActionPolicy(
       showMap: true,
+      showMovingMarker: true,
       showTrack: true,
       showCancel: allowCancelAtOutForDelivery,
       showReturn: false,
@@ -137,6 +163,7 @@ BookingActionPolicy resolveBookingActions({
       stage == 'confirmed') {
     return const BookingActionPolicy(
       showMap: true,
+      showMovingMarker: false,
       showTrack: true,
       showCancel: true,
       showReturn: false,
@@ -150,10 +177,10 @@ BookingActionPolicy resolveBookingActions({
     );
   }
 
-  // `requested` / initial placed state: renter may see provider contact; provider
-  // does NOT see renter phone until order is confirmed.
+  // `requested` / initial placed state
   return const BookingActionPolicy(
     showMap: true,
+    showMovingMarker: false,
     showTrack: true,
     showCancel: true,
     showReturn: false,
@@ -182,35 +209,46 @@ BookingActionPolicy resolveActionsForBooking(RentalBooking booking) {
         };
   return resolveBookingActions(
     rawStage: raw,
+    returnMode: booking.returnMode,
     hasReviewed: booking.hasReviewed,
   );
 }
 
-/// Computes late return fee as a percentage of daily rental rate (default 50%).
-/// Early returns inside the booked period incur ₹0 fee and ₹0 early refund.
-({int daysDelta, int lateDays, bool isEarly, bool isLate, int earlyRefundAmount, int lateFeeAmount})
-    computeReturnAdjustmentClient({
+/// Computes late return fee as a percentage of daily rental rate (default 50%),
+/// rounded to a whole rupee. Early returns inside the booked period incur ₹0 fee
+/// and ₹0 early refund.
+({
+  int daysDelta,
+  int lateDays,
+  bool isEarly,
+  bool isLate,
+  int perDayLateFee,
+  int earlyRefundAmount,
+  int lateFeeAmount,
+}) computeReturnAdjustmentClient({
   required DateTime rentalEndDate,
   required DateTime returnDate,
   required int dailyRate,
   int earlyReturnRefundPercent = 0,
   int lateFeePercentOfDailyRate = 50,
 }) {
-  final endDay = DateTime(rentalEndDate.year, rentalEndDate.month, rentalEndDate.day);
+  final endDay =
+      DateTime(rentalEndDate.year, rentalEndDate.month, rentalEndDate.day);
   final retDay = DateTime(returnDate.year, returnDate.month, returnDate.day);
   final delta = retDay.difference(endDay).inDays;
   final safeRate = dailyRate < 0 ? 0 : dailyRate;
   final isEarly = delta < 0;
   final isLate = delta > 0;
   final lateDays = delta > 0 ? delta : 0;
-  final lateFee = isLate
-      ? (lateDays * safeRate * (lateFeePercentOfDailyRate.clamp(0, 500) / 100.0)).round()
-      : 0;
+  final pct = lateFeePercentOfDailyRate.clamp(0, 500) / 100.0;
+  final perDayFee = (safeRate * pct).round();
+  final lateFee = isLate ? (lateDays * safeRate * pct).round() : 0;
   return (
     daysDelta: delta,
     lateDays: lateDays,
     isEarly: isEarly,
     isLate: isLate,
+    perDayLateFee: perDayFee,
     earlyRefundAmount: 0,
     lateFeeAmount: lateFee,
   );

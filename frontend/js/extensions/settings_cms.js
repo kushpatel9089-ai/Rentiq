@@ -119,6 +119,26 @@ export function mountSettingsCms({ mountId }) {
       </div>
       <div class="table-footer" id="citiesFooter"></div>
     </section>
+
+    <section class="card" style="margin-top:16px;" id="aiAndDemoReviewsCard">
+      <div class="card-header">
+        <div>
+          <h2 class="card-title">AI Health &amp; Home Demo Reviews</h2>
+          <div class="card-subtitle">Check Gemini API health and toggle/seed/remove sample Home reviews without a release</div>
+        </div>
+      </div>
+      <div style="display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin-bottom:12px;">
+        <button type="button" class="btn btn-outline" id="checkAiHealthBtn">Check AI Health (/ai/health)</button>
+        <span id="aiHealthResult" style="font-size:12.5px;color:var(--text-secondary);">Not checked yet.</span>
+      </div>
+      <div style="display:flex;flex-wrap:wrap;gap:10px;align-items:center;padding-top:10px;border-top:1px solid var(--border-color,#eee);">
+        <label style="display:inline-flex;align-items:center;gap:6px;font-size:13px;font-weight:600;">
+          <input type="checkbox" id="toggleDemoReviewsChk"> Show demo reviews on Home when no real reviews exist
+        </label>
+        <button type="button" class="btn btn-dark btn-sm" id="seedDemoReviewsBtn">Seed 4 Demo Reviews</button>
+        <button type="button" class="btn btn-danger-outline btn-sm" id="removeDemoReviewsBtn">Remove Demo Reviews</button>
+      </div>
+    </section>
   `;
 
   bindDigitsOnly(document.getElementById('cfgHelpline'), 10);
@@ -512,7 +532,87 @@ export function mountSettingsCms({ mountId }) {
     }
   };
 
+  const checkAiHealthBtn = document.getElementById('checkAiHealthBtn');
+  const aiHealthResult = document.getElementById('aiHealthResult');
+  const toggleDemoReviewsChk = document.getElementById('toggleDemoReviewsChk');
+  const seedDemoReviewsBtn = document.getElementById('seedDemoReviewsBtn');
+  const removeDemoReviewsBtn = document.getElementById('removeDemoReviewsBtn');
+
+  async function loadAiAndDemoFlags() {
+    if (!toggleDemoReviewsChk) return;
+    try {
+      const flags = await apiFetch('/settings/public-flags');
+      toggleDemoReviewsChk.checked = Boolean(flags?.showDemoReviews);
+    } catch (_) {}
+  }
+
+  if (checkAiHealthBtn && aiHealthResult) {
+    checkAiHealthBtn.onclick = async () => {
+      checkAiHealthBtn.disabled = true;
+      aiHealthResult.textContent = 'Checking Gemini API health...';
+      try {
+        const res = await apiFetch('/ai/health');
+        if (res?.ok) {
+          aiHealthResult.style.color = '#169150';
+          aiHealthResult.textContent = `OK (${res.model}, ${res.latencyMs}ms)`;
+        } else {
+          aiHealthResult.style.color = '#DC2626';
+          aiHealthResult.textContent = `Unavailable: ${res?.reason || 'unknown'} (HTTP ${res?.statusCode || 0}, model: ${res?.model || '?'})`;
+        }
+      } catch (err) {
+        aiHealthResult.style.color = '#DC2626';
+        aiHealthResult.textContent = `Error: ${err.message}`;
+      } finally {
+        checkAiHealthBtn.disabled = false;
+      }
+    };
+  }
+
+  if (toggleDemoReviewsChk) {
+    toggleDemoReviewsChk.onchange = async () => {
+      try {
+        await apiFetch('/settings/public-flags', {
+          method: 'PUT',
+          body: JSON.stringify({ showDemoReviews: toggleDemoReviewsChk.checked }),
+        });
+        showToast(`Demo reviews ${toggleDemoReviewsChk.checked ? 'enabled' : 'disabled'}.`, 'success');
+      } catch (err) {
+        toggleDemoReviewsChk.checked = !toggleDemoReviewsChk.checked;
+        showToast(err.message, 'error');
+      }
+    };
+  }
+
+  if (seedDemoReviewsBtn) {
+    seedDemoReviewsBtn.onclick = async () => {
+      seedDemoReviewsBtn.disabled = true;
+      try {
+        const res = await apiFetch('/admin/demo-reviews/seed', { method: 'POST' });
+        showToast(`Seeded ${res?.seeded ?? 4} demo reviews (isDemo: true).`, 'success');
+      } catch (err) {
+        showToast(err.message, 'error');
+      } finally {
+        seedDemoReviewsBtn.disabled = false;
+      }
+    };
+  }
+
+  if (removeDemoReviewsBtn) {
+    removeDemoReviewsBtn.onclick = async () => {
+      removeDemoReviewsBtn.disabled = true;
+      try {
+        const res = await apiFetch('/admin/demo-reviews', { method: 'DELETE' });
+        showToast(`Removed ${res?.removed ?? 0} demo reviews.`, 'success');
+      } catch (err) {
+        showToast(err.message, 'error');
+      } finally {
+        removeDemoReviewsBtn.disabled = false;
+      }
+    };
+  }
+
   loadConfigAndFaqs();
   loadManagedCities();
   loadTargetedOptions();
+  loadAiAndDemoFlags();
 }

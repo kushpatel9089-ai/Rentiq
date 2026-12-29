@@ -51,6 +51,9 @@ def test_tracking_progression_normal_timings():
     upd_f, ev_f = evaluate_tracking_transition(future_booking, now_dt=t0 + timedelta(hours=2, minutes=10), fast_test_mode=False)
     assert ev_f == []
     assert upd_f["deliveryScheduled"] is True
+    assert len(upd_f["trackingSteps"]) == 4
+    assert "plannedTimeline" in upd_f
+    assert "2027-01-05" not in upd_f["trackingSteps"][3]["timeLabel"]
 
     # Active/start-date booking progresses normally
     booking = {

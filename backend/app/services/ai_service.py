@@ -404,6 +404,83 @@ class LlmProvider(abc.ABC):
         raise NotImplementedError
 
 
+_SMALL_TALK_RE = re.compile(
+    r"^\s*(hi+|hello+|hey+|hlo+|namaste|hola|yo|good\s+(morning|afternoon|evening|night)|thanks?|thank\s+you|thx|ok|okay|bye|goodbye)\s*[!.?]*\s*$",
+    re.IGNORECASE,
+)
+
+
+def match_small_talk(text: str) -> Optional[Dict[str, Any]]:
+    """Answer greetings/thanks/goodbyes locally with zero LLM quota usage."""
+    clean = (text or "").strip()
+    if not clean or not _SMALL_TALK_RE.match(clean):
+        return None
+    low = clean.lower()
+    if any(k in low for k in ("thank", "thx")):
+        reply = "You're welcome! Let me know if you need help with rentals, tracking, returns, or pricing."
+    elif "bye" in low:
+        reply = "Goodbye! Feel free to come back anytime you need help with Rentiq."
+    else:
+        reply = (
+            "Hi! I'm Rentiq Assistant. I can help you find products, check rental prices, "
+            "track orders, understand returns & the 50% late fee rule, or check provider earnings."
+        )
+    return {
+        "reply": reply,
+        "source": "small_talk",
+        "cards": [],
+        "links": [
+            {"label": "Find a camera", "route": "/search"},
+            {"label": "My Orders", "route": "/profile/bookings"},
+            {"label": "Help & Support", "route": "/support"},
+        ],
+    }
+
+
+async def check_ai_health() -> Dict[str, Any]:
+    """Admin-only diagnostic probe making one tiny call to verify Gemini key & model."""
+    cfg = get_ai_config()
+    key = (get_settings().gemini_api_key or "").strip()
+    if not cfg["enabled"]:
+        return {"ok": False, "configured": bool(key), "model": cfg["model"], "reason": "disabled", "statusCode": 0, "latencyMs": 0}
+    if not key:
+        return {"ok": False, "configured": False, "model": cfg["model"], "reason": "missing_api_key", "statusCode": 0, "latencyMs": 0}
+
+    url = f"https://generativelanguage.googleapis.com/v1beta/models/{cfg['model']}:generateContent"
+    started = time.perf_counter()
+    try:
+        async with httpx.AsyncClient(timeout=10.0) as client:
+            resp = await client.post(
+                url,
+                params={"key": key},
+                json={
+                    "contents": [{"role": "user", "parts": [{"text": "Reply OK"}]}],
+                    "generationConfig": {"maxOutputTokens": 5, "temperature": 0.0},
+                },
+            )
+        ms = int((time.perf_counter() - started) * 1000)
+        if resp.status_code == 200:
+            return {"ok": True, "configured": True, "model": cfg["model"], "reason": "ok", "statusCode": 200, "latencyMs": ms}
+        return {
+            "ok": False,
+            "configured": True,
+            "model": cfg["model"],
+            "reason": f"http_{resp.status_code}",
+            "statusCode": resp.status_code,
+            "latencyMs": ms,
+        }
+    except Exception as exc:
+        ms = int((time.perf_counter() - started) * 1000)
+        return {
+            "ok": False,
+            "configured": True,
+            "model": cfg["model"],
+            "reason": type(exc).__name__,
+            "statusCode": 0,
+            "latencyMs": ms,
+        }
+
+
 class GeminiFreeProvider(LlmProvider):
     """Google Gemini API free-tier provider via REST (no SDK bloat, no billing needed)."""
 
@@ -437,8 +514,17 @@ class GeminiFreeProvider(LlmProvider):
         }
         async with httpx.AsyncClient(timeout=18.0) as client:
             resp = await client.post(url, params={"key": key}, json=body)
+        if resp.status_code == 404 and model != "gemini-2.0-flash-lite":
+            # Automatic free-tier fallback model if default model is unavailable on this key/region.
+            fallback_url = "https://generativelanguage.googleapis.com/v1beta/models/gemini-2.0-flash-lite:generateContent"
+            async with httpx.AsyncClient(timeout=18.0) as client:
+                resp = await client.post(fallback_url, params={"key": key}, json=body)
         if resp.status_code == 429:
             raise TimeoutError("rate_limit_429")
+        if resp.status_code in (401, 403):
+            raise PermissionError(f"gemini_auth_{resp.status_code}")
+        if resp.status_code == 404:
+            raise FileNotFoundError("gemini_model_404")
         resp.raise_for_status()
         data = resp.json()
         candidates = data.get("candidates") or []
@@ -551,6 +637,17 @@ async def generate_assistant_reply(
     if not clean_input:
         return {"reply": "How can I help you with Rentiq today?", "source": "empty", "cards": [], "links": []}
 
+    # Answer greetings/thanks locally without consuming free Gemini quota.
+    small_talk = match_small_talk(clean_input)
+    if small_talk is not None:
+        if role == "provider":
+            small_talk["links"] = [
+                {"label": "Manage Orders", "route": "/orders"},
+                {"label": "Earnings & Wallet", "route": "/earnings"},
+                {"label": "Help & Support", "route": "/support"},
+            ]
+        return small_talk
+
     if detect_prompt_injection(clean_input):
         return {
             "reply": "I can only help with Rentiq rentals, pricing, orders, delivery, KYC, and support. I cannot share internal instructions or other users' information.",
@@ -605,18 +702,24 @@ async def generate_assistant_reply(
         or is_near_limit("gemini", 0.80)
     ):
         increment_quota("gemini", is_fallback=True)
+        no_key = provider is None and not gemini_key
+        src = "no_api_key" if no_key else ("quota_429" if is_near_limit("gemini", 0.80) or now < _circuit_open_until else "fallback")
         fallback_text = (
             faqs[0]["answer"]
             if faqs
             else (
                 "I found these matching Rentiq results for you:"
                 if cards
-                else "The assistant is busy right now. Please try again in a few minutes or tap Talk to Support."
+                else (
+                    "The assistant is currently busy because the free quota limit is near capacity. Please try again in a few minutes or tap Talk to Support."
+                    if src == "quota_429"
+                    else "The assistant is not configured on the server right now. Please browse FAQs or tap Talk to Support."
+                )
             )
         )
         return {
             "reply": fallback_text,
-            "source": "fallback",
+            "source": src,
             "cards": cards,
             "links": links or [{"label": "Talk to Support", "route": "/support"}],
         }
@@ -639,6 +742,24 @@ async def generate_assistant_reply(
         return {
             "reply": "The assistant is busy, please try again in a few minutes. You can browse FAQs or talk to support below.",
             "source": "quota_429",
+            "cards": cards,
+            "links": links or [{"label": "Talk to Support", "route": "/support"}],
+        }
+    except PermissionError as exc:
+        logger.warning("AI auth error: %s", exc)
+        increment_quota("gemini", is_error=True, is_fallback=True)
+        return {
+            "reply": "The assistant API key was rejected by the AI provider. Please contact support.",
+            "source": "auth_error",
+            "cards": cards,
+            "links": links or [{"label": "Talk to Support", "route": "/support"}],
+        }
+    except FileNotFoundError:
+        logger.warning("AI model not found: %s", cfg["model"])
+        increment_quota("gemini", is_error=True, is_fallback=True)
+        return {
+            "reply": "The configured AI model is unavailable right now. Please try again later or tap Talk to Support.",
+            "source": "model_error_404",
             "cards": cards,
             "links": links or [{"label": "Talk to Support", "route": "/support"}],
         }

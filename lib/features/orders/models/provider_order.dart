@@ -117,6 +117,8 @@ class ProviderOrder {
     this.returnPhotos = const [],
     this.lateDays = 0,
     this.lateFeeAmount = 0,
+    this.rawStage = '',
+    this.returnMode = 'provider_pickup',
   });
 
   final String id;
@@ -142,6 +144,12 @@ class ProviderOrder {
   final List<String> returnPhotos;
   final int lateDays;
   final int lateFeeAmount;
+  final String rawStage;
+  final String returnMode;
+
+  bool get canStartReturnPickup =>
+      (rawStage == 'return_requested' || rawStage == 'pickup_scheduled') &&
+      returnMode != 'self_handover';
 
   /// True when the booking start date is still in the future (before today).
   bool get isFutureScheduled {
@@ -254,6 +262,8 @@ class ProviderOrder {
           const <String>[],
       lateDays: (map['lateDays'] as num?)?.toInt() ?? 0,
       lateFeeAmount: (map['lateFeeAmount'] as num?)?.toInt() ?? 0,
+      rawStage: stageStr,
+      returnMode: map['returnMode']?.toString() ?? 'provider_pickup',
     );
   }
 
@@ -290,6 +300,8 @@ class ProviderOrder {
       returnPhotos: returnPhotos,
       lateDays: lateDays,
       lateFeeAmount: lateFeeAmount,
+      rawStage: rawStage,
+      returnMode: returnMode,
     );
   }
 }

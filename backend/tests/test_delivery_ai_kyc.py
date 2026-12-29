@@ -103,7 +103,7 @@ def test_ai_rate_limit_and_fallback():
     assert ok1 and ok2 and not ok3 and "limit" in msg3.lower()
 
     res = asyncio.run(ai_service.generate_assistant_reply(uid="u_lim", user_text="hello", history=[]))
-    assert res["source"] in ("fallback", "faq", "cache", "rate_limited")
+    assert res["source"] in ("small_talk", "fallback", "faq", "cache", "rate_limited")
     assert all(lk["route"] != "/help-support" for lk in res["links"])
 
 
@@ -166,5 +166,5 @@ def test_ai_product_search_matches_arbitrary_catalog_keywords():
     res = asyncio.run(
         ai_service.generate_assistant_reply(uid="u_fb", user_text="Tell me about Rentiq rentals", history=[])
     )
-    assert res["source"] in ("fallback", "faq", "cache")
+    assert res["source"] in ("no_api_key", "fallback", "faq", "cache")
     assert len(res["reply"]) > 5

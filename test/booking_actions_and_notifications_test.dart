@@ -10,6 +10,7 @@ void main() {
       for (final stage in ['confirmed', 'qr_verified', 'pending_handover']) {
         final a = resolveBookingActions(rawStage: stage);
         expect(a.showMap, isTrue);
+        expect(a.showMovingMarker, isFalse);
         expect(a.showTrack, isTrue);
         expect(a.showCancel, isTrue);
         expect(a.showReturn, isFalse);
@@ -46,14 +47,21 @@ void main() {
       }
     });
 
-    test('return_requested/inspection show map again and show Track Return', () {
-      for (final stage in ['return_requested', 'return_inspection']) {
+    test('return_requested/pickup_scheduled/picked_up hide map; pickup_started shows only for provider_pickup', () {
+      for (final stage in ['return_requested', 'pickup_scheduled', 'picked_up', 'return_inspection']) {
         final a = resolveBookingActions(rawStage: stage);
-        expect(a.showMap, isTrue);
+        expect(a.showMap, isFalse);
+        expect(a.showMovingMarker, isFalse);
         expect(a.showTrackReturn, isTrue);
-        expect(a.showCancel, isFalse);
-        expect(a.showReturn, isFalse);
       }
+
+      final providerPickup = resolveBookingActions(rawStage: 'pickup_started', returnMode: 'provider_pickup');
+      expect(providerPickup.showMap, isTrue);
+      expect(providerPickup.showMovingMarker, isTrue);
+
+      final selfHandover = resolveBookingActions(rawStage: 'pickup_started', returnMode: 'self_handover');
+      expect(selfHandover.showMap, isFalse);
+      expect(selfHandover.showMovingMarker, isFalse);
     });
 
     test('returned/completed hide map and phone numbers, show invoice/rate/rent again', () {
