@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Rentiq Admin — System Control, Roles &amp; Campaigns</title>
+  <title>Rentiq Admin — Settings</title>
   <link rel="icon" type="image/png" href="../assets/logo/favicon.png">
   <link rel="stylesheet" href="../css/variables.css">
   <link rel="stylesheet" href="../css/global.css">
@@ -47,19 +47,23 @@
 
       <main class="page-content">
         <div class="settings-grid">
-          <!-- Top-Left: Global Platform Controls -->
+          <!-- Top-Left: Advanced Safety Switch -->
           <section class="card">
+            <div class="advanced-warning-box">
+              Advanced safety setting — pausing the app affects everyone using Rentiq. Use only when needed.
+            </div>
             <div class="card-header">
               <div>
-                <h2 class="card-title">Global Platform Controls (User &amp; Provider)</h2>
-                <div class="card-subtitle">Core platform operations and safety locks</div>
+                <h2 class="card-title">Pause the app for maintenance</h2>
+                <div class="card-subtitle">Shows a friendly message to renters and providers and pauses new orders</div>
               </div>
+              <a class="btn btn-outline btn-sm" href="activity.html">Activity history →</a>
             </div>
 
             <div class="ctrl-row">
               <div>
-                <div class="ctrl-title">Maintenance Mode</div>
-                <div class="ctrl-sub">Locks User &amp; Provider apps immediately and pauses new bookings, payment orders &amp; withdrawals</div>
+                <div class="ctrl-title">Pause app (On / Off)</div>
+                <div class="ctrl-sub">Turns on the maintenance message for renters and providers right away</div>
               </div>
               <label class="toggle"><input type="checkbox" id="ctrlMaint"><span class="toggle-slider"></span></label>
             </div>
@@ -73,18 +77,18 @@
             </div>
           </section>
 
-          <!-- Top-Right: Broadcast Push & Announcements -->
+          <!-- Top-Right: Send a Message -->
           <section class="card broadcast-card" id="broadcast">
             <div class="card-header">
-              <h2 class="card-title">📣 Broadcast Push &amp; Announcements</h2>
-              <button type="button" class="btn btn-outline btn-sm" id="clearBroadcastBtn">+ New Broadcast</button>
+              <h2 class="card-title">Send a message to users</h2>
+              <button type="button" class="btn btn-outline btn-sm" id="clearBroadcastBtn">+ New message</button>
             </div>
 
             <div class="pill-tabs" id="audienceTabs" style="margin-bottom:14px;">
-              <button type="button" class="pill-tab active" data-aud="all_users">All Users</button>
-              <button type="button" class="pill-tab" data-aud="all_providers">All Providers</button>
-              <button type="button" class="pill-tab" data-aud="both">Both</button>
-              <button type="button" class="pill-tab" data-aud="city">Specific City</button>
+              <button type="button" class="pill-tab active" data-aud="all_users">All renters</button>
+              <button type="button" class="pill-tab" data-aud="all_providers">All providers</button>
+              <button type="button" class="pill-tab" data-aud="both">Everyone</button>
+              <button type="button" class="pill-tab" data-aud="city">One city</button>
             </div>
 
             <div class="form-group" id="bcCityGroup" style="display:none;">

@@ -724,3 +724,51 @@ def update_impact_config(
     store.set_doc("app_config", "impact", body, merge=True)
     store.add_audit(f"{admin.get('email', 'admin')} updated Our Impact config")
     return body
+
+
+@router.get("/admin/activity-history")
+def list_activity_history(
+    limit: int = 100,
+    _admin: Dict = Depends(verify_admin_token),
+):
+    """Return plain-language admin activity entries from `audit_logs` (newest first)."""
+    cap = max(1, min(200, int(limit)))
+    rows = store.list_collection("audit_logs")
+    rows.sort(key=lambda r: str(r.get("createdAt") or r.get("at") or ""), reverse=True)
+    items = []
+    for row in rows[:cap]:
+        items.append({
+            "id": str(row.get("id") or ""),
+            "message": str(row.get("message") or row.get("action") or "Updated an item"),
+            "actor": str(row.get("actor") or row.get("adminEmail") or "Admin"),
+            "action": str(row.get("action") or ""),
+            "createdAt": str(row.get("createdAt") or row.get("at") or ""),
+            "ago": str(row.get("ago") or ""),
+        })
+    return {"items": items}
+
+
+@router.post("/admin/sensitive-view")
+def log_sensitive_view(
+    payload: Dict[str, Any] = Body(...),
+    admin: Dict = Depends(verify_admin_token),
+):
+    """Log when an admin reveals masked ID photos or bank details (never logs secret values)."""
+    kind = str(payload.get("kind") or "sensitive_info").strip()[:40]
+    if kind not in {"id_photo", "bank_details", "id_number"}:
+        kind = "sensitive_info"
+    subject_name = str(payload.get("subjectName") or "a user").strip()[:80]
+    subject_ref = str(payload.get("subjectId") or "").strip()[:80]
+    actor = str(admin.get("name") or admin.get("email") or "Admin").strip()
+    label = {
+        "id_photo": "ID photo",
+        "bank_details": "bank details",
+        "id_number": "ID number",
+    }.get(kind, "private details")
+    store.add_audit(
+        f"{actor} viewed {label} for {subject_name}",
+        admin_id=str(admin.get("uid") or ""),
+        action=f"view_{kind}",
+        doc_id=subject_ref or None,
+    )
+    return {"logged": True}

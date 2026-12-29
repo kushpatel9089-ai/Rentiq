@@ -3,6 +3,7 @@ import { openModal } from './modal.js';
 import { showToast } from './toast.js';
 import { hasRealAvatarUrl, renderAvatarHtml, resizeAvatarImage } from '../utils/avatar.js';
 import { escapeHtml, formatDateIST } from '../utils/format.js';
+import { getLang, setLang, showHelpBubble } from '../utils/i18n.js';
 
 export function openAdminProfileModal() {
   const current = getAdminProfile() || { name: 'Admin', email: '', role: 'admin', avatarUrl: '' };
@@ -174,6 +175,15 @@ export function renderHeader({
         ` : ''}
         ${actionsHtml}
 
+        <!-- Language Switch (EN / Hindi) -->
+        <div class="lang-switch" role="group" aria-label="Language">
+          <button type="button" class="lang-pill ${getLang() === 'en' ? 'active' : ''}" id="langEnBtn">EN</button>
+          <button type="button" class="lang-pill ${getLang() === 'hi' ? 'active' : ''}" id="langHiBtn">हिं</button>
+        </div>
+
+        <!-- One-line Page Help Button -->
+        <button type="button" class="icon-btn" id="pageHelpBtn" title="How this page works" aria-label="How this page works" style="font-weight:800;font-size:15px;">?</button>
+
         <!-- Notifications Bell + Dropdown -->
         <div class="header-popover-wrap">
           <button type="button" class="icon-btn" id="notifBellBtn" title="Notifications" aria-expanded="false">
@@ -228,6 +238,29 @@ export function renderHeader({
       clearTimeout(timer);
       timer = setTimeout(() => onSearch(e.target.value.trim()), 250);
     });
+  }
+
+  const langEnBtn = host.querySelector('#langEnBtn');
+  const langHiBtn = host.querySelector('#langHiBtn');
+  if (langEnBtn) langEnBtn.onclick = () => { if (getLang() !== 'en') setLang('en'); };
+  if (langHiBtn) langHiBtn.onclick = () => { if (getLang() !== 'hi') setLang('hi'); };
+
+  const pageHelpBtn = host.querySelector('#pageHelpBtn');
+  if (pageHelpBtn) {
+    const pageHelpText = {
+      'dashboard.html': 'See what needs your attention today and jump straight into any task.',
+      'approvals.html': 'Review new products, check ID photos, and approve money requests in one place.',
+      'orders.html': 'Track every rental from confirmation through delivery, return, and completion.',
+      'products.html': 'View, hide, edit prices, or remove products listed on Rentiq.',
+      'users.html': 'See all renters and providers, check their history, or block an account.',
+      'providers.html': 'See all providers, check their verification status, or manage their listings.',
+      'disputes.html': 'Answer help requests and solve order problems fairly.',
+      'content.html': 'Update home banners, categories, customer reviews, help questions, policies, and send messages.',
+      'settings.html': 'Change fees, delivery rules, cities, app updates, and view Activity history.',
+      'activity.html': 'A clear record of who approved, changed, viewed, or blocked anything in Rentiq Admin.',
+    };
+    const file = (window.location.pathname.split('/').pop() || 'dashboard.html').toLowerCase();
+    pageHelpBtn.onclick = () => showHelpBubble(pageHelpText[file] || 'Use the menu on the left to move between daily tasks.');
   }
 
   // Notifications Logic

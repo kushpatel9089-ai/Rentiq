@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Rentiq Admin — Disputes &amp; Claims</title>
+  <title>Rentiq Admin — Support</title>
   <link rel="icon" type="image/png" href="../assets/logo/favicon.png">
   <link rel="stylesheet" href="../css/variables.css">
   <link rel="stylesheet" href="../css/global.css">
@@ -20,24 +20,24 @@
       <main class="page-content">
         <section class="kpi-grid">
           <div class="kpi-card dark">
-            <div class="kpi-label">Open Disputes</div>
+            <div class="kpi-label">Open order problems</div>
             <div class="kpi-value tabular-nums" id="kpiOpen">—</div>
-            <div class="kpi-sub">Requires SLA &lt; 24h</div>
+            <div class="kpi-sub">Reply within 24 hours</div>
           </div>
           <div class="kpi-card lavender">
-            <div class="kpi-label">Investigating</div>
+            <div class="kpi-label">Looking into it</div>
             <div class="kpi-value tabular-nums" id="kpiInvestigating">—</div>
-            <div class="kpi-sub">Evidence review</div>
+            <div class="kpi-sub">Checking details</div>
           </div>
           <div class="kpi-card mint">
-            <div class="kpi-label">Escrow Protected</div>
+            <div class="kpi-label">Deposit held safely</div>
             <div class="kpi-value tabular-nums" id="kpiEscrowProt">—</div>
-            <div class="kpi-sub">Held in active claims</div>
+            <div class="kpi-sub">Protected until solved</div>
           </div>
           <div class="kpi-card">
-            <div class="kpi-label">Resolved Claims</div>
+            <div class="kpi-label">Solved problems</div>
             <div class="kpi-value tabular-nums" id="kpiResolved">—</div>
-            <div class="kpi-sub">Closed arbitrations</div>
+            <div class="kpi-sub">Closed cases</div>
           </div>
         </section>
 
@@ -45,11 +45,11 @@
           <div class="card">
             <div class="card-header">
               <div class="pill-tabs" id="disputeTabs">
-                <button type="button" class="pill-tab active" data-status="all">All Claims</button>
-                <button type="button" class="pill-tab" data-status="unresolved">Active / Open</button>
+                <button type="button" class="pill-tab active" data-status="all">All problems</button>
+                <button type="button" class="pill-tab" data-status="unresolved">Open &amp; active</button>
                 <button type="button" class="pill-tab" data-status="open">Open</button>
-                <button type="button" class="pill-tab" data-status="investigating">Investigating</button>
-                <button type="button" class="pill-tab" data-status="resolved">Resolved</button>
+                <button type="button" class="pill-tab" data-status="investigating">Looking into it</button>
+                <button type="button" class="pill-tab" data-status="resolved">Solved</button>
               </div>
             </div>
 
@@ -57,11 +57,11 @@
               <table class="data-table">
                 <thead>
                   <tr>
-                    <th>Claim ID</th>
+                    <th>Reference</th>
                     <th>Order &amp; Item</th>
-                    <th>User vs Provider</th>
-                    <th>Claim Amount</th>
-                    <th>Priority</th>
+                    <th>Renter &amp; Provider</th>
+                    <th>Amount</th>
+                    <th>Urgency</th>
                     <th>Status</th>
                   </tr>
                 </thead>

@@ -1,0 +1,31 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Rentiq Admin — Approvals</title>
+  <link rel="icon" type="image/png" href="../assets/logo/favicon.png">
+  <link rel="stylesheet" href="../css/variables.css">
+  <link rel="stylesheet" href="../css/global.css">
+</head>
+<body>
+  <div class="app-shell">
+    <div id="sidebarMount"></div>
+    <div class="main-wrapper">
+      <div id="headerMount"></div>
+
+      <main class="page-content">
+        <div class="pill-tabs" id="approvalTabs" style="margin-bottom:16px;">
+          <button type="button" class="pill-tab active" data-tab="products">Products</button>
+          <button type="button" class="pill-tab" data-tab="ids">ID checks</button>
+          <button type="button" class="pill-tab" data-tab="money">Money requests</button>
+        </div>
+        <section class="card" id="approvalsBody">
+          <div style="padding:20px;color:var(--text-muted);">Loading, please wait...</div>
+        </section>
+      </main>
+    </div>
+  </div>
+  <script type="module" src="../js/pages/approvals.js"></script>
+</body>
+</html>

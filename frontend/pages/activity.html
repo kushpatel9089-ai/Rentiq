@@ -1,0 +1,35 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Rentiq Admin — Activity history</title>
+  <link rel="icon" type="image/png" href="../assets/logo/favicon.png">
+  <link rel="stylesheet" href="../css/variables.css">
+  <link rel="stylesheet" href="../css/global.css">
+</head>
+<body>
+  <div class="app-shell">
+    <div id="sidebarMount"></div>
+    <div class="main-wrapper">
+      <div id="headerMount"></div>
+
+      <main class="page-content">
+        <section class="card">
+          <div class="card-header">
+            <div>
+              <h2 class="card-title">Activity history</h2>
+              <div class="card-subtitle">Who approved, changed, viewed, or blocked anything — newest first</div>
+            </div>
+            <button type="button" class="btn btn-outline btn-sm" id="refreshActivityBtn">Refresh</button>
+          </div>
+          <div id="activityHistoryBody" style="display:flex;flex-direction:column;gap:10px;">
+            <div style="color:var(--text-muted);padding:14px;">Loading, please wait...</div>
+          </div>
+        </section>
+      </main>
+    </div>
+  </div>
+  <script type="module" src="../js/pages/activity.js"></script>
+</body>
+</html>
