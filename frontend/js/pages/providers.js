@@ -307,7 +307,6 @@ function renderControlPanel(p) {
 
     <div style="display:flex;flex-direction:column;gap:7px;margin-top:10px;">
       <button type="button" class="btn btn-dark btn-block" id="approveSaveBtn">Approve / Save Controls</button>
-      <a href="products.html?provider=${encodeURIComponent(p.id)}" class="btn btn-outline btn-block">Inspect All ${p.listingsCount ?? 0} Listings</a>
       ${isSuspendedOrBanned
         ? `<button type="button" class="btn btn-dark btn-block" id="unsuspendProviderBtn">✓ Unsuspend / Unban Provider</button>`
         : `<button type="button" class="btn btn-danger-soft btn-block" id="suspendProviderBtn">Suspend / Ban Provider</button>`
