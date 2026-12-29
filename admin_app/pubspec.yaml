@@ -1,0 +1,36 @@
+name: rentiq_admin
+description: "Rentiq Admin App — simple, plain-language control center for Android and Web."
+publish_to: 'none'
+version: 1.0.0+1
+
+environment:
+  sdk: ^3.12.0
+
+dependencies:
+  flutter:
+    sdk: flutter
+  flutter_riverpod: ^3.5.0
+  go_router: ^18.2.0
+  firebase_core: ^5.2.0
+  firebase_auth: ^7.1.0
+  cloud_firestore: ^7.2.0
+  firebase_messaging: ^17.1.0
+  http: ^1.7.0
+  shared_preferences: ^2.3.5
+  intl: ^0.20.2
+  image_picker: ^1.1.2
+  share_plus: ^13.3.1
+  path_provider: ^2.1.5
+  flutter_web_plugins:
+    sdk: flutter
+
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+  flutter_lints: ^6.0.0
+
+flutter:
+  uses-material-design: true
+  assets:
+    - assets/i18n/
+    - assets/images/

@@ -1,0 +1,55 @@
+name: Rentiq Admin App CI
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'admin_app/**'
+      - 'shared/i18n/**'
+      - 'scripts/check_plain_words.py'
+      - '.github/workflows/admin-app-ci.yml'
+  workflow_dispatch:
+
+jobs:
+  verify-and-build:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: admin_app
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Check plain language strings
+        working-directory: .
+        run: python3 scripts/check_plain_words.py
+
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: '3.44.2'
+          channel: stable
+
+      - name: Install dependencies
+        run: flutter pub get
+
+      - name: Analyze & test
+        run: |
+          flutter analyze
+          flutter test -r expanded
+
+      - name: Build Web Release
+        run: flutter build web --release --dart-define=APP_ENV=prod --dart-define=API_URL=https://rentiq-api-0j75.onrender.com/api/v1
+
+      - name: Upload Web Build Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: rentiq-admin-web
+          path: admin_app/build/web
+
+      - name: Build Android APK Artifact (debug-signed until release keystore secret is set)
+        run: flutter build apk --release --dart-define=APP_ENV=prod --dart-define=API_URL=https://rentiq-api-0j75.onrender.com/api/v1
+
+      - name: Upload Android APK Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: rentiq-admin-apk
+          path: admin_app/build/app/outputs/flutter-apk/app-release.apk
