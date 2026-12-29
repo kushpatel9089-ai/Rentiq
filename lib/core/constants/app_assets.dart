@@ -31,6 +31,12 @@ abstract final class AppAssets {
       '$_providerBase/impact/impact_savings_piggy_3d.png';
   static const String impactCircularFactory3d =
       '$_providerBase/impact/impact_circular_factory_3d.png';
+  static const String impactItemsShared3d =
+      '$_providerBase/impact/impact_items_shared_3d_2x.webp';
+  static const String impactMoneySaved3d =
+      '$_providerBase/impact/impact_money_saved_3d_2x.webp';
+  static const String impactCo2Saved3d =
+      '$_providerBase/impact/impact_co2_saved_3d_2x.webp';
   static const String aiSparkleSvg = '$_providerBase/icons/rentiq_ai_sparkle.svg';
   static const String googleGSvg = 'assets/icons/google_g.svg';
   static const String upiLogoSvg = 'assets/icons/upi_logo.svg';

@@ -188,3 +188,51 @@ final runtimeAppConfigProvider = StreamProvider<RuntimeAppConfig>((ref) {
     ).then((v) => v ?? const RuntimeAppConfig()),
   );
 });
+
+/// Strictly filters `app_config/impact.items` to only enabled entries with real
+/// non-empty values (and a documented calculationMethod for CO₂ entries).
+List<Map<String, dynamic>> filterValidImpactItems(List<dynamic> rawItems) {
+  final out = <Map<String, dynamic>>[];
+  for (final raw in rawItems) {
+    if (raw is! Map) continue;
+    final m = raw.cast<String, dynamic>();
+    if (m['enabled'] != true) continue;
+    final value = m['value']?.toString().trim() ?? '';
+    if (value.isEmpty) continue;
+    final key = (m['key']?.toString() ?? '').toLowerCase();
+    final unit = (m['unit']?.toString() ?? '').toLowerCase();
+    final caption = (m['caption']?.toString() ?? '').toLowerCase();
+    final isCo2 = key.contains('co2') ||
+        unit.contains('co2') ||
+        unit.contains('co₂') ||
+        caption.contains('co₂') ||
+        caption.contains('co2');
+    if (isCo2 && (m['calculationMethod']?.toString().trim() ?? '').isEmpty) {
+      continue;
+    }
+    out.add(m);
+    if (out.length >= 3) break;
+  }
+  return out;
+}
+
+/// Cached stream of `app_config/impact` (separate doc so older app versions are unaffected).
+final impactConfigProvider = StreamProvider<List<Map<String, dynamic>>>((ref) {
+  if (Firebase.apps.isEmpty) {
+    return Stream.value(const []);
+  }
+  return Stream.fromFuture(
+    FirestoreQuotaGuard.getDocCached<List<Map<String, dynamic>>>(
+      cacheKey: 'app_config_impact',
+      ttl: FirestoreCacheTtl.appConfig,
+      docRef: FirebaseFirestore.instance.collection('app_config').doc('impact'),
+      mapSnapshot: (snap) {
+        final data = snap.data();
+        if (data == null) return const <Map<String, dynamic>>[];
+        final rawItems = data['items'];
+        if (rawItems is! List) return const <Map<String, dynamic>>[];
+        return filterValidImpactItems(rawItems);
+      },
+    ).then((v) => v ?? const <Map<String, dynamic>>[]),
+  );
+});

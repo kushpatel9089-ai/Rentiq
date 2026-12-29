@@ -14,6 +14,7 @@ import '../../../../core/utils/currency_formatter.dart';
 import '../../../../core/utils/rental_pricing.dart';
 import '../../../../core/widgets/high_quality_image.dart';
 import '../../../../core/widgets/product_cards.dart';
+import '../../../../core/widgets/product_image.dart';
 import '../../../../core/widgets/section_header_two_tone.dart';
 import '../../domain/category.dart';
 import '../../domain/product.dart';
@@ -34,20 +35,31 @@ Future<String?> showCityPickerSheet(
 }
 
 /// White pill-shaped location selector (`pin + city + dropdown arrow`).
+/// Supports smooth interpolation via [collapseT] (`0.0` expanded → `1.0` compact)
+/// and shows the full city name unless genuinely out of horizontal space.
 class HomeLocationPill extends StatelessWidget {
   const HomeLocationPill({
     super.key,
     required this.city,
     required this.onTap,
     this.compact = false,
+    this.collapseT,
   });
 
   final String city;
   final VoidCallback onTap;
   final bool compact;
+  final double? collapseT;
 
   @override
   Widget build(BuildContext context) {
+    final t = (collapseT ?? (compact ? 1.0 : 0.0)).clamp(0.0, 1.0);
+    final minH = 44.0 - (6.0 * t);
+    final padH = 14.0 - (3.0 * t);
+    final padV = 10.0 - (3.0 * t);
+    final fontSize = 14.0 - (1.0 * t);
+    final iconSize = 18.0 - (1.5 * t);
+
     return Semantics(
       button: true,
       label: 'Change city, currently $city',
@@ -59,13 +71,8 @@ class HomeLocationPill extends StatelessWidget {
           borderRadius: AppRadius.brPill,
           onTap: onTap,
           child: Container(
-            constraints: BoxConstraints(
-              minHeight: compact ? 42 : 44,
-            ),
-            padding: EdgeInsets.symmetric(
-              horizontal: compact ? 12 : 14,
-              vertical: compact ? 8 : 10,
-            ),
+            constraints: BoxConstraints(minHeight: minH),
+            padding: EdgeInsets.symmetric(horizontal: padH, vertical: padV),
             decoration: BoxDecoration(
               color: AppColors.surface,
               borderRadius: AppRadius.brPill,
@@ -75,26 +82,27 @@ class HomeLocationPill extends StatelessWidget {
             child: Row(
               mainAxisSize: MainAxisSize.min,
               children: [
-                const Icon(
+                Icon(
                   Icons.location_on_outlined,
-                  size: 18,
+                  size: iconSize,
                   color: AppColors.textPrimary,
                 ),
-                const SizedBox(width: 6),
+                const SizedBox(width: 5),
                 Flexible(
                   child: Text(
                     city,
                     maxLines: 1,
+                    softWrap: false,
                     overflow: TextOverflow.ellipsis,
                     style: AppTypography.cardTitle().copyWith(
-                      fontSize: compact ? 13 : 14,
+                      fontSize: fontSize,
                     ),
                   ),
                 ),
-                const SizedBox(width: 4),
-                const Icon(
+                const SizedBox(width: 2),
+                Icon(
                   Icons.keyboard_arrow_down_rounded,
-                  size: 18,
+                  size: iconSize,
                   color: AppColors.textSecondary,
                 ),
               ],
@@ -627,9 +635,12 @@ class HomeCategoryBentoCard extends StatelessWidget {
   }
 }
 
-/// "Top Categories" section: horizontal tile strip + smooth tinted gradient 3-column panel
-/// showing sub-categories (or live products in that category) + solid accent "View All" card.
-class HomeTopCategoriesPanel extends StatelessWidget {
+/// "Top Categories" section: horizontal tile strip with auto-cycling selection
+/// (measured transition: 350 ms easeOutCubic, default interval: 3 s), smooth
+/// chip-row centering, pause on touch/scroll/tap with 5 s inactivity resume,
+/// off-screen & app-background pausing, reduce-motion support, and staggered
+/// fade/slide sub-category panel cross-fade.
+class HomeTopCategoriesPanel extends StatefulWidget {
   const HomeTopCategoriesPanel({
     super.key,
     required this.categories,
@@ -639,6 +650,10 @@ class HomeTopCategoriesPanel extends StatelessWidget {
     required this.onViewAll,
     required this.onTapProduct,
     required this.onTapCategory,
+    this.autoPlay = true,
+    this.autoPlayInterval = const Duration(seconds: 3),
+    this.resumeDelay = const Duration(seconds: 5),
+    this.parentScrollController,
   });
 
   final List<CategoryItem> categories;
@@ -648,12 +663,169 @@ class HomeTopCategoriesPanel extends StatelessWidget {
   final VoidCallback onViewAll;
   final ValueChanged<Product> onTapProduct;
   final ValueChanged<CategoryItem> onTapCategory;
+  final bool autoPlay;
+  final Duration autoPlayInterval;
+  final Duration resumeDelay;
+  final ScrollController? parentScrollController;
+
+  @override
+  State<HomeTopCategoriesPanel> createState() => _HomeTopCategoriesPanelState();
+}
+
+class _HomeTopCategoriesPanelState extends State<HomeTopCategoriesPanel>
+    with WidgetsBindingObserver {
+  final ScrollController _chipScrollCtrl = ScrollController();
+  final GlobalKey _sectionKey = GlobalKey();
+  Timer? _autoTimer;
+  Timer? _resumeTimer;
+  bool _userPaused = false;
+  bool _appResumed = true;
+  bool _isVisibleOnScreen = true;
+
+  static const double _chipWidth = 88.0;
+  static const double _chipGap = 8.0;
+  static const Duration _transitionDuration = Duration(milliseconds: 350);
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+    widget.parentScrollController?.addListener(_checkVisibility);
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      _checkVisibility();
+      _restartAutoTimer();
+    });
+  }
+
+  @override
+  void didUpdateWidget(covariant HomeTopCategoriesPanel oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.parentScrollController != widget.parentScrollController) {
+      oldWidget.parentScrollController?.removeListener(_checkVisibility);
+      widget.parentScrollController?.addListener(_checkVisibility);
+    }
+    if (oldWidget.selectedCategoryId != widget.selectedCategoryId) {
+      _scrollSelectedChipIntoView();
+    }
+    if (oldWidget.autoPlay != widget.autoPlay ||
+        oldWidget.autoPlayInterval != widget.autoPlayInterval ||
+        oldWidget.categories.length != widget.categories.length) {
+      _restartAutoTimer();
+    }
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    final nextResumed = state == AppLifecycleState.resumed;
+    if (nextResumed != _appResumed) {
+      _appResumed = nextResumed;
+      if (_appResumed) {
+        _restartAutoTimer();
+      } else {
+        _autoTimer?.cancel();
+      }
+    }
+  }
+
+  bool get _reduceMotion =>
+      MediaQuery.maybeOf(context)?.disableAnimations ?? false;
+
+  bool get _canAutoPlay =>
+      mounted &&
+      widget.autoPlay &&
+      widget.categories.length > 1 &&
+      !_userPaused &&
+      _appResumed &&
+      _isVisibleOnScreen &&
+      !_reduceMotion;
+
+  void _checkVisibility() {
+    if (!mounted) return;
+    final ctx = _sectionKey.currentContext;
+    if (ctx == null) return;
+    final ro = ctx.findRenderObject();
+    if (ro is! RenderBox || !ro.hasSize || !ro.attached) return;
+    final pos = ro.localToGlobal(Offset.zero);
+    final viewportH = MediaQuery.maybeOf(context)?.size.height ?? 800.0;
+    final visible = pos.dy < viewportH && (pos.dy + ro.size.height) > 0;
+    if (visible != _isVisibleOnScreen) {
+      _isVisibleOnScreen = visible;
+      if (visible) {
+        _restartAutoTimer();
+      } else {
+        _autoTimer?.cancel();
+      }
+    }
+  }
+
+  void _restartAutoTimer() {
+    _autoTimer?.cancel();
+    if (!_canAutoPlay) return;
+    _autoTimer = Timer.periodic(widget.autoPlayInterval, (_) {
+      if (!_canAutoPlay) {
+        _autoTimer?.cancel();
+        return;
+      }
+      _checkVisibility();
+      if (!_isVisibleOnScreen) return;
+      final cats = widget.categories;
+      final idx = cats.indexWhere((c) => c.id == widget.selectedCategoryId);
+      final nextIdx = ((idx < 0 ? 0 : idx) + 1) % cats.length;
+      widget.onSelectCategory(cats[nextIdx]);
+    });
+  }
+
+  void _pauseForInteraction() {
+    _userPaused = true;
+    _autoTimer?.cancel();
+    _resumeTimer?.cancel();
+    _resumeTimer = Timer(widget.resumeDelay, () {
+      if (!mounted) return;
+      _userPaused = false;
+      _restartAutoTimer();
+    });
+  }
+
+  void _scrollSelectedChipIntoView() {
+    if (!_chipScrollCtrl.hasClients || widget.categories.isEmpty) return;
+    final idx = widget.categories
+        .indexWhere((c) => c.id == widget.selectedCategoryId);
+    if (idx < 0) return;
+    final viewportW = _chipScrollCtrl.position.viewportDimension;
+    final itemExtent = _chipWidth + _chipGap;
+    final target = (AppSpacing.screenH +
+            idx * itemExtent +
+            _chipWidth / 2 -
+            viewportW / 2)
+        .clamp(0.0, _chipScrollCtrl.position.maxScrollExtent);
+    if (_reduceMotion) {
+      _chipScrollCtrl.jumpTo(target);
+    } else {
+      _chipScrollCtrl.animateTo(
+        target,
+        duration: _transitionDuration,
+        curve: Curves.easeOutCubic,
+      );
+    }
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    widget.parentScrollController?.removeListener(_checkVisibility);
+    _autoTimer?.cancel();
+    _resumeTimer?.cancel();
+    _chipScrollCtrl.dispose();
+    super.dispose();
+  }
 
   @override
   Widget build(BuildContext context) {
+    final categories = widget.categories;
     if (categories.isEmpty) return const SizedBox.shrink();
     final activeCat = categories
-            .where((c) => c.id == selectedCategoryId)
+            .where((c) => c.id == widget.selectedCategoryId)
             .firstOrNull ??
         categories.first;
     final accent = activeCat.accentColor;
@@ -676,7 +848,7 @@ class HomeTopCategoriesPanel extends StatelessWidget {
         : (Color.lerp(accent, const Color(0xFF000000), 0.44) ?? accent);
     final viewAllFill = isPinkRef ? AppColors.catViewAllPink : accent;
 
-    final matchingProducts = products
+    final matchingProducts = widget.products
         .where(
           (p) =>
               p.categoryId.toLowerCase() == activeCat.id.toLowerCase() ||
@@ -691,6 +863,7 @@ class HomeTopCategoriesPanel extends StatelessWidget {
         : matchingProducts.length;
 
     return Column(
+      key: _sectionKey,
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         Padding(
@@ -700,226 +873,277 @@ class HomeTopCategoriesPanel extends StatelessWidget {
             accentText: 'Categories',
             accentColor: accent,
             actionLabel: 'View All',
-            onActionTap: onViewAll,
+            onActionTap: widget.onViewAll,
             fontSize: 21,
           ),
         ),
         const SizedBox(height: 12),
-        SizedBox(
-          height: 122,
-          child: ListView.separated(
-            scrollDirection: Axis.horizontal,
-            padding: AppSpacing.screenPadding,
-            itemCount: categories.length,
-            separatorBuilder: (_, _) => const SizedBox(width: 8),
-            itemBuilder: (context, index) {
-              final cat = categories[index];
-              final selected = cat.id == activeCat.id;
-              return GestureDetector(
-                onTap: () => onSelectCategory(cat),
-                child: SizedBox(
-                  width: 88,
-                  child: Stack(
-                    clipBehavior: Clip.none,
-                    children: [
-                      // Concave bottom-corner skirts curving seamlessly into panel below
-                      if (selected) ...[
-                        Positioned(
-                          left: -14,
-                          bottom: 0,
-                          width: 14,
-                          height: 14,
-                          child: CustomPaint(
-                            painter: _ConcaveTabFilletPainter(
-                              color: tabColumnTint,
-                              isLeft: true,
-                            ),
-                          ),
-                        ),
-                        Positioned(
-                          right: -14,
-                          bottom: 0,
-                          width: 14,
-                          height: 14,
-                          child: CustomPaint(
-                            painter: _ConcaveTabFilletPainter(
-                              color: tabColumnTint,
-                              isLeft: false,
-                            ),
-                          ),
-                        ),
-                      ],
-                      AnimatedContainer(
-                        duration: const Duration(milliseconds: 240),
-                        curve: Curves.easeOutCubic,
-                        width: 88,
-                        padding: const EdgeInsets.fromLTRB(8, 8, 8, 6),
-                        decoration: BoxDecoration(
-                          color: selected
-                              ? tabColumnTint
-                              : AppColors.transparent,
-                          borderRadius: const BorderRadius.vertical(
-                            top: Radius.circular(22),
-                          ),
-                        ),
-                        child: Column(
+        RepaintBoundary(
+          child: SizedBox(
+            height: 122,
+            child: Listener(
+              onPointerDown: (_) => _pauseForInteraction(),
+              child: NotificationListener<ScrollNotification>(
+                onNotification: (n) {
+                  if (n is ScrollStartNotification && n.dragDetails != null) {
+                    _pauseForInteraction();
+                  }
+                  return false;
+                },
+                child: ListView.separated(
+                  controller: _chipScrollCtrl,
+                  scrollDirection: Axis.horizontal,
+                  padding: AppSpacing.screenPadding,
+                  itemCount: categories.length,
+                  separatorBuilder: (_, _) => const SizedBox(width: _chipGap),
+                  itemBuilder: (context, index) {
+                    final cat = categories[index];
+                    final selected = cat.id == activeCat.id;
+                    return GestureDetector(
+                      key: ValueKey('cat_chip_${cat.id}'),
+                      onTap: () {
+                        _pauseForInteraction();
+                        widget.onSelectCategory(cat);
+                      },
+                      child: SizedBox(
+                        width: _chipWidth,
+                        child: Stack(
+                          clipBehavior: Clip.none,
                           children: [
-                            AnimatedContainer(
-                              duration: const Duration(milliseconds: 220),
-                              width: 62,
-                              height: 62,
-                              decoration: BoxDecoration(
-                                color: AppColors.surface,
-                                borderRadius: BorderRadius.circular(20),
-                                border: Border.all(
-                                  color: selected
-                                      ? selectedBorderColor
-                                      : AppColors.policyCardBorder,
-                                  width: selected ? 3.0 : 1.4,
+                            // Concave bottom-corner skirts curving seamlessly into panel below
+                            if (selected) ...[
+                              Positioned(
+                                left: -14,
+                                bottom: 0,
+                                width: 14,
+                                height: 14,
+                                child: CustomPaint(
+                                  painter: _ConcaveTabFilletPainter(
+                                    color: tabColumnTint,
+                                    isLeft: true,
+                                  ),
                                 ),
-                                boxShadow: AppShadows.cardSubtle,
                               ),
-                              clipBehavior: Clip.antiAlias,
-                              child: cat.imageAsset != null
-                                  ? HighQualityImage(
-                                      source: cat.imageAsset!,
-                                      fit: BoxFit.contain,
-                                      backgroundColor: AppColors.surface,
-                                    )
-                                  : Icon(
-                                      cat.icon,
-                                      size: 28,
-                                      color: selected
-                                          ? selectedBorderColor
-                                          : AppColors.textSecondary,
-                                    ),
-                            ),
-                            const SizedBox(height: 6),
-                            Text(
-                              cat.name,
-                              maxLines: 2,
-                              overflow: TextOverflow.ellipsis,
-                              textAlign: TextAlign.center,
-                              style: AppTypography.caption(
+                              Positioned(
+                                right: -14,
+                                bottom: 0,
+                                width: 14,
+                                height: 14,
+                                child: CustomPaint(
+                                  painter: _ConcaveTabFilletPainter(
+                                    color: tabColumnTint,
+                                    isLeft: false,
+                                  ),
+                                ),
+                              ),
+                            ],
+                            AnimatedContainer(
+                              duration: const Duration(milliseconds: 280),
+                              curve: Curves.easeOutCubic,
+                              width: _chipWidth,
+                              padding: const EdgeInsets.fromLTRB(8, 8, 8, 6),
+                              decoration: BoxDecoration(
                                 color: selected
-                                    ? selectedLabelColor
-                                    : AppColors.textInk,
-                              ).copyWith(
-                                fontSize: 10.5,
-                                height: 1.15,
-                                fontWeight: selected
-                                    ? FontWeight.w800
-                                    : FontWeight.w500,
+                                    ? tabColumnTint
+                                    : AppColors.transparent,
+                                borderRadius: const BorderRadius.vertical(
+                                  top: Radius.circular(22),
+                                ),
+                              ),
+                              child: Column(
+                                children: [
+                                  AnimatedContainer(
+                                    duration: const Duration(milliseconds: 260),
+                                    curve: Curves.easeOutCubic,
+                                    width: 62,
+                                    height: 62,
+                                    decoration: BoxDecoration(
+                                      color: AppColors.surface,
+                                      borderRadius: BorderRadius.circular(20),
+                                      border: Border.all(
+                                        color: selected
+                                            ? selectedBorderColor
+                                            : AppColors.policyCardBorder,
+                                        width: selected ? 3.0 : 1.4,
+                                      ),
+                                      boxShadow: AppShadows.cardSubtle,
+                                    ),
+                                    clipBehavior: Clip.antiAlias,
+                                    child: cat.imageAsset != null
+                                        ? HighQualityImage(
+                                            source: cat.imageAsset!,
+                                            fit: BoxFit.contain,
+                                            backgroundColor: AppColors.surface,
+                                          )
+                                        : Icon(
+                                            cat.icon,
+                                            size: 28,
+                                            color: selected
+                                                ? selectedBorderColor
+                                                : AppColors.textSecondary,
+                                          ),
+                                  ),
+                                  const SizedBox(height: 6),
+                                  Text(
+                                    cat.name,
+                                    maxLines: 2,
+                                    overflow: TextOverflow.ellipsis,
+                                    textAlign: TextAlign.center,
+                                    style: AppTypography.caption(
+                                      color: selected
+                                          ? selectedLabelColor
+                                          : AppColors.textInk,
+                                    ).copyWith(
+                                      fontSize: 10.5,
+                                      height: 1.15,
+                                      fontWeight: selected
+                                          ? FontWeight.w800
+                                          : FontWeight.w500,
+                                    ),
+                                  ),
+                                ],
                               ),
                             ),
                           ],
                         ),
                       ),
-                    ],
-                  ),
+                    );
+                  },
                 ),
-              );
-            },
+              ),
+            ),
           ),
         ),
         // Zero vertical gap so selected tab column merges directly into the panel
-        AnimatedContainer(
-          duration: const Duration(milliseconds: 300),
-          curve: Curves.easeOutCubic,
-          width: double.infinity,
-          margin: const EdgeInsets.symmetric(horizontal: 6),
-          padding: const EdgeInsets.all(14),
-          decoration: BoxDecoration(
-            borderRadius: AppRadius.brXl,
-            gradient: LinearGradient(
-              begin: Alignment.topCenter,
-              end: Alignment.bottomCenter,
-              colors: [panelTopTint, panelBotTint],
+        RepaintBoundary(
+          child: AnimatedContainer(
+            duration: _transitionDuration,
+            curve: Curves.easeOutCubic,
+            width: double.infinity,
+            margin: const EdgeInsets.symmetric(horizontal: 6),
+            padding: const EdgeInsets.all(14),
+            decoration: BoxDecoration(
+              borderRadius: AppRadius.brXl,
+              gradient: LinearGradient(
+                begin: Alignment.topCenter,
+                end: Alignment.bottomCenter,
+                colors: [panelTopTint, panelBotTint],
+              ),
             ),
-          ),
-          child: GridView.builder(
-            shrinkWrap: true,
-            physics: const NeverScrollableScrollPhysics(),
-            itemCount: gridCount + 1,
-            gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
-              crossAxisCount: 3,
-              crossAxisSpacing: 10,
-              mainAxisSpacing: 10,
-              childAspectRatio: 0.68,
-            ),
-            itemBuilder: (context, idx) {
-              if (idx == gridCount) {
-                return Material(
-                  color: viewAllFill,
-                  borderRadius: AppRadius.brLg,
-                  child: InkWell(
-                    borderRadius: AppRadius.brLg,
-                    onTap: () => onTapCategory(activeCat),
-                    child: Padding(
-                      padding: const EdgeInsets.all(8),
-                      child: Column(
-                        mainAxisAlignment: MainAxisAlignment.center,
-                        children: [
-                          Text(
-                            'View All',
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            textAlign: TextAlign.center,
-                            style: AppTypography.cardTitle(
-                              color: AppColors.surface,
-                            ).copyWith(fontSize: 12),
-                          ),
-                          const SizedBox(height: 2),
-                          Text(
-                            activeCat.name,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            textAlign: TextAlign.center,
-                            style: AppTypography.caption(
-                              color: AppColors.surface.withValues(alpha: 0.9),
-                            ).copyWith(fontSize: 10),
-                          ),
-                          const SizedBox(height: 6),
-                          Container(
-                            width: 30,
-                            height: 30,
-                            decoration: const BoxDecoration(
-                              color: AppColors.surface,
-                              shape: BoxShape.circle,
+            child: AnimatedSwitcher(
+              duration: const Duration(milliseconds: 280),
+              switchInCurve: Curves.easeOutCubic,
+              switchOutCurve: Curves.easeInCubic,
+              child: GridView.builder(
+                key: ValueKey('cat_grid_${activeCat.id}'),
+                shrinkWrap: true,
+                physics: const NeverScrollableScrollPhysics(),
+                itemCount: gridCount + 1,
+                gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
+                  crossAxisCount: 3,
+                  crossAxisSpacing: 10,
+                  mainAxisSpacing: 10,
+                  childAspectRatio: 0.68,
+                ),
+                itemBuilder: (context, idx) {
+                  Widget card;
+                  if (idx == gridCount) {
+                    card = AnimatedContainer(
+                      duration: _transitionDuration,
+                      curve: Curves.easeOutCubic,
+                      decoration: BoxDecoration(
+                        color: viewAllFill,
+                        borderRadius: AppRadius.brLg,
+                      ),
+                      child: Material(
+                        color: AppColors.transparent,
+                        borderRadius: AppRadius.brLg,
+                        child: InkWell(
+                          borderRadius: AppRadius.brLg,
+                          onTap: () => widget.onTapCategory(activeCat),
+                          child: Padding(
+                            padding: const EdgeInsets.all(8),
+                            child: Column(
+                              mainAxisAlignment: MainAxisAlignment.center,
+                              children: [
+                                Text(
+                                  'View All',
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  textAlign: TextAlign.center,
+                                  style: AppTypography.cardTitle(
+                                    color: AppColors.surface,
+                                  ).copyWith(fontSize: 12),
+                                ),
+                                const SizedBox(height: 2),
+                                Text(
+                                  activeCat.name,
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  textAlign: TextAlign.center,
+                                  style: AppTypography.caption(
+                                    color: AppColors.surface
+                                        .withValues(alpha: 0.9),
+                                  ).copyWith(fontSize: 10),
+                                ),
+                                const SizedBox(height: 6),
+                                Container(
+                                  width: 30,
+                                  height: 30,
+                                  decoration: const BoxDecoration(
+                                    color: AppColors.surface,
+                                    shape: BoxShape.circle,
+                                  ),
+                                  child: Icon(
+                                    Icons.arrow_forward_rounded,
+                                    size: 18,
+                                    color: viewAllFill,
+                                  ),
+                                ),
+                              ],
                             ),
-                            child: Icon(
-                              Icons.arrow_forward_rounded,
-                              size: 18,
-                              color: viewAllFill,
-                            ),
                           ),
-                        ],
+                        ),
+                      ),
+                    );
+                  } else if (hasSubs) {
+                    final sub = activeCat.subCategories[idx];
+                    card = _SubCategoryMiniCard(
+                      title: sub.name,
+                      imageUrl: sub.imageUrl,
+                      fallbackIcon: activeCat.icon,
+                      accent: accent,
+                      onTap: () => widget.onTapCategory(activeCat),
+                    );
+                  } else {
+                    final product = matchingProducts[idx];
+                    card = _SubCategoryMiniCard(
+                      title: product.shortName,
+                      imageUrl: product.imageAsset,
+                      fallbackIcon: activeCat.icon,
+                      accent: accent,
+                      onTap: () => widget.onTapProduct(product),
+                    );
+                  }
+
+                  if (_reduceMotion) return card;
+                  return TweenAnimationBuilder<double>(
+                    key: ValueKey('cat_tile_${activeCat.id}_$idx'),
+                    tween: Tween(begin: 0.0, end: 1.0),
+                    duration: Duration(milliseconds: 240 + (idx * 35)),
+                    curve: Curves.easeOutCubic,
+                    builder: (_, v, child) => Opacity(
+                      opacity: v,
+                      child: Transform.translate(
+                        offset: Offset(0, (1.0 - v) * 8.0),
+                        child: child,
                       ),
                     ),
-                  ),
-                );
-              }
-
-              if (hasSubs) {
-                final sub = activeCat.subCategories[idx];
-                return _SubCategoryMiniCard(
-                  title: sub.name,
-                  imageUrl: sub.imageUrl,
-                  fallbackIcon: activeCat.icon,
-                  accent: accent,
-                  onTap: () => onTapCategory(activeCat),
-                );
-              }
-
-              final product = matchingProducts[idx];
-              return _SubCategoryMiniCard(
-                title: product.shortName,
-                imageUrl: product.imageAsset,
-                fallbackIcon: activeCat.icon,
-                accent: accent,
-                onTap: () => onTapProduct(product),
-              );
-            },
+                    child: card,
+                  );
+                },
+              ),
+            ),
           ),
         ),
       ],
@@ -1720,15 +1944,37 @@ class HomeImpactCard extends StatelessWidget {
     },
   ];
 
-  static const _fallback3dPngs = [
-    AppAssets.impactGadgetsBox3d,
-    AppAssets.impactSavingsPiggy3d,
-    AppAssets.impactCircularFactory3d,
+  static const _fallback3dAssets = [
+    AppAssets.impactItemsShared3d,
+    AppAssets.impactMoneySaved3d,
+    AppAssets.impactCo2Saved3d,
   ];
+
+  static String _fallbackForItem(Map<String, dynamic> item, int idx) {
+    final key = (item['key']?.toString() ?? '').toLowerCase();
+    if (key.contains('money') || key.contains('saving')) {
+      return AppAssets.impactMoneySaved3d;
+    }
+    if (key.contains('co2') || key.contains('eco')) {
+      return AppAssets.impactCo2Saved3d;
+    }
+    if (key.contains('item') || key.contains('shared')) {
+      return AppAssets.impactItemsShared3d;
+    }
+    return _fallback3dAssets[idx % _fallback3dAssets.length];
+  }
 
   @override
   Widget build(BuildContext context) {
-    if (metrics.isEmpty) return const SizedBox.shrink();
+    final validItems = metrics
+        .where((m) {
+          final hasValue = (m['value']?.toString().trim() ?? '').isNotEmpty;
+          final enabled = m.containsKey('enabled') ? m['enabled'] == true : true;
+          return hasValue && enabled;
+        })
+        .take(3)
+        .toList();
+    if (validItems.isEmpty) return const SizedBox.shrink();
 
     return Container(
       margin: AppSpacing.screenPadding,
@@ -1873,13 +2119,13 @@ class HomeImpactCard extends StatelessWidget {
           const SizedBox(height: 20),
           Row(
             crossAxisAlignment: CrossAxisAlignment.start,
-            children: List.generate(metrics.length.clamp(0, 3), (idx) {
-              final m = metrics[idx];
+            children: List.generate(validItems.length, (idx) {
+              final m = validItems[idx];
               final number = m['value']?.toString().trim() ?? '';
               final unit = m['unit']?.toString().trim() ?? '';
               final caption = m['caption']?.toString().trim() ?? '';
               final imageUrl = m['imageUrl']?.toString().trim() ?? '';
-              final pngAsset = _fallback3dPngs[idx % _fallback3dPngs.length];
+              final localAsset = _fallbackForItem(m, idx);
 
               return Expanded(
                 child: Padding(
@@ -1890,13 +2136,14 @@ class HomeImpactCard extends StatelessWidget {
                         width: 82,
                         height: 76,
                         child: imageUrl.startsWith('http')
-                            ? HighQualityImage(
+                            ? ProductImage(
                                 source: imageUrl,
                                 fit: BoxFit.contain,
                                 backgroundColor: AppColors.transparent,
+                                fallbackAsset: localAsset,
                               )
                             : Image.asset(
-                                pngAsset,
+                                localAsset,
                                 fit: BoxFit.contain,
                                 filterQuality: FilterQuality.high,
                               ),

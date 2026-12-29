@@ -22,6 +22,7 @@ class ProductImage extends StatefulWidget {
     this.backgroundColor = AppColors.surface,
     this.alignment = Alignment.center,
     this.timeout = const Duration(seconds: 10),
+    this.fallbackAsset,
   });
 
   final String? source;
@@ -32,6 +33,7 @@ class ProductImage extends StatefulWidget {
   final Color backgroundColor;
   final Alignment alignment;
   final Duration timeout;
+  final String? fallbackAsset;
 
   @override
   State<ProductImage> createState() => _ProductImageState();
@@ -85,6 +87,18 @@ class _ProductImageState extends State<ProductImage> {
   }
 
   Widget _placeholder() {
+    if (widget.fallbackAsset != null && widget.fallbackAsset!.isNotEmpty) {
+      return ColoredBox(
+        color: widget.backgroundColor,
+        child: Image.asset(
+          widget.fallbackAsset!,
+          width: widget.width,
+          height: widget.height,
+          fit: widget.fit,
+          filterQuality: FilterQuality.high,
+        ),
+      );
+    }
     return ColoredBox(
       color: widget.backgroundColor,
       child: Center(

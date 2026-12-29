@@ -32,7 +32,6 @@ class HomeScreen extends ConsumerStatefulWidget {
 
 class _HomeScreenState extends ConsumerState<HomeScreen> {
   final ScrollController _scrollCtrl = ScrollController();
-  bool _isCompactHeader = false;
   int _activeBannerIndex = 0;
   String? _selectedCategoryId;
 
@@ -48,7 +47,6 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
   @override
   void initState() {
     super.initState();
-    _scrollCtrl.addListener(_onScroll);
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted || _cityPromptScheduled) return;
       _cityPromptScheduled = true;
@@ -58,16 +56,8 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
     });
   }
 
-  void _onScroll() {
-    final nextCompact = _scrollCtrl.hasClients && _scrollCtrl.offset > 64;
-    if (nextCompact != _isCompactHeader) {
-      setState(() => _isCompactHeader = nextCompact);
-    }
-  }
-
   @override
   void dispose() {
-    _scrollCtrl.removeListener(_onScroll);
     _scrollCtrl.dispose();
     super.dispose();
   }
@@ -128,6 +118,11 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
   Widget build(BuildContext context) {
     final runtimeConfig =
         ref.watch(runtimeAppConfigProvider).value ?? const RuntimeAppConfig();
+    final impactConfigItems =
+        ref.watch(impactConfigProvider).value ?? const <Map<String, dynamic>>[];
+    final effectiveImpactItems = impactConfigItems.isNotEmpty
+        ? impactConfigItems
+        : runtimeConfig.impactMetrics;
     final selectedCity = ref.watch(selectedCityProvider);
     final categoriesAsync = ref.watch(categoriesProvider);
     final bannersAsync = ref.watch(bannersProvider);
@@ -190,12 +185,14 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                       onRefresh: () async {
                         await Future.wait([
                           FirestoreQuotaGuard.invalidate('app_config_public'),
+                          FirestoreQuotaGuard.invalidate('app_config_impact'),
                           FirestoreQuotaGuard.invalidate('banners_active'),
                           FirestoreQuotaGuard.invalidate('categories_active'),
                           FirestoreQuotaGuard.invalidate('products_150'),
                           FirestoreQuotaGuard.invalidate('top_reviews_30'),
                         ]);
                         ref.invalidate(runtimeAppConfigProvider);
+                        ref.invalidate(impactConfigProvider);
                         ref.invalidate(bannersProvider);
                         ref.invalidate(categoriesProvider);
                         ref.invalidate(productsProvider);
@@ -205,46 +202,21 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                         controller: _scrollCtrl,
                         physics: const AlwaysScrollableScrollPhysics(),
                         slivers: [
-                          // Sticky header bar collapsing smoothly on scroll
-                          SliverAppBar(
+                          // Pinned sticky header with continuous scroll interpolation
+                          // and SOLID opaque surface once collapsed (zero ghosting/overlap).
+                          SliverPersistentHeader(
                             pinned: true,
-                            floating: false,
-                            elevation: 0,
-                            automaticallyImplyLeading: false,
-                            toolbarHeight: 62,
-                            backgroundColor: _isCompactHeader
-                                ? AppColors.surface.withValues(alpha: 0.96)
-                                : AppColors.transparent,
-                            surfaceTintColor: AppColors.transparent,
-                            titleSpacing: AppSpacing.screenH,
-                            title: Row(
-                              children: [
-                                Flexible(
-                                  child: HomeLocationPill(
-                                    city: selectedCity,
-                                    onTap: _openCityPicker,
-                                    compact: _isCompactHeader,
-                                  ),
-                                ),
-                                const Spacer(),
-                                HomeCircleAction(
-                                  icon: Icons.search_rounded,
-                                  semanticLabel: 'Search rentals',
-                                  onTap: () {
-                                    ref
-                                        .read(searchFilterProvider.notifier)
-                                        .applyCategoryRoute(null);
-                                    context.push(AppRoutes.search);
-                                  },
-                                ),
-                                const SizedBox(width: 8),
-                                HomeCircleAction(
-                                  icon: Icons.shopping_cart_outlined,
-                                  semanticLabel: 'My orders and cart',
-                                  badgeCount: activeBookingsCount,
-                                  onTap: () => navigateCustomerTab(context, 1),
-                                ),
-                              ],
+                            delegate: _HomeStickyHeaderDelegate(
+                              city: selectedCity,
+                              badgeCount: activeBookingsCount,
+                              onCityTap: _openCityPicker,
+                              onSearchTap: () {
+                                ref
+                                    .read(searchFilterProvider.notifier)
+                                    .applyCategoryRoute(null);
+                                context.push(AppRoutes.search);
+                              },
+                              onCartTap: () => navigateCustomerTab(context, 1),
                             ),
                           ),
                           SliverToBoxAdapter(
@@ -345,6 +317,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                                                   categories.first.id,
                                           products: productsAsync.value ??
                                               const <Product>[],
+                                          parentScrollController: _scrollCtrl,
                                           onSelectCategory: (cat) {
                                             setState(
                                               () =>
@@ -458,15 +431,11 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                                 const SizedBox(height: 28),
                                 // "Rent with peace" dark navy gradient promise card
                                 const HomePromiseCard(),
-                                const SizedBox(height: 20),
-                                // "Our Impact" card placed after Rentiq Promise card.
-                                // Uses live Firestore metrics when present, or honest
-                                // non-numeric Rentiq value pillars until real stats are added.
-                                HomeImpactCard(
-                                  metrics: runtimeConfig.impactMetrics.isNotEmpty
-                                      ? runtimeConfig.impactMetrics
-                                      : HomeImpactCard.defaultPillars,
-                                ),
+                                if (effectiveImpactItems.isNotEmpty) ...[
+                                  const SizedBox(height: 20),
+                                  // "Our Impact" card shown ONLY when real enabled metrics exist.
+                                  HomeImpactCard(metrics: effectiveImpactItems),
+                                ],
                                 // Generous bottom clearance so nothing hides behind floating nav
                                 const SizedBox(
                                   height: AppSpacing.bottomNavClearance,
@@ -514,5 +483,103 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
         ),
       ),
     );
+  }
+}
+
+class _HomeStickyHeaderDelegate extends SliverPersistentHeaderDelegate {
+  const _HomeStickyHeaderDelegate({
+    required this.city,
+    required this.badgeCount,
+    required this.onCityTap,
+    required this.onSearchTap,
+    required this.onCartTap,
+  });
+
+  final String city;
+  final int badgeCount;
+  final VoidCallback onCityTap;
+  final VoidCallback onSearchTap;
+  final VoidCallback onCartTap;
+
+  static const double expandedHeight = 70.0;
+  static const double collapsedHeight = 60.0;
+
+  @override
+  double get maxExtent => expandedHeight;
+
+  @override
+  double get minExtent => collapsedHeight;
+
+  @override
+  Widget build(
+    BuildContext context,
+    double shrinkOffset,
+    bool overlapsContent,
+  ) {
+    final t = (shrinkOffset / (maxExtent - minExtent)).clamp(0.0, 1.0);
+    final bgOpacity = Curves.easeOut.transform((t * 1.6).clamp(0.0, 1.0));
+    final showSolid = bgOpacity > 0.98 || overlapsContent;
+    final bgColor = showSolid
+        ? AppColors.surface
+        : AppColors.surface.withValues(alpha: bgOpacity);
+    final vertPad = 10.0 - (4.0 * t);
+
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        color: bgColor,
+        border: Border(
+          bottom: BorderSide(
+            color: AppColors.borderLight.withValues(alpha: t * 0.9),
+          ),
+        ),
+        boxShadow: t > 0.15
+            ? [
+                BoxShadow(
+                  color: AppColors.promiseNavyEnd.withValues(alpha: 0.08 * t),
+                  blurRadius: 12 * t,
+                  offset: Offset(0, 3 * t),
+                ),
+              ]
+            : null,
+      ),
+      child: Padding(
+        padding: EdgeInsets.symmetric(
+          horizontal: AppSpacing.screenH,
+          vertical: vertPad,
+        ),
+        child: Row(
+          children: [
+            Expanded(
+              child: Align(
+                alignment: Alignment.centerLeft,
+                child: HomeLocationPill(
+                  city: city,
+                  onTap: onCityTap,
+                  collapseT: t,
+                ),
+              ),
+            ),
+            const SizedBox(width: 10),
+            HomeCircleAction(
+              icon: Icons.search_rounded,
+              semanticLabel: 'Search rentals',
+              onTap: onSearchTap,
+            ),
+            const SizedBox(width: 8),
+            HomeCircleAction(
+              icon: Icons.shopping_cart_outlined,
+              semanticLabel: 'My orders and cart',
+              badgeCount: badgeCount,
+              onTap: onCartTap,
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  @override
+  bool shouldRebuild(covariant _HomeStickyHeaderDelegate oldDelegate) {
+    return oldDelegate.city != city || oldDelegate.badgeCount != badgeCount;
   }
 }

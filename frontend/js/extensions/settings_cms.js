@@ -103,6 +103,20 @@ export function mountSettingsCms({ mountId }) {
         <button type="button" class="btn btn-danger-outline btn-sm" id="removeDemoReviewsBtn">Remove Demo Reviews</button>
       </div>
     </section>
+
+    <section class="card" style="margin-top:16px;" id="ourImpactCard">
+      <div class="card-header">
+        <div>
+          <h2 class="card-title">Our Impact Card (app_config/impact)</h2>
+          <div class="card-subtitle">Card stays hidden on Home until at least one item is enabled with a real value. CO₂ saved requires a documented calculation method.</div>
+        </div>
+      </div>
+      <div id="impactItemsWrap" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:14px;"></div>
+      <div style="margin-top:12px;display:flex;gap:10px;align-items:center;">
+        <button type="button" class="btn btn-dark" id="saveImpactCfgBtn">Save Our Impact Config →</button>
+        <span id="impactCfgStatus" style="font-size:12.5px;color:var(--text-secondary);"></span>
+      </div>
+    </section>
   `;
 
   bindDigitsOnly(document.getElementById('cfgHelpline'), 10);
@@ -454,7 +468,102 @@ export function mountSettingsCms({ mountId }) {
     };
   }
 
+  const impactItemsWrap = document.getElementById('impactItemsWrap');
+  const saveImpactCfgBtn = document.getElementById('saveImpactCfgBtn');
+  const impactCfgStatus = document.getElementById('impactCfgStatus');
+  let impactState = [];
+
+  function renderImpactForm() {
+    if (!impactItemsWrap) return;
+    impactItemsWrap.innerHTML = impactState.map((item, i) => `
+      <div style="border:1px solid var(--border-color,#E2E8F0);border-radius:14px;padding:12px;background:#F8FAFC;">
+        <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;">
+          <strong>${escapeHtml(item.title || item.key || `Slot ${i + 1}`)}</strong>
+          <label style="display:inline-flex;align-items:center;gap:5px;font-size:12px;font-weight:600;">
+            <input type="checkbox" class="imp-enabled" data-idx="${i}" ${item.enabled ? 'checked' : ''}> Enabled
+          </label>
+        </div>
+        <div style="display:flex;gap:8px;align-items:center;margin-bottom:8px;">
+          <div style="width:52px;height:52px;border-radius:10px;border:1px solid #CBD5E1;background:#EEF2FF;display:flex;align-items:center;justify-content:center;overflow:hidden;flex-shrink:0;">
+            ${item.imageUrl ? `<img src="${escapeHtml(item.imageUrl)}" style="width:100%;height:100%;object-fit:contain;" alt="">` : '<span style="font-size:10px;color:#64748B;">Local</span>'}
+          </div>
+          <label class="btn btn-outline btn-sm" style="cursor:pointer;margin:0;">
+            Upload Image
+            <input type="file" accept="image/png,image/webp,image/jpeg" class="imp-file" data-idx="${i}" style="display:none;">
+          </label>
+        </div>
+        <div class="form-group"><label class="form-label">Image URL (optional, falls back to bundled 3D asset)</label><input class="form-control imp-url" data-idx="${i}" value="${escapeHtml(item.imageUrl || '')}" placeholder="https://..."></div>
+        <div style="display:grid;grid-template-columns:1fr 1fr;gap:6px;margin-top:6px;">
+          <div class="form-group"><label class="form-label">Value</label><input class="form-control imp-val" data-idx="${i}" value="${escapeHtml(item.value || '')}" placeholder="e.g. 500+"></div>
+          <div class="form-group"><label class="form-label">Unit</label><input class="form-control imp-unit" data-idx="${i}" value="${escapeHtml(item.unit || '')}" placeholder="e.g. Items"></div>
+        </div>
+        <div class="form-group" style="margin-top:6px;"><label class="form-label">Caption</label><input class="form-control imp-cap" data-idx="${i}" value="${escapeHtml(item.caption || '')}" placeholder="Short caption"></div>
+        <div class="form-group" style="margin-top:6px;"><label class="form-label">Calculation Method ${String(item.key || '').includes('co2') ? '(required for CO₂)' : '(optional)'}</label><textarea class="form-control imp-method" data-idx="${i}" rows="2" placeholder="e.g. Completed orders × verified kg factor">${escapeHtml(item.calculationMethod || '')}</textarea></div>
+      </div>
+    `).join('');
+
+    impactItemsWrap.querySelectorAll('.imp-file').forEach((inp) => {
+      inp.onchange = async () => {
+        const idx = Number(inp.dataset.idx);
+        const file = inp.files && inp.files[0];
+        if (!file) return;
+        try {
+          const fd = new FormData();
+          fd.append('file', file);
+          const res = await apiFetch('/storage/upload?folder=impact', { method: 'POST', body: fd });
+          impactState[idx].imageUrl = res.url || '';
+          renderImpactForm();
+          showToast('Impact illustration uploaded!', 'success');
+        } catch (err) {
+          showToast(err.message, 'error');
+        }
+      };
+    });
+  }
+
+  async function loadImpactConfig() {
+    if (!impactItemsWrap) return;
+    try {
+      const res = await apiFetch('/settings/impact', { noCache: true });
+      impactState = Array.isArray(res?.items) ? res.items : [];
+      renderImpactForm();
+      if (impactCfgStatus && res?.updatedAt) {
+        impactCfgStatus.textContent = `Last updated: ${String(res.updatedAt).slice(0, 16).replace('T', ' ')} UTC`;
+      }
+    } catch (_) {}
+  }
+
+  if (saveImpactCfgBtn) {
+    saveImpactCfgBtn.onclick = async () => {
+      const updated = impactState.map((item, i) => ({
+        ...item,
+        enabled: Boolean(impactItemsWrap.querySelector(`.imp-enabled[data-idx="${i}"]`)?.checked),
+        imageUrl: String(impactItemsWrap.querySelector(`.imp-url[data-idx="${i}"]`)?.value || '').trim(),
+        value: String(impactItemsWrap.querySelector(`.imp-val[data-idx="${i}"]`)?.value || '').trim(),
+        unit: String(impactItemsWrap.querySelector(`.imp-unit[data-idx="${i}"]`)?.value || '').trim(),
+        caption: String(impactItemsWrap.querySelector(`.imp-cap[data-idx="${i}"]`)?.value || '').trim(),
+        calculationMethod: String(impactItemsWrap.querySelector(`.imp-method[data-idx="${i}"]`)?.value || '').trim(),
+      }));
+      saveImpactCfgBtn.disabled = true;
+      try {
+        const res = await apiFetch('/settings/impact', {
+          method: 'PUT',
+          body: JSON.stringify({ title: 'Our Impact', items: updated }),
+        });
+        impactState = res?.items || updated;
+        renderImpactForm();
+        if (impactCfgStatus) impactCfgStatus.textContent = 'Saved to app_config/impact!';
+        showToast('Our Impact config saved!', 'success');
+      } catch (err) {
+        showToast(err.message, 'error');
+      } finally {
+        saveImpactCfgBtn.disabled = false;
+      }
+    };
+  }
+
   loadConfigAndFaqs();
   loadManagedCities();
   loadAiAndDemoFlags();
+  loadImpactConfig();
 }

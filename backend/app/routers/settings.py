@@ -627,3 +627,100 @@ def delete_banner(banner_id: str, admin: Dict = Depends(require_roles(["super_ad
         raise HTTPException(status_code=404, detail="Banner not found")
     store.add_audit(f"{admin.get('email', 'admin')} deleted carousel banner {banner_id}")
     return {"deleted": True, "id": banner_id}
+
+
+DEFAULT_IMPACT_ITEMS = [
+    {
+        "key": "items_shared",
+        "title": "Items shared",
+        "imageUrl": "",
+        "value": "",
+        "unit": "Items",
+        "caption": "Products in circulation",
+        "calculationMethod": "",
+        "enabled": False,
+    },
+    {
+        "key": "money_saved",
+        "title": "Money saved",
+        "imageUrl": "",
+        "value": "",
+        "unit": "Saved",
+        "caption": "Estimated renter savings",
+        "calculationMethod": "",
+        "enabled": False,
+    },
+    {
+        "key": "co2_saved",
+        "title": "CO₂ saved",
+        "imageUrl": "",
+        "value": "",
+        "unit": "kg CO₂",
+        "caption": "Requires documented formula",
+        "calculationMethod": "",
+        "enabled": False,
+    },
+]
+
+
+@router.get("/settings/impact")
+def get_impact_config(_admin: Dict = Depends(verify_admin_token)):
+    """Return `app_config/impact` document merged safely with defaults."""
+    doc = store.get_doc("app_config", "impact") or {}
+    items = doc.get("items")
+    if not isinstance(items, list) or not items:
+        items = DEFAULT_IMPACT_ITEMS
+    return {
+        "title": str(doc.get("title") or "Our Impact").strip(),
+        "items": items,
+        "updatedAt": doc.get("updatedAt"),
+    }
+
+
+@router.put("/settings/impact")
+def update_impact_config(
+    payload: Dict[str, Any] = Body(...),
+    admin: Dict = Depends(require_roles(["super_admin"])),
+):
+    """Save `app_config/impact` with strict guardrails (no invented CO2 numbers)."""
+    raw_items = payload.get("items")
+    if not isinstance(raw_items, list):
+        raise HTTPException(status_code=400, detail="'items' list is required")
+    sanitized = []
+    for idx, item in enumerate(raw_items[:3]):
+        if not isinstance(item, dict):
+            continue
+        key = str(item.get("key") or f"impact_{idx + 1}").strip()[:40]
+        value = str(item.get("value") or "").strip()[:32]
+        unit = str(item.get("unit") or "").strip()[:24]
+        caption = str(item.get("caption") or "").strip()[:80]
+        image_url = str(item.get("imageUrl") or "").strip()[:600]
+        method = str(item.get("calculationMethod") or "").strip()[:400]
+        enabled = bool(item.get("enabled", False))
+        # Guardrail: CO2 metric cannot be enabled with a number until formula is documented.
+        if enabled and value and ("co2" in key.lower() or "co₂" in unit.lower() or "co2" in unit.lower()):
+            if not method:
+                raise HTTPException(
+                    status_code=400,
+                    detail="CO₂ saved requires a documented calculation method before enabling.",
+                )
+        sanitized.append({
+            "key": key,
+            "title": str(item.get("title") or key.replace("_", " ").title()).strip()[:40],
+            "imageUrl": image_url,
+            "value": value,
+            "unit": unit,
+            "caption": caption,
+            "calculationMethod": method,
+            "enabled": enabled,
+        })
+    title = str(payload.get("title") or "Our Impact").strip()[:60] or "Our Impact"
+    body = {
+        "title": title,
+        "items": sanitized,
+        "updatedAt": now_iso(),
+        "updatedBy": admin.get("email", "admin"),
+    }
+    store.set_doc("app_config", "impact", body, merge=True)
+    store.add_audit(f"{admin.get('email', 'admin')} updated Our Impact config")
+    return body

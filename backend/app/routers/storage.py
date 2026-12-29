@@ -19,7 +19,7 @@ from app.services.store import store
 router = APIRouter(prefix="/storage", tags=["Storage"])
 
 MAX_IMAGE_BYTES = 8 * 1024 * 1024  # 8 MB cap per compressed image
-_ALLOWED_ROOTS = {"avatars", "categories", "banners", "products", "returns", "kyc"}
+_ALLOWED_ROOTS = {"avatars", "categories", "banners", "impact", "products", "returns", "kyc"}
 _FOLDER_RE = re.compile(r"^[a-zA-Z0-9_\-/]{1,160}$")
 _IMAGE_EXTS = {"jpg", "jpeg", "png", "webp", "gif", "heic"}
 
@@ -77,7 +77,7 @@ async def upload_image(
     uid = str(user.get("uid", ""))
     admin = _is_admin(user)
     if not admin:
-        if root in {"categories", "banners"}:
+        if root in {"categories", "banners", "impact"}:
             raise HTTPException(status_code=403, detail="Only admins can upload CMS assets")
         if root in {"avatars", "kyc"}:
             if len(parts) != 2 or parts[1] != uid:
