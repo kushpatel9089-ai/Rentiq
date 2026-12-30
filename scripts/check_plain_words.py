@@ -63,14 +63,16 @@ def main() -> int:
         with open(path, encoding="utf-8") as f:
             walk_json(path, json.load(f), errors)
 
-    # Check simplified Phase 2 HTML pages (visible text only)
-    for page in ["dashboard.html", "approvals.html", "content.html", "activity.html"]:
-        path = os.path.join("frontend", "pages", page)
-        if not os.path.exists(path):
-            continue
-        with open(path, encoding="utf-8") as f:
-            visible = strip_html_to_visible(f.read())
-        check_text(path, visible, errors)
+    # Check ALL website admin HTML pages (visible text only)
+    pages_dir = os.path.join("frontend", "pages")
+    if os.path.isdir(pages_dir):
+        for page in sorted(os.listdir(pages_dir)):
+            if not page.endswith(".html"):
+                continue
+            path = os.path.join(pages_dir, page)
+            with open(path, encoding="utf-8") as f:
+                visible = strip_html_to_visible(f.read())
+            check_text(path, visible, errors)
 
     if errors:
         print(f"PLAIN-WORDS CHECK FAILED ({len(errors)} issue(s)):")

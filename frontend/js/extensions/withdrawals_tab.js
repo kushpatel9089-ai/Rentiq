@@ -16,8 +16,8 @@ export function mountWithdrawalsPanel({ mountId }) {
     <div class="card" style="margin-top:16px;">
       <div class="card-header" style="flex-wrap:wrap;gap:10px;">
         <div>
-          <h2 class="card-title">Provider Withdrawal Requests</h2>
-          <div class="card-subtitle">Process IMPS/UPI payouts or refund failed withdrawals to provider wallet</div>
+          <h2 class="card-title">Provider Money requests</h2>
+          <div class="card-subtitle">Approve bank/UPI money requests or return failed ones to the wallet</div>
         </div>
         <div class="pill-tabs" id="wdFilterTabs">
           <button type="button" class="pill-tab active" data-st="all">All</button>
@@ -50,7 +50,7 @@ export function mountWithdrawalsPanel({ mountId }) {
     const tbody = document.getElementById('withdrawalsQueueBody');
     const footer = document.getElementById('withdrawalsFooter');
     if (!cachedWithdrawals.length) {
-      tbody.innerHTML = '<tr><td colspan="6" style="color:var(--text-muted);">No withdrawal requests in this status.</td></tr>';
+      tbody.innerHTML = '<tr><td colspan="6" style="color:var(--text-muted);">No money request requests in this status.</td></tr>';
       renderPagination(footer, { page: 1, totalPages: 1, total: 0, label: 'withdrawals', onPageChange: () => {} });
       return;
     }
@@ -105,7 +105,7 @@ export function mountWithdrawalsPanel({ mountId }) {
 
   function openProcessModal(id, txCode, existingUtr = '', currentStatus = '') {
     if (String(currentStatus || '').toLowerCase() === 'completed') {
-      showToast('Completed withdrawals are permanent and cannot be changed.', 'warning');
+      showToast('Completed money requests are permanent and cannot be changed.', 'warning');
       return;
     }
     const statusLower = String(currentStatus || '').toLowerCase();
@@ -127,7 +127,7 @@ export function mountWithdrawalsPanel({ mountId }) {
         </div>
         <div class="form-group" style="margin-top:8px;">
           <label class="form-label">Failure Reason (if marking Failed)</label>
-          <input class="form-control" id="wdFailInp" placeholder="e.g. Beneficiary IFSC mismatch">
+          <input class="form-control" id="wdFailInp" placeholder="e.g. Beneficiary Bank branch code mismatch">
         </div>
       `,
       onConfirm: async (modal) => {

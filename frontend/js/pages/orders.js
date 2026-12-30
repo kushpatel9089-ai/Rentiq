@@ -261,7 +261,7 @@ function renderControlPanel(o) {
   panel.querySelector('#forceCancelBtn').onclick = () => {
     openModal({
       title: `Force Cancel & Refund — ${o.orderCode}`,
-      bodyHtml: `<p>Cancel rental and release full escrow of <strong>${formatINR(o.escrowAmount)}</strong> back to ${escapeHtml(o.userName)}?</p>`,
+      bodyHtml: `<p>Cancel rental and release full deposit held of <strong>${formatINR(o.escrowAmount)}</strong> back to ${escapeHtml(o.userName)}?</p>`,
       confirmLabel: 'Force Cancel',
       confirmVariant: 'btn-danger-soft',
       onConfirm: async () => {

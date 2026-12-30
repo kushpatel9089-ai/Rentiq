@@ -180,15 +180,15 @@ function renderControlPanel(user) {
 
     <div class="panel-box">
       <div style="font-weight:600;margin-bottom:8px;display:flex;justify-content:space-between;align-items:center;gap:6px;">
-        <span>KYC Verification &amp; Docs</span>
+        <span>ID Check &amp; Photos</span>
         ${renderKycBadge(user.kycStatus, user.status)}
       </div>
-      <div id="userKycDocsBox" class="sub-line" style="margin-bottom:8px;">Loading KYC documents...</div>
+      <div id="userKycDocsBox" class="sub-line" style="margin-bottom:8px;">Loading ID photos...</div>
       ${isKycVerified
-        ? `<div class="kyc-verified-note">✓ Verified &amp; Locked (one-time KYC complete)</div>`
+        ? `<div class="kyc-verified-note">✓ Verified &amp; locked (ID check done)</div>`
         : `<div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;">
-            <button type="button" class="btn btn-dark btn-sm" id="approveKycBtn">✓ Approve KYC</button>
-            <button type="button" class="btn btn-outline btn-sm" id="flagKycBtn">✕ Reject KYC</button>
+            <button type="button" class="btn btn-dark btn-sm" id="approveKycBtn">✓ Approve ID check</button>
+            <button type="button" class="btn btn-outline btn-sm" id="flagKycBtn">✕ Reject ID check</button>
           </div>`
       }
       ${kycHistoryCount > 0 ? `<div class="sub-line" style="margin-top:6px;">Submission history: ${kycHistoryCount} record${kycHistoryCount === 1 ? '' : 's'}</div>` : ''}
@@ -502,7 +502,7 @@ function renderControlPanel(user) {
           </div>
           <div class="form-group">
             <label class="form-label">Reason</label>
-            <input class="form-control" id="suspReason" placeholder="Optional reason for audit log & user screen">
+            <input class="form-control" id="suspReason" placeholder="Optional reason for activity history & user screen">
           </div>
         `,
         confirmLabel: 'Confirm Action',

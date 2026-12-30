@@ -36,7 +36,7 @@ if (currentTab !== 'all') {
 }
 renderHeader({
   breadcrumb: 'Admin Panel / Providers Control',
-  title: 'Provider Management & KYC Control',
+  title: 'People / Providers',
   searchPlaceholder: 'Search business name, GSTIN, owner, email...',
   actionsHtml: `<button type="button" class="btn btn-dark" id="onboardBtn">+ Onboard Provider</button>`,
   onSearch: (q) => {
@@ -122,7 +122,7 @@ async function openEditProviderModal(p) {
       </div>
       <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;">
         <div class="form-group">
-          <label class="form-label">GSTIN (15 chars)</label>
+          <label class="form-label">Tax number (15 chars)</label>
           <input class="form-control" id="epGstin" value="${escapeHtml(p.gstin || '')}">
           <div class="sub-line" id="epGstinErr" style="color:var(--status-rejected-text);"></div>
         </div>
@@ -171,7 +171,7 @@ async function openEditProviderModal(p) {
         });
         Object.assign(p, updated, payload);
         renderTable();
-        renderControlPanel(p);
+        renderControlPanel(p, { open: true });
         showToast('Provider profile updated');
       } catch (err) {
         showToast(err.message, 'error');
@@ -182,12 +182,35 @@ async function openEditProviderModal(p) {
   setTimeout(() => bindDigitsOnly(document.getElementById('epPhone'), 10), 20);
 }
 
-function renderControlPanel(p) {
+function openProviderPopup() {
+  document.getElementById('providerControlOverlay')?.classList.add('open');
+}
+
+function closeProviderPopup() {
+  document.getElementById('providerControlOverlay')?.classList.remove('open');
+}
+
+(function bindProviderPopupClose() {
+  const overlay = document.getElementById('providerControlOverlay');
+  if (overlay) {
+    overlay.addEventListener('click', (e) => {
+      if (e.target === overlay) closeProviderPopup();
+    });
+  }
+  document.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape') closeProviderPopup();
+  });
+})();
+
+function renderControlPanel(p, { open = false } = {}) {
   const panel = document.getElementById('providerControlPanel');
+  if (!panel) return;
   if (!p) {
     panel.innerHTML = `<div class="empty-state">Select a provider.</div>`;
+    closeProviderPopup();
     return;
   }
+  if (open) openProviderPopup();
   const initials = (p.businessName || 'PR').split(' ')[0].slice(0, 4).toUpperCase();
   const controls = { ...(p.controls || {}) };
   const isSuspendedOrBanned = p.status === 'suspended' || p.status === 'banned' || p.status === 'frozen';
@@ -219,7 +242,7 @@ function renderControlPanel(p) {
     : (isKycRejected
       ? 'KYC was rejected. Waiting for provider corrections & resubmission.'
       : (!isKycPending
-        ? 'Waiting for provider to submit KYC details.'
+        ? 'Waiting for provider to add ID details.'
         : (canDecideKyc
           ? ''
           : `Complete all provider details first. Missing: ${missingKycFields.join(', ')}`)));
@@ -232,9 +255,12 @@ function renderControlPanel(p) {
   `;
 
   panel.innerHTML = `
-    <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:8px;margin-bottom:10px;">
-      <div style="font-weight:700;font-size:13.5px;min-width:0;">Provider Control — ${escapeHtml(p.businessName)}</div>
-      <button type="button" class="btn btn-outline btn-sm" id="editProviderBtn" style="flex-shrink:0;">Edit</button>
+    <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:12px;">
+      <div style="font-weight:700;font-size:16px;min-width:0;">Provider Details — ${escapeHtml(p.businessName)}</div>
+      <div style="display:flex;align-items:center;gap:6px;flex-shrink:0;">
+        <button type="button" class="btn btn-outline btn-sm" id="editProviderBtn">Edit</button>
+        <button type="button" class="icon-btn" id="closeProviderPopupBtn" aria-label="Close popup" title="Close" style="width:34px;height:34px;font-size:18px;font-weight:700;">×</button>
+      </div>
     </div>
     <div style="display:flex;align-items:center;gap:12px;">
       <div class="mono-avatar">${escapeHtml(initials)}</div>
@@ -256,10 +282,10 @@ function renderControlPanel(p) {
     ${p.statusReason ? `<div class="sub-line" style="margin-bottom:8px;color:var(--status-rejected-text);">Reason: ${escapeHtml(p.statusReason)}</div>` : ''}
 
     <div style="background:var(--bg-page);border:1px solid var(--border-subtle);border-radius:12px;padding:10px 12px;margin:8px 0 10px;font-size:12px;">
-      <div style="font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:0.04em;color:var(--text-secondary);margin-bottom:6px;">GSTIN &amp; Bank Details</div>
+      <div style="font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:0.04em;color:var(--text-secondary);margin-bottom:6px;">Tax number &amp; Bank Details</div>
       ${infoRow(
-        'GSTIN Number',
-        gstinVal || 'Not provided',
+        'Business tax number',
+        gstinVal || 'Not added',
         gstinVal ? `<button type="button" id="copyProvGstinBtn" style="font-size:10.5px;font-weight:600;color:var(--brand-primary);background:none;border:0;padding:0;cursor:pointer;">Copy</button>` : ''
       )}
       <div style="border-top:1px solid var(--border-subtle);margin:7px 0;"></div>
@@ -268,34 +294,34 @@ function renderControlPanel(p) {
           ${bankAccMasked ? infoRow('Bank Account', bankAccMasked) : ''}
           ${bankName ? infoRow('Bank Name', bankName) : ''}
           ${holderName ? infoRow('Account Holder', holderName) : ''}
-          ${ifscCode ? infoRow('IFSC Code', ifscCode) : ''}
+          ${ifscCode ? infoRow('Branch Code', ifscCode) : ''}
           ${upiId ? infoRow('UPI ID', upiId) : ''}
         `
         : infoRow('Bank Details', 'Not added yet')}
       ${isKycApproved
-        ? `<div style="margin-top:8px;padding:8px 10px;border-radius:8px;background:var(--accent-mint-soft);color:var(--accent-mint-text);font-size:11.5px;font-weight:700;line-height:1.35;">✓ KYC Approved &amp; Permanently Locked</div>`
+        ? `<div style="margin-top:8px;padding:8px 10px;border-radius:8px;background:var(--accent-mint-soft);color:var(--accent-mint-text);font-size:11.5px;font-weight:700;line-height:1.35;">✓ ID approved &amp; Permanently Locked</div>`
         : (isKycRejected
           ? `<div style="margin-top:8px;padding:8px 10px;border-radius:8px;background:var(--status-rejected-bg);color:var(--status-rejected-text);font-size:11.5px;line-height:1.4;">
-              <div style="font-weight:700;margin-bottom:2px;">KYC Rejected</div>
+              <div style="font-weight:700;margin-bottom:2px;">ID rejected</div>
               <div><strong>Reason:</strong> ${escapeHtml(kycRejectedReason || 'No rejection reason recorded.')}</div>
               <div style="margin-top:3px;opacity:0.9;">Provider can correct the details and resubmit for review.</div>
             </div>`
           : (isKycPending && !canDecideKyc
             ? `<div style="margin-top:8px;padding:7px 9px;border-radius:8px;background:var(--status-pending-bg);color:var(--status-pending-text);font-size:11px;line-height:1.35;"><strong>Incomplete details:</strong> Missing ${escapeHtml(missingKycFields.join(', '))}. Approve/Reject KYC is enabled once all details are provided.</div>`
             : (!isKycPending
-              ? `<div style="margin-top:8px;padding:7px 9px;border-radius:8px;background:var(--bg-card);border:1px solid var(--border-subtle);color:var(--text-secondary);font-size:11px;line-height:1.35;">Waiting for provider to submit KYC details.</div>`
+              ? `<div style="margin-top:8px;padding:7px 9px;border-radius:8px;background:var(--bg-card);border:1px solid var(--border-subtle);color:var(--text-secondary);font-size:11px;line-height:1.35;">Waiting for provider to add ID details.</div>`
               : '')))}
     </div>
 
     ${isKycPending
       ? `<div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:10px;">
-          <button type="button" class="btn btn-dark btn-sm" id="approveProviderKycBtn" ${canDecideKyc ? '' : `disabled title="${escapeHtml(missingKycTooltip)}"`}>✓ Approve KYC</button>
-          <button type="button" class="btn btn-outline btn-sm" id="rejectProviderKycBtn" ${canDecideKyc ? '' : `disabled title="${escapeHtml(missingKycTooltip)}"`}>✕ Reject KYC</button>
+          <button type="button" class="btn btn-dark btn-sm" id="approveProviderKycBtn" ${canDecideKyc ? '' : `disabled title="${escapeHtml(missingKycTooltip)}"`}>✓ Approve ID check</button>
+          <button type="button" class="btn btn-outline btn-sm" id="rejectProviderKycBtn" ${canDecideKyc ? '' : `disabled title="${escapeHtml(missingKycTooltip)}"`}>✕ Reject ID check</button>
         </div>`
       : ''}
 
     <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:8px;">
-      <span style="font-size:12.5px;font-weight:500;">Custom Commission Rate</span>
+      <span style="font-size:13.5px;font-weight:600;">Fee percentage</span>
       <div class="stepper">
         <button type="button" id="commMinus">−</button>
         <strong id="commVal" class="tabular-nums">${p.commissionRate ?? 12}%</strong>
@@ -303,19 +329,20 @@ function renderControlPanel(p) {
       </div>
     </div>
 
-    <div class="perm-row"><span>Auto-Approve Listings</span><label class="toggle"><input type="checkbox" data-ctrl="autoApproveListings" ${controls.autoApproveListings !== false ? 'checked' : ''}><span class="toggle-slider"></span></label></div>
+    <div class="perm-row"><span>Approve new products automatically</span><label class="toggle"><input type="checkbox" data-ctrl="autoApproveListings" ${controls.autoApproveListings !== false ? 'checked' : ''}><span class="toggle-slider"></span></label></div>
 
-    <div style="display:flex;flex-direction:column;gap:7px;margin-top:10px;">
-      <button type="button" class="btn btn-dark btn-block" id="approveSaveBtn">Approve / Save Controls</button>
+    <div style="display:flex;flex-direction:column;gap:8px;margin-top:12px;">
+      <button type="button" class="btn btn-dark btn-block" id="approveSaveBtn">Save provider settings</button>
       ${isSuspendedOrBanned
-        ? `<button type="button" class="btn btn-dark btn-block" id="unsuspendProviderBtn">✓ Unsuspend / Unban Provider</button>`
-        : `<button type="button" class="btn btn-danger-soft btn-block" id="suspendProviderBtn">Suspend / Ban Provider</button>`
+        ? `<button type="button" class="btn btn-dark btn-block" id="unsuspendProviderBtn">✓ Unblock provider</button>`
+        : `<button type="button" class="btn btn-danger-soft btn-block" id="suspendProviderBtn">Block provider</button>`
       }
-      <button type="button" class="btn btn-danger-outline btn-block" id="deleteProviderBtn">Delete Provider</button>
+      <button type="button" class="btn btn-danger-outline btn-block" id="deleteProviderBtn">Delete provider</button>
     </div>
   `;
 
   panel.querySelector('#editProviderBtn').onclick = () => openEditProviderModal(p);
+  panel.querySelector('#closeProviderPopupBtn').onclick = () => closeProviderPopup();
 
   const copyBtn = panel.querySelector('#copyProvEmailBtn');
   if (copyBtn) {
@@ -329,7 +356,7 @@ function renderControlPanel(p) {
   if (copyGstinBtn) {
     copyGstinBtn.onclick = () => {
       navigator.clipboard?.writeText(gstinVal);
-      showToast('GSTIN number copied');
+      showToast('Business tax number copied');
     };
   }
 
@@ -367,7 +394,7 @@ function renderControlPanel(p) {
         bodyHtml: `
           <div class="form-group">
             <label class="form-label">Rejection Reason *</label>
-            <input class="form-control" id="provKycRej" placeholder="e.g. Invalid GSTIN certificate or bank proof mismatch" required>
+            <input class="form-control" id="provKycRej" placeholder="e.g. Invalid Tax number certificate or bank proof mismatch" required>
           </div>
         `,
         confirmLabel: 'Reject KYC',
@@ -474,7 +501,7 @@ function renderControlPanel(p) {
             Object.assign(p, patch);
           }
           renderTable();
-          renderControlPanel(p);
+          renderControlPanel(p, { open: true });
           showToast(`${p.businessName} ${status}`);
         },
       });
@@ -487,7 +514,7 @@ function renderControlPanel(p) {
       openModal({
         title: `Unsuspend / Unban — ${p.businessName}`,
         bodyHtml: `
-          <p style="margin-bottom:10px;">Restore storefront and payouts for <strong>${escapeHtml(p.businessName)}</strong>?</p>
+          <p style="margin-bottom:10px;">Restore storefront and money requests for <strong>${escapeHtml(p.businessName)}</strong>?</p>
           <div class="form-group">
             <label class="form-label">Reason (optional)</label>
             <input class="form-control" id="puReason" placeholder="e.g. Compliance verified">
@@ -517,7 +544,7 @@ function renderControlPanel(p) {
             Object.assign(p, patch);
           }
           renderTable();
-          renderControlPanel(p);
+          renderControlPanel(p, { open: true });
           showToast(`${p.businessName} reinstated`);
         },
       });
@@ -548,7 +575,8 @@ function renderControlPanel(p) {
           providersList = providersList.filter((x) => x.id !== p.id);
           selectedId = providersList[0]?.id || null;
           renderTable();
-          renderControlPanel(providersList.find((x) => x.id === selectedId));
+          renderControlPanel(providersList.find((x) => x.id === selectedId), { open: false });
+          closeProviderPopup();
           showToast(`${p.businessName} deleted`);
         } catch (err) {
           showToast(err.message, 'error');
@@ -586,7 +614,7 @@ function renderTable() {
     tr.onclick = () => {
       selectedId = tr.dataset.id;
       renderTable();
-      renderControlPanel(providersList.find((x) => x.id === selectedId));
+      renderControlPanel(providersList.find((x) => x.id === selectedId), { open: true });
     };
   });
 }
@@ -614,7 +642,7 @@ async function loadProviders() {
       selectedId = providersList[0]?.id || null;
     }
     renderTable();
-    renderControlPanel(providersList.find((p) => p.id === selectedId));
+    renderControlPanel(providersList.find((p) => p.id === selectedId), { open: false });
 
     renderPagination(document.querySelector('.table-footer'), {
       page: data.page || 1,
@@ -657,7 +685,7 @@ document.getElementById('onboardBtn').addEventListener('click', async () => {
       <div class="form-group"><label class="form-label">Phone (10 digits)</label><input class="form-control" id="pPhone" maxlength="10" inputmode="numeric" placeholder="9876543210"></div>
       <div class="form-group"><label class="form-label">Category *</label><select class="form-control" id="pCat" required>${catOpts}</select></div>
       <div class="form-group"><label class="form-label">City *</label><select class="form-control" id="pCity" required>${buildCityOptionsHtml(activeCities, '')}</select></div>
-      <div class="form-group"><label class="form-label">GSTIN *</label><input class="form-control" id="pGstin" placeholder="24AABCA9012K1Z5" required></div>
+      <div class="form-group"><label class="form-label">Tax number *</label><input class="form-control" id="pGstin" placeholder="24AABCA9012K1Z5" required></div>
     `,
     confirmLabel: 'Onboard Provider',
     onConfirm: async (modal) => {
@@ -690,7 +718,7 @@ document.getElementById('onboardBtn').addEventListener('click', async () => {
             gstin: modal.querySelector('#pGstin').value.trim(),
           }),
         });
-        showToast('Provider onboarded to KYC queue');
+        showToast('Provider added to ID check list');
         loadProviders();
       } catch (err) {
         showToast(err.message || 'Failed to onboard provider', 'error');

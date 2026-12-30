@@ -33,16 +33,16 @@ if (currentStatus !== 'all') {
   if (stSel) stSel.value = currentStatus;
 }
 renderHeader({
-  breadcrumb: 'Rentiq Admin Panel • Finance & Escrow',
-  title: 'Finance, Escrow & Payout Control',
+  breadcrumb: 'Rentiq Admin Panel • Finance & Deposit held',
+  title: 'Finance, Deposit held & Money request Control',
   searchPlaceholder: '',
   actionsHtml: `
     <select class="form-control" id="financeMonthSelect" style="width:136px;height:36px;font-size:12px;">
       <option value="all">All Months</option>
       ${monthOptions}
     </select>
-    <button type="button" class="btn btn-outline" id="gstReportBtn">↓ Download GST Report</button>
-    <button type="button" class="btn btn-dark" id="batchPayoutBtn">Review Payout Batch →</button>
+    <button type="button" class="btn btn-outline" id="gstReportBtn">↓ Download Monthly tax report</button>
+    <button type="button" class="btn btn-dark" id="batchPayoutBtn">Review Money request Batch →</button>
   `,
 });
 
@@ -126,7 +126,7 @@ async function loadTransactions() {
               method: 'POST',
             });
             clearApiCache();
-            showToast('Payout approved for server-side settlement (not yet marked paid).');
+            showToast('Money request approved (waiting for bank transfer).');
             loadSummary();
             loadTransactions();
           } catch (err) {
@@ -259,7 +259,7 @@ document.getElementById('updateRulesBtn').onclick = () => {
     return;
   }
   if (gstRaw === '' || !Number.isInteger(parsed.gstRate) || parsed.gstRate < 0 || parsed.gstRate > 30) {
-    showToast('GST Rate must be a whole number between 0% and 30%.', 'error');
+    showToast('Tax rate must be a whole number between 0% and 30%.', 'error');
     return;
   }
   if (penRaw === '' || !Number.isInteger(parsed.latePenaltyPerDay) || parsed.latePenaltyPerDay < 0 || parsed.latePenaltyPerDay > 999999) {
@@ -267,7 +267,7 @@ document.getElementById('updateRulesBtn').onclick = () => {
     return;
   }
   if (threshRaw === '' || !Number.isInteger(parsed.instantPayoutThreshold) || parsed.instantPayoutThreshold < 0 || parsed.instantPayoutThreshold > 999999) {
-    showToast('Instant Payout Threshold must be a whole number between ₹0 and ₹9,99,999.', 'error');
+    showToast('Instant Money request Threshold must be a whole number between ₹0 and ₹9,99,999.', 'error');
     return;
   }
 
@@ -282,7 +282,7 @@ document.getElementById('updateRulesBtn').onclick = () => {
   openModal({
     title: 'Confirm Global Financial Rules Update',
     bodyHtml: `
-      <p style="margin-bottom:8px;font-size:12.5px;">These rules immediately apply to all new bookings, quotes, and payout schedules:</p>
+      <p style="margin-bottom:8px;font-size:12.5px;">These rules immediately apply to all new bookings, quotes, and money request schedules:</p>
       <div style="background:var(--bg-page);border:1px solid var(--border-subtle);border-radius:10px;padding:10px 12px;">
         ${diffRow('Platform Commission', `${prev.defaultCommission ?? '—'}%`, `${parsed.defaultCommission}%`)}
         ${diffRow('User Service Fee', `${prev.userServiceFee ?? '—'}%`, `${parsed.userServiceFee}%`)}
@@ -290,7 +290,7 @@ document.getElementById('updateRulesBtn').onclick = () => {
         ${diffRow('GST Rate', `${prev.gstRate ?? '—'}%`, `${parsed.gstRate}%`)}
         ${diffRow('Auto-Release Deposit (24h)', prev.autoReleaseDeposit24h ? 'ON' : 'OFF', parsed.autoReleaseDeposit24h ? 'ON' : 'OFF')}
         <div style="display:flex;justify-content:space-between;gap:12px;padding:4px 0 0;font-size:12px;">
-          <span style="color:var(--text-muted);">Instant Payout Threshold</span>
+          <span style="color:var(--text-muted);">Instant Money request Threshold</span>
           <span class="tabular-nums" style="font-weight:600;">₹${escapeHtml(String(prev.instantPayoutThreshold ?? '—'))} → <strong>₹${escapeHtml(String(parsed.instantPayoutThreshold))}</strong></span>
         </div>
       </div>
@@ -323,7 +323,7 @@ async function openPayoutBatchModal() {
     const batch = await apiFetch('/finance/pending-batch', { skipCache: true });
     const items = batch.items || [];
     const rowsHtml = !items.length
-      ? `<div class="empty-state" style="padding:18px 8px;">No pending or processing provider payouts right now.</div>`
+      ? `<div class="empty-state" style="padding:18px 8px;">No pending or processing provider money requests right now.</div>`
       : items
           .map(
             (it) => `
@@ -347,7 +347,7 @@ async function openPayoutBatchModal() {
       confirmLabel: batch.eligibleCount > 0 ? `Approve ${batch.eligibleCount} Eligible Payouts` : 'Close',
       bodyHtml: `
         <div style="padding:9px 12px;border-radius:10px;background:var(--status-pending-bg);color:var(--status-pending-text);font-size:11.5px;margin-bottom:12px;line-height:1.45;">
-          <strong>Important:</strong> Approving transitions eligible provider payouts to <strong>Approved • Processing</strong> for server-side bank/gateway settlement. Payouts are <strong>never</strong> marked completed solely from clicking Approve. Duplicate approvals are blocked automatically.
+          <strong>Important:</strong> Approving transitions eligible provider money requests to <strong>Approved • Processing</strong> for bank transfer. Money requests are <strong>never</strong> marked completed solely from clicking Approve. Duplicate approvals are blocked automatically.
         </div>
         <div style="max-height:300px;overflow-y:auto;">${rowsHtml}</div>
       `,
@@ -379,7 +379,7 @@ document.getElementById('gstReportBtn').onclick = async () => {
   try {
     const csv = await apiFetch(`/finance/gst-report?month=${currentMonth}`);
     downloadCsvText(`rentiq_gst_report_${currentMonth}.csv`, csv);
-    showToast('GST report downloaded');
+    showToast('Monthly tax report downloaded');
   } catch (err) {
     showToast(err.message, 'error');
   }

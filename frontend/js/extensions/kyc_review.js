@@ -22,7 +22,7 @@ export function mountKycReviewQueue({ mountId, target }) {
       <div class="card-header">
         <div>
           <h2 class="card-title">${title}</h2>
-          <div class="card-subtitle">Inspect KYC documents and approve or reject directly through Render API</div>
+          <div class="card-subtitle">View ID photos and approve or reject them securely</div>
         </div>
         <button type="button" class="btn btn-outline btn-sm" id="kycRefreshBtn">Refresh Queue</button>
       </div>
@@ -32,8 +32,8 @@ export function mountKycReviewQueue({ mountId, target }) {
             <tr>
               <th>${isProvider ? 'Business / Owner' : 'User'}</th>
               <th>Email</th>
-              ${isProvider ? '<th>GSTIN</th>' : ''}
-              <th>KYC Status</th>
+              ${isProvider ? '<th>Tax number</th>' : ''}
+              <th>ID check</th>
               <th>Updated</th>
               <th style="text-align:right;">Actions</th>
             </tr>
@@ -49,7 +49,7 @@ export function mountKycReviewQueue({ mountId, target }) {
     const tbody = document.getElementById('kycQueueBody');
     const footer = document.getElementById('kycQueueFooter');
     if (!kycRows.length) {
-      tbody.innerHTML = `<tr><td colspan="${isProvider ? 6 : 5}" style="color:var(--text-muted);">No pending KYC submissions right now.</td></tr>`;
+      tbody.innerHTML = `<tr><td colspan="${isProvider ? 6 : 5}" style="color:var(--text-muted);">No ID checks are waiting right now.</td></tr>`;
       renderPagination(footer, { page: 1, totalPages: 1, total: 0, label: 'KYC records', onPageChange: () => {} });
       return;
     }
@@ -77,8 +77,8 @@ export function mountKycReviewQueue({ mountId, target }) {
             <td>${escapeHtml(formatDateIST(r.kycSubmittedAt || r.updatedAt || r.createdAt))}</td>
             <td style="text-align:right;white-space:nowrap;">
               ${isApproved
-                ? `<button type="button" class="btn btn-outline btn-sm kyc-inspect-btn" data-id="${escapeHtml(r.id)}" data-name="${escapeHtml(name)}" data-locked="1">View KYC</button>`
-                : `<button type="button" class="btn btn-dark btn-sm kyc-inspect-btn" data-id="${escapeHtml(r.id)}" data-name="${escapeHtml(name)}" data-locked="0">Review KYC</button>`
+                ? `<button type="button" class="btn btn-outline btn-sm kyc-inspect-btn" data-id="${escapeHtml(r.id)}" data-name="${escapeHtml(name)}" data-locked="1">View ID</button>`
+                : `<button type="button" class="btn btn-dark btn-sm kyc-inspect-btn" data-id="${escapeHtml(r.id)}" data-name="${escapeHtml(name)}" data-locked="0">Check ID</button>`
               }
             </td>
           </tr>
@@ -183,14 +183,14 @@ export function mountKycReviewQueue({ mountId, target }) {
     const docsHtml = isProvider
       ? `
         <div style="background:var(--bg-page);border:1px solid var(--border-subtle);border-radius:12px;padding:12px 14px;margin-bottom:12px;">
-          <div style="font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:0.04em;color:var(--text-secondary);margin-bottom:6px;">GSTIN Details</div>
+          <div style="font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:0.04em;color:var(--text-secondary);margin-bottom:6px;">Tax number Details</div>
           ${detailRow(
             'GSTIN Number',
             gstinVal,
             gstinVal ? `<button type="button" id="modalCopyGstinBtn" style="font-size:10.5px;font-weight:600;color:var(--brand-primary);background:none;border:0;padding:0;cursor:pointer;">Copy</button>` : ''
           )}
           <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;padding:6px 0 2px;flex-wrap:wrap;">
-            <span style="color:var(--text-muted);font-size:12px;">GST Verification Status</span>
+            <span style="color:var(--text-muted);font-size:12px;">Business Tax Check</span>
             <span class="badge ${gstBadgeClass}">${escapeHtml(gstStatusLabel)}</span>
           </div>
         </div>
@@ -283,7 +283,7 @@ export function mountKycReviewQueue({ mountId, target }) {
       if (copyGstin && gstinVal) {
         copyGstin.onclick = () => {
           navigator.clipboard?.writeText(gstinVal);
-          showToast('GSTIN number copied', 'success');
+          showToast('Tax number number copied', 'success');
         };
       }
       if (!isLocked && isProvider && provMissing.length) {

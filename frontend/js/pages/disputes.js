@@ -22,8 +22,8 @@ if (currentStatus !== 'all') {
   });
 }
 renderHeader({
-  breadcrumb: 'Operations / Disputes & Claims',
-  title: 'Disputes & Claims Resolution',
+  breadcrumb: 'Support / Order problems',
+  title: 'Order problems Resolution',
   searchPlaceholder: 'Search claim ID, order #RLX, user, provider...',
   onSearch: (q) => {
     currentSearch = q;
@@ -34,7 +34,7 @@ renderHeader({
 
 function statusBadge(s) {
   if (s === 'resolved') return `<span class="badge badge-success">Resolved</span>`;
-  if (s === 'investigating') return `<span class="badge badge-pending">Investigating</span>`;
+  if (s === 'investigating') return `<span class="badge badge-pending">Looking into it</span>`;
   return `<span class="badge badge-danger">Open</span>`;
 }
 
@@ -54,7 +54,7 @@ function renderPanel(d) {
 
     <div style="background:var(--bg-page);border-radius:10px;padding:10px;margin-bottom:12px;font-size:12px;display:flex;flex-direction:column;gap:4px;">
       <div><strong>Reason:</strong> ${escapeHtml(d.reason || '—')}</div>
-      <div>Claimed: <strong class="tabular-nums">${formatINR(d.claimAmount)}</strong> • Escrow Held: <strong class="tabular-nums">${formatINR(d.escrowHeld)}</strong></div>
+      <div>Claimed: <strong class="tabular-nums">${formatINR(d.claimAmount)}</strong> • Deposit held: <strong class="tabular-nums">${formatINR(d.escrowHeld)}</strong></div>
       ${d.relatedTransaction
         ? `<div><strong>Related Tx:</strong> <span class="tabular-nums">${escapeHtml(d.relatedTransaction.refCode)}</span> • ${formatINR(d.relatedTransaction.netAmount)} • <span class="badge badge-neutral">${escapeHtml(String(d.relatedTransaction.status || '').replaceAll('_', ' '))}</span></div>`
         : `<div class="sub-line">No linked transaction record found for this order.</div>`}
@@ -62,7 +62,7 @@ function renderPanel(d) {
     </div>
 
     <div class="form-group">
-      <label class="form-label">Escrow Deduction / Refund (₹)</label>
+      <label class="form-label">Deposit Deduction / Refund (₹)</label>
       <input class="form-control tabular-nums" id="claimRefundInput" type="number" value="${d.claimAmount || 0}" min="0">
     </div>
     <div class="form-group">
@@ -71,8 +71,8 @@ function renderPanel(d) {
     </div>
 
     <div style="display:flex;flex-direction:column;gap:8px;">
-      <button type="button" class="btn btn-dark btn-block" id="resolveClaimBtn">Resolve Dispute</button>
-      <button type="button" class="btn btn-outline btn-block" id="investigateClaimBtn">Mark Investigating</button>
+      <button type="button" class="btn btn-dark btn-block" id="resolveClaimBtn">Solve order problem</button>
+      <button type="button" class="btn btn-outline btn-block" id="investigateClaimBtn">Mark Looking into it</button>
     </div>
   `;
 
@@ -107,7 +107,7 @@ function renderPanel(d) {
 function renderTable() {
   const tbody = document.getElementById('disputesTableBody');
   if (!disputes.length) {
-    tbody.innerHTML = `<tr><td colspan="6" style="text-align:center;color:var(--text-muted);padding:24px;">No disputes found.</td></tr>`;
+    tbody.innerHTML = `<tr><td colspan="6" style="text-align:center;color:var(--text-muted);padding:24px;">No order problems found.</td></tr>`;
     return;
   }
   tbody.innerHTML = disputes

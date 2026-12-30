@@ -280,7 +280,7 @@ if (maintToggle) {
       openModal({
         title: 'Enable Maintenance Mode?',
         bodyHtml: `
-          <p style="margin-bottom:10px;">Turning Maintenance Mode <strong>ON</strong> will immediately show a full-screen <em>Under Maintenance</em> page to all User and Provider apps, and pause new bookings, extensions, payment orders, and withdrawals.</p>
+          <p style="margin-bottom:10px;">Turning Maintenance Mode <strong>ON</strong> will immediately show a full-screen <em>Under Maintenance</em> page to all User and Provider apps, and pause new bookings, extensions, payment orders, and money requests.</p>
           <div style="background:var(--bg-input);border:1px solid var(--border-subtle);border-radius:10px;padding:10px 12px;font-size:12.5px;">
             <strong>Message shown:</strong> ${escapeHtml(previewMsg)}
           </div>
@@ -473,7 +473,7 @@ document.getElementById('sendBroadcastBtn').onclick = () => {
   }
   const channels = [pushOn ? 'App Push' : '', emailOn ? 'Email Newsletter' : ''].filter(Boolean).join(' + ');
   openModal({
-    title: 'Confirm Live Broadcast',
+    title: 'Send message now?',
     bodyHtml: `
       <p style="margin-bottom:8px;">Send this announcement immediately to <strong>${escapeHtml(getAudienceLabel())}</strong>?</p>
       <div style="background:var(--bg-page);border:1px solid var(--border-subtle);border-radius:10px;padding:10px 12px;font-size:12.5px;display:flex;flex-direction:column;gap:4px;">
@@ -511,10 +511,10 @@ document.getElementById('scheduleBroadcastBtn').onclick = () => {
     title: `Schedule Broadcast — ${escapeHtml(getAudienceLabel())}`,
     bodyHtml: `
       <div class="form-group">
-        <label class="form-label">Send Date &amp; Time (IST)</label>
+        <label class="form-label">Send date and time</label>
         <input class="form-control" id="bcScheduleAt" type="datetime-local" min="${minIst}" value="${defaultIst}">
       </div>
-      <div class="ctrl-sub" style="margin-top:6px;">Scheduled announcements are dispatched automatically by the server job once due.</div>
+      <div class="ctrl-sub" style="margin-top:6px;">Scheduled messages are sent automatically at the chosen time once due.</div>
     `,
     confirmLabel: 'Schedule Broadcast',
     onConfirm: async (modal) => {

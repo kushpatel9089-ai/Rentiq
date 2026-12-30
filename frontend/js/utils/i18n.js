@@ -1,37 +1,34 @@
 // Plain-language localization & formatting helper shared conceptually with /admin_app
 const LANG_KEY = 'rentiq_admin_lang';
 const cache = {};
-let activeLang = (localStorage.getItem(LANG_KEY) === 'hi' ? 'hi' : 'en');
+let activeLang = 'en';
 let dict = null;
 
 export function getLang() {
-  return activeLang;
+  return 'en';
 }
 
-export async function loadStrings(lang = activeLang) {
-  const chosen = lang === 'hi' ? 'hi' : 'en';
+export async function loadStrings() {
+  const chosen = 'en';
   if (cache[chosen]) {
     dict = cache[chosen];
-    activeLang = chosen;
     return dict;
   }
   try {
-    const res = await fetch(`../i18n/strings_${chosen}.json`, { cache: 'no-cache' });
+    const res = await fetch('../i18n/strings_en.json', { cache: 'no-cache' });
     if (!res.ok) throw new Error('strings unavailable');
     cache[chosen] = await res.json();
     dict = cache[chosen];
-    activeLang = chosen;
+    localStorage.setItem(LANG_KEY, 'en');
     return dict;
   } catch {
     return dict || {};
   }
 }
 
-export function setLang(lang) {
-  const chosen = lang === 'hi' ? 'hi' : 'en';
-  localStorage.setItem(LANG_KEY, chosen);
-  activeLang = chosen;
-  window.location.reload();
+export function setLang() {
+  localStorage.setItem(LANG_KEY, 'en');
+  activeLang = 'en';
 }
 
 export function t(path, fallback = '') {
@@ -122,7 +119,7 @@ export function maybeShowFirstTimeTour() {
   const steps = [
     [t('tour.step1Title', 'Welcome to your simpler Rentiq Admin'), t('tour.step1Body', 'Everything is grouped by daily jobs—no confusing technical words.')],
     [t('tour.step2Title', 'Start with Needs your attention'), t('tour.step2Body', 'Products, ID checks, money requests, and help requests waiting for you appear right on Home.')],
-    [t('tour.step3Title', 'Need a quick hint?'), t('tour.step3Body', 'Tap the ? button on any page for a one-line explanation, or switch EN / हिं at the top.')],
+    [t('tour.step3Title', 'Need a quick hint?'), t('tour.step3Body', 'Tap the ? button on any page for a short, simple explanation.')],
   ];
   let idx = 0;
   const overlay = document.createElement('div');

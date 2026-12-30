@@ -280,7 +280,7 @@ export function mountCmsManagers({ mountId }) {
         const hideTextOverlay = Boolean(modal.querySelector('#bHideOverlay')?.checked);
         const accentColorHex = modal.querySelector('#bAccent')?.value.trim() || '#391D48';
         if (!title || !imageUrl) {
-          showToast('Title and Image URL are required.', 'error');
+          showToast('Title and Image link are required.', 'error');
           return false;
         }
         if (targetType === 'category' && !targetVal) {
@@ -393,7 +393,7 @@ export function mountCmsManagers({ mountId }) {
       document.getElementById('bCropUrlBtn')?.addEventListener('click', () => {
         const u = bImg?.value.trim();
         if (!u) {
-          showToast('Enter an Image URL first.', 'error');
+          showToast('Enter an Image link first.', 'error');
           return;
         }
         cropAndUploadBanner(u, 'banner.jpg');

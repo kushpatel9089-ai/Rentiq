@@ -19,31 +19,31 @@ export function mountSettingsCms({ mountId }) {
       <div class="card">
         <div class="card-header">
           <div>
-            <h2 class="card-title">Mobile App Runtime Config (app_config/public)</h2>
-            <div class="card-subtitle">Live helpline, withdrawal floor, carousel speed &amp; legal documents</div>
+            <h2 class="card-title">App Settings</h2>
+            <div class="card-subtitle">Support phone, smallest money request, banner speed, and policies</div>
           </div>
         </div>
         <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;">
-          <div class="form-group"><label class="form-label">Support Helpline Phone (10 digits)</label><input class="form-control" id="cfgHelpline" maxlength="10" inputmode="numeric" placeholder="9876543210"></div>
-          <div class="form-group"><label class="form-label">Min Withdrawal (₹, max 6 digits)</label><input class="form-control tabular-nums" id="cfgMinWdl" type="text" inputmode="numeric" maxlength="6" value="500"></div>
-          <div class="form-group"><label class="form-label">Carousel Interval (sec)</label><input class="form-control" id="cfgCarouselSec" type="number" value="3"></div>
-          <div class="form-group"><label class="form-label">App Version Label</label><input class="form-control" id="cfgVersion" value="1.0.0"></div>
-          <div class="form-group"><label class="form-label">Latest Android Version</label><input class="form-control" id="cfgLatestVersion" placeholder="1.0.0"></div>
-          <div class="form-group"><label class="form-label">APK Download URL</label><input class="form-control" id="cfgApkUrl" placeholder="https://rentiq-download-8220f.web.app"></div>
+          <div class="form-group"><label class="form-label">Support phone number (10 digits)</label><input class="form-control" id="cfgHelpline" maxlength="10" inputmode="numeric" placeholder="9876543210"></div>
+          <div class="form-group"><label class="form-label">Smallest money request (₹)</label><input class="form-control tabular-nums" id="cfgMinWdl" type="text" inputmode="numeric" maxlength="6" value="500"></div>
+          <div class="form-group"><label class="form-label">Banner switch speed (seconds)</label><input class="form-control" id="cfgCarouselSec" type="number" value="3"></div>
+          <div class="form-group"><label class="form-label">App version name</label><input class="form-control" id="cfgVersion" value="1.0.0"></div>
+          <div class="form-group"><label class="form-label">Latest app version</label><input class="form-control" id="cfgLatestVersion" placeholder="1.0.0"></div>
+          <div class="form-group"><label class="form-label">App download link</label><input class="form-control" id="cfgApkUrl" placeholder="https://rentiq-download-8220f.web.app"></div>
         </div>
         <div class="form-group" style="margin-top:10px;"><label class="form-label">Terms &amp; Conditions Text</label><textarea class="form-control" id="cfgTerms" rows="3"></textarea></div>
         <div class="form-group" style="margin-top:8px;"><label class="form-label">Privacy Policy Text</label><textarea class="form-control" id="cfgPrivacy" rows="3"></textarea></div>
         <div class="form-group" style="margin-top:8px;"><label class="form-label">Provider Rental Terms Text</label><textarea class="form-control" id="cfgRentalTerms" rows="2"></textarea></div>
-        <button type="button" class="btn btn-dark" id="saveAppCfgBtn" style="margin-top:12px;">Save Public App Config →</button>
+        <button type="button" class="btn btn-dark" id="saveAppCfgBtn" style="margin-top:12px;">Save app settings →</button>
       </div>
 
       <div class="card">
         <div class="card-header">
           <div>
-            <h2 class="card-title">FAQs CMS (Help &amp; Support)</h2>
-            <div class="card-subtitle">Displayed directly inside Customer Help &amp; Support</div>
+            <h2 class="card-title">Common Help Questions</h2>
+            <div class="card-subtitle">Shown inside Help &amp; Support in the app</div>
           </div>
-          <button type="button" class="btn btn-dark btn-sm" id="addFaqBtn">+ Add FAQ</button>
+          <button type="button" class="btn btn-dark btn-sm" id="addFaqBtn">+ Add question</button>
         </div>
         <div class="table-wrap">
           <table class="data-table">
@@ -87,28 +87,28 @@ export function mountSettingsCms({ mountId }) {
     <section class="card" style="margin-top:16px;" id="aiAndDemoReviewsCard">
       <div class="card-header">
         <div>
-          <h2 class="card-title">AI Health &amp; Home Demo Reviews</h2>
+          <h2 class="card-title">Assistant Status &amp; Sample Home Reviews</h2>
           <div class="card-subtitle">Check Gemini API health and toggle/seed/remove sample Home reviews without a release</div>
         </div>
       </div>
       <div style="display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin-bottom:12px;">
-        <button type="button" class="btn btn-outline" id="checkAiHealthBtn">Check AI Health (/ai/health)</button>
+        <button type="button" class="btn btn-outline" id="checkAiHealthBtn">Check helper chat</button>
         <span id="aiHealthResult" style="font-size:12.5px;color:var(--text-secondary);">Not checked yet.</span>
       </div>
       <div style="display:flex;flex-wrap:wrap;gap:10px;align-items:center;padding-top:10px;border-top:1px solid var(--border-color,#eee);">
         <label style="display:inline-flex;align-items:center;gap:6px;font-size:13px;font-weight:600;">
-          <input type="checkbox" id="toggleDemoReviewsChk"> Show demo reviews on Home when no real reviews exist
+          <input type="checkbox" id="toggleDemoReviewsChk"> Show sample reviews on Home when there are no real reviews yet
         </label>
-        <button type="button" class="btn btn-dark btn-sm" id="seedDemoReviewsBtn">Seed 4 Demo Reviews</button>
-        <button type="button" class="btn btn-danger-outline btn-sm" id="removeDemoReviewsBtn">Remove Demo Reviews</button>
+        <button type="button" class="btn btn-dark btn-sm" id="seedDemoReviewsBtn">Add 4 sample reviews</button>
+        <button type="button" class="btn btn-danger-outline btn-sm" id="removeDemoReviewsBtn">Remove sample reviews</button>
       </div>
     </section>
 
     <section class="card" style="margin-top:16px;" id="ourImpactCard">
       <div class="card-header">
         <div>
-          <h2 class="card-title">Our Impact Card (app_config/impact)</h2>
-          <div class="card-subtitle">Card stays hidden on Home until at least one item is enabled with a real value. CO₂ saved requires a documented calculation method.</div>
+          <h2 class="card-title">Our Impact Card</h2>
+          <div class="card-subtitle">Card stays hidden on Home until at least one item is enabled with a real value. CO₂ saved needs a clear note on how the number is worked out.</div>
         </div>
       </div>
       <div id="impactItemsWrap" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:14px;"></div>
@@ -154,7 +154,7 @@ export function mountSettingsCms({ mountId }) {
     const tbody = document.getElementById('faqsTableBody');
     const footer = document.getElementById('faqsFooter');
     if (!items.length) {
-      tbody.innerHTML = '<tr><td colspan="2" style="color:var(--text-muted);">No FAQs published yet.</td></tr>';
+      tbody.innerHTML = '<tr><td colspan="2" style="color:var(--text-muted);">No help questions added yet.</td></tr>';
       renderPagination(footer, { page: 1, totalPages: 1, total: 0, label: 'FAQs', onPageChange: () => {} });
       return;
     }
@@ -172,7 +172,7 @@ export function mountSettingsCms({ mountId }) {
     tbody.querySelectorAll('.del-faq-btn').forEach((btn) => {
       btn.onclick = async () => {
         await apiFetch(`/admin/faqs/${encodeURIComponent(btn.dataset.id)}`, { method: 'DELETE' });
-        showToast('FAQ deleted.', 'success');
+        showToast('Question deleted.', 'success');
         await loadConfigAndFaqs(true);
       };
     });
@@ -197,7 +197,7 @@ export function mountSettingsCms({ mountId }) {
         return;
       }
       if (!isValidPrice6(minWdlRaw, { min: 1 })) {
-        showToast('Min withdrawal must be numbers only (1 to 999999, max 6 digits).', 'error');
+        showToast('Min money request must be numbers only (1 to 999999, max 6 digits).', 'error');
         return;
       }
       await apiFetch('/admin/app-config', {
@@ -214,7 +214,7 @@ export function mountSettingsCms({ mountId }) {
           rentalTerms: document.getElementById('cfgRentalTerms').value.trim(),
         }),
       });
-      showToast('Public app_config synced to Firebase!', 'success');
+      showToast('App settings saved.', 'success');
     } catch (err) {
       showToast(err.message, 'error');
     }
@@ -222,8 +222,8 @@ export function mountSettingsCms({ mountId }) {
 
   document.getElementById('addFaqBtn').onclick = () => {
     openModal({
-      title: 'Add Support FAQ',
-      confirmLabel: 'Publish FAQ',
+      title: 'Add help question',
+      confirmLabel: 'Save question',
       bodyHtml: `
         <div class="form-group"><label class="form-label">Question</label><input class="form-control" id="fQ" placeholder="How does security deposit refund work?"></div>
         <div class="form-group" style="margin-top:8px;"><label class="form-label">Answer</label><textarea class="form-control" id="fA" rows="3"></textarea></div>
@@ -492,7 +492,7 @@ export function mountSettingsCms({ mountId }) {
             <input type="file" accept="image/png,image/webp,image/jpeg" class="imp-file" data-idx="${i}" style="display:none;">
           </label>
         </div>
-        <div class="form-group"><label class="form-label">Image URL (optional, falls back to bundled 3D asset)</label><input class="form-control imp-url" data-idx="${i}" value="${escapeHtml(item.imageUrl || '')}" placeholder="https://..."></div>
+        <div class="form-group"><label class="form-label">Image link (optional — uses built-in picture if empty)</label><input class="form-control imp-url" data-idx="${i}" value="${escapeHtml(item.imageUrl || '')}" placeholder="https://..."></div>
         <div style="display:grid;grid-template-columns:1fr 1fr;gap:6px;margin-top:6px;">
           <div class="form-group"><label class="form-label">Value</label><input class="form-control imp-val" data-idx="${i}" value="${escapeHtml(item.value || '')}" placeholder="e.g. 500+"></div>
           <div class="form-group"><label class="form-label">Unit</label><input class="form-control imp-unit" data-idx="${i}" value="${escapeHtml(item.unit || '')}" placeholder="e.g. Items"></div>
@@ -553,7 +553,7 @@ export function mountSettingsCms({ mountId }) {
         impactState = res?.items || updated;
         renderImpactForm();
         if (impactCfgStatus) impactCfgStatus.textContent = 'Saved to app_config/impact!';
-        showToast('Our Impact config saved!', 'success');
+        showToast('Our Impact card saved!', 'success');
       } catch (err) {
         showToast(err.message, 'error');
       } finally {

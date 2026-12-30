@@ -63,7 +63,7 @@ function openCategoryForm(cat = null) {
         </div>
       </div>
       <div class="form-group">
-        <label class="form-label">Image URL</label>
+        <label class="form-label">Image link</label>
         <input class="form-control" id="catImgUrlInput" value="${escapeHtml(imageUrl)}" placeholder="https://...">
       </div>
       <div class="form-group">
