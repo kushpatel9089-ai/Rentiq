@@ -15,8 +15,8 @@ export function mountSupportModeration({ mountId }) {
       <div class="card">
         <div class="card-header">
           <div>
-            <h2 class="card-title">Support Tickets Queue</h2>
-            <div class="card-subtitle">Respond directly to renter &amp; provider help tickets</div>
+            <h2 class="card-title">Support Tickets</h2>
+            <div class="card-subtitle">Reply to user and provider tickets</div>
           </div>
           <button type="button" class="btn btn-outline btn-sm" id="supRefreshBtn">Refresh</button>
         </div>

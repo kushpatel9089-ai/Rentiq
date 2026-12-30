@@ -1,6 +1,6 @@
 {
   "appTitle": "Rentiq Admin",
-  "appSubtitle": "Simple Control Center",
+  "appSubtitle": "Admin",
   "greetingMorning": "Good morning",
   "greetingAfternoon": "Good afternoon",
   "greetingEvening": "Good evening",
@@ -152,7 +152,7 @@
     "tabReviews": "Customer reviews",
     "tabFaqs": "Help questions",
     "tabPolicies": "Policies",
-    "tabImpact": "Our Impact",
+    "tabImpact": "Impact Card",
     "tabMessage": "Send a message",
     "sendMessage": "Send message"
   },

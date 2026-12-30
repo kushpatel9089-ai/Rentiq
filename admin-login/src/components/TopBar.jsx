@@ -26,7 +26,7 @@ export default function TopBar({ reducedMotion }) {
         <div className="leading-tight">
           <div className="text-[19px] font-extrabold tracking-[-0.02em] text-white">Rentiq</div>
           <div className="text-[11px] font-medium tracking-[0.02em] text-[#A8B3CF]">
-            Admin Control Center
+            Admin
           </div>
         </div>
       </div>

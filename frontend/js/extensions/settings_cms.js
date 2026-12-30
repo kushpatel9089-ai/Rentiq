@@ -88,7 +88,7 @@ export function mountSettingsCms({ mountId }) {
       <div class="card-header">
         <div>
           <h2 class="card-title">Assistant Status &amp; Sample Home Reviews</h2>
-          <div class="card-subtitle">Check Gemini API health and toggle/seed/remove sample Home reviews without a release</div>
+          <div class="card-subtitle">Check helper chat and manage sample home reviews</div>
         </div>
       </div>
       <div style="display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin-bottom:12px;">
@@ -107,13 +107,13 @@ export function mountSettingsCms({ mountId }) {
     <section class="card" style="margin-top:16px;" id="ourImpactCard">
       <div class="card-header">
         <div>
-          <h2 class="card-title">Our Impact Card</h2>
+          <h2 class="card-title">Impact Card</h2>
           <div class="card-subtitle">Card stays hidden on Home until at least one item is enabled with a real value. CO₂ saved needs a clear note on how the number is worked out.</div>
         </div>
       </div>
       <div id="impactItemsWrap" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:14px;"></div>
       <div style="margin-top:12px;display:flex;gap:10px;align-items:center;">
-        <button type="button" class="btn btn-dark" id="saveImpactCfgBtn">Save Our Impact Config →</button>
+        <button type="button" class="btn btn-dark" id="saveImpactCfgBtn">Save Impact Card</button>
         <span id="impactCfgStatus" style="font-size:12.5px;color:var(--text-secondary);"></span>
       </div>
     </section>
@@ -406,7 +406,7 @@ export function mountSettingsCms({ mountId }) {
   if (checkAiHealthBtn && aiHealthResult) {
     checkAiHealthBtn.onclick = async () => {
       checkAiHealthBtn.disabled = true;
-      aiHealthResult.textContent = 'Checking Gemini API health...';
+      aiHealthResult.textContent = 'Checking helper chat...';
       try {
         const res = await apiFetch('/ai/health');
         if (res?.ok) {
@@ -552,8 +552,8 @@ export function mountSettingsCms({ mountId }) {
         });
         impactState = res?.items || updated;
         renderImpactForm();
-        if (impactCfgStatus) impactCfgStatus.textContent = 'Saved to app_config/impact!';
-        showToast('Our Impact card saved!', 'success');
+        if (impactCfgStatus) impactCfgStatus.textContent = 'Saved.';
+        showToast('Impact Card saved.', 'success');
       } catch (err) {
         showToast(err.message, 'error');
       } finally {

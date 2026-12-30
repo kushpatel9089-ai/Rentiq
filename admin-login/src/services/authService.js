@@ -252,7 +252,7 @@ async function verifyWithBackend(idToken, onRetry) {
         continue;
       }
       throw new Error(
-        `Cannot reach API at ${APP_CONFIG.apiBaseUrl}. Render may still be waking up — wait 15s and try again.`
+        `Cannot reach the service. Wait 15s and try again.`
       );
     }
   }

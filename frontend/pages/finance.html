@@ -30,7 +30,7 @@
       <main class="page-content">
         <section class="kpi-grid">
           <div class="kpi-card dark">
-            <div class="kpi-label">Platform Commission Earned</div>
+            <div class="kpi-label">Commission Earned</div>
             <div class="kpi-value tabular-nums" id="finCommission">₹0</div>
             <div><span class="badge badge-success" id="finCommissionSub">12% system fee</span></div>
             <div class="kpi-sub" style="margin-top:8px;">Applied on gross rentals</div>
@@ -47,7 +47,7 @@
             <div class="kpi-sub" style="margin-top:10px;">Waiting for your approval</div>
           </div>
           <div class="kpi-card">
-            <div class="kpi-label">User Refunds Queue</div>
+            <div class="kpi-label">Refunds</div>
             <div class="kpi-value tabular-nums" id="finRefunds">₹0</div>
             <div class="kpi-sub" id="finAwaitSub">0 deposits awaiting</div>
           </div>
@@ -87,7 +87,7 @@
                     <th>Order / Breakdown</th>
                     <th>Net Amount</th>
                     <th>Status</th>
-                    <th>Admin Control</th>
+                    <th>Action</th>
                   </tr>
                 </thead>
                 <tbody id="financeTableBody"></tbody>
@@ -110,8 +110,8 @@
             <button type="button" class="btn btn-dark btn-block" id="updateRulesBtn" style="margin-top:8px;">Save fee rules →</button>
 
             <div class="batch-box">
-              <strong>Next Batch Disbursement:</strong>
-              <div class="sub-line" id="nextBatchText">Loading schedule...</div>
+              <strong>Next Payment:</strong>
+              <div class="sub-line" id="nextBatchText">Loading...</div>
             </div>
           </aside>
         </section>

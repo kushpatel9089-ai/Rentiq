@@ -132,7 +132,7 @@ export default function AuroraLoginPanel({
       });
       setSubmitStatus('success');
       setBanner({
-        message: 'Signed in successfully! Redirecting to Control Center...',
+        message: 'Signed in. Redirecting...',
         type: 'success',
       });
       setTimeout(() => {
@@ -196,7 +196,7 @@ export default function AuroraLoginPanel({
                   <span className="aurora-gradient-text">Better</span>.
                 </h1>
                 <p className="mt-3 max-w-[540px] text-[14px] leading-relaxed text-[#A8B3CF] lg:text-[15px]">
-                  Unified Control Over Users, Providers &amp; Escrow. Everything in One Place.
+                  Unified Control Over Users, Providers &amp; Deposits. Everything in One Place.
                 </p>
               </motion.div>
 
@@ -266,7 +266,7 @@ export default function AuroraLoginPanel({
                   />
                 </div>
                 <div className="text-[18px] font-extrabold tracking-tight text-slate-900">Rentiq</div>
-                <div className="text-[12px] font-medium text-slate-500">Admin Control Center</div>
+                <div className="text-[12px] font-medium text-slate-500">Rentiq Admin</div>
               </div>
 
               {/* Desktop/tablet clean form heading */}
@@ -275,7 +275,7 @@ export default function AuroraLoginPanel({
                   Sign in
                 </h2>
                 <p className="mt-2 text-center text-[13.5px] leading-relaxed text-slate-500 md:text-left md:text-[#A8B3CF]">
-                  Enter your credentials to access the control center.
+                  Sign in to manage Rentiq.
                 </p>
               </div>
 

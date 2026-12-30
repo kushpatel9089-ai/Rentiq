@@ -132,7 +132,7 @@ function openOrderMapModal(o) {
         </div>
         <div style="border:1px solid var(--border-subtle);border-radius:8px;padding:10px;">
           <div class="sub-line" style="margin-bottom:3px;">Courier &amp; Route</div>
-          <div style="font-weight:600;">${isCancelled ? 'Order Cancelled • Escrow Refunded' : `${escapeHtml(o.courierName || 'Unassigned')} (${o.courierEtaMins || 12} mins)`}</div>
+          <div style="font-weight:600;">${isCancelled ? 'Cancelled • Deposit Refunded' : `${escapeHtml(o.courierName || 'Unassigned')} (${o.courierEtaMins || 12} mins)`}</div>
           <div class="sub-line" style="margin-top:4px;">${escapeHtml(o.userName)} → ${escapeHtml(o.providerName)}</div>
         </div>
       </div>
@@ -179,7 +179,7 @@ function renderControlPanel(o) {
     <div class="map-card" id="orderMapCard" role="button" tabindex="0" title="Click to open full map">
       <iframe src="${escapeHtml(loc.embedUrl)}" title="Delivery Location Preview" loading="lazy" referrerpolicy="no-referrer-when-downgrade"></iframe>
       <button type="button" class="map-open-btn" id="openMapBtn">Open Map ↗</button>
-      <div class="map-pill">${isCancelled ? '✕ Order Cancelled • Escrow Refunded' : `📍 ${escapeHtml(loc.label)}${o.courierName ? ` • ${escapeHtml(o.courierName)}` : ''}${o.courierEtaMins ? ` (${o.courierEtaMins}m)` : ''}`}</div>
+      <div class="map-pill">${isCancelled ? '✕ Cancelled • Deposit Refunded' : `📍 ${escapeHtml(loc.label)}${o.courierName ? ` • ${escapeHtml(o.courierName)}` : ''}${o.courierEtaMins ? ` (${o.courierEtaMins}m)` : ''}`}</div>
     </div>
 
     <div style="border:1px solid var(--border-subtle);border-radius:10px;padding:10px;font-size:12px;">
@@ -206,12 +206,12 @@ function renderControlPanel(o) {
       }).join('')}
     </div>
 
-    <div style="font-weight:700;font-size:12.5px;margin-bottom:8px;">Admin Override Controls</div>
+    <div style="font-weight:700;font-size:12.5px;margin-bottom:8px;">Admin Actions</div>
     <div style="display:flex;flex-direction:column;gap:8px;">
-      <button type="button" class="btn btn-dark btn-block btn-sm" id="overrideQrBtn" ${isCancelled ? 'disabled' : ''}>Override QR / Force Handover</button>
+      <button type="button" class="btn btn-dark btn-block btn-sm" id="overrideQrBtn" ${isCancelled ? 'disabled' : ''}>Skip QR &amp; Hand Over</button>
       <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;">
-        <button type="button" class="btn btn-outline btn-sm" id="extendBtn" ${isCancelled ? 'disabled' : ''}>Extend Rental Dates</button>
-        <button type="button" class="btn btn-danger-outline btn-sm" id="forceCancelBtn" ${isCancelled ? 'disabled' : ''}>${isCancelled ? 'Cancelled' : 'Force Cancel &amp; Refund'}</button>
+        <button type="button" class="btn btn-outline btn-sm" id="extendBtn" ${isCancelled ? 'disabled' : ''}>Extend Dates</button>
+        <button type="button" class="btn btn-danger-outline btn-sm" id="forceCancelBtn" ${isCancelled ? 'disabled' : ''}>${isCancelled ? 'Cancelled' : 'Cancel &amp; Refund'}</button>
       </div>
     </div>
     <div class="sub-line" style="margin-top:10px;">Updated ${escapeHtml(o.updatedAt ? (String(o.updatedAt).includes('T') ? formatDateIST(o.updatedAt, true) : String(o.updatedAt)) : '—')}</div>
@@ -402,7 +402,7 @@ document.getElementById('dispatchOverrideBtn').onclick = () => {
   }
   const btn = document.getElementById('overrideQrBtn');
   if (!btn || btn.disabled) {
-    showToast('Dispatch override is unavailable for this order', 'error');
+    showToast('Manual dispatch is unavailable for this order', 'error');
     return;
   }
   btn.click();

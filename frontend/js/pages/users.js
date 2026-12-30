@@ -204,18 +204,18 @@ function renderControlPanel(user) {
 
     <div class="stat-row"><span style="color:var(--text-muted);">Active Rentals:</span><strong>${user.activeRentalsCount || 0}</strong></div>
 
-    <div style="margin-top:10px;font-weight:600;font-size:12.5px;">Granular Permissions</div>
+    <div style="margin-top:10px;font-weight:600;font-size:12.5px;">Permissions</div>
     <div class="perm-row"><span>Instant Checkout</span><label class="toggle"><input type="checkbox" data-perm="instantCheckout" ${perms.instantCheckout ? 'checked' : ''}><span class="toggle-slider"></span></label></div>
     <div class="perm-row"><span>Chat Access</span><label class="toggle"><input type="checkbox" data-perm="chatAccess" ${perms.chatAccess ? 'checked' : ''}><span class="toggle-slider"></span></label></div>
 
     <div style="display:flex;flex-direction:column;gap:8px;margin-top:12px;">
-      <a href="orders.html?user=${encodeURIComponent(user.id)}&amp;userName=${encodeURIComponent(user.name || '')}" class="btn btn-dark btn-block">View Full Rental History →</a>
-      <button type="button" class="btn btn-outline btn-block" id="resetOtpBtn">Force Logout / Revoke Session</button>
+      <a href="orders.html?user=${encodeURIComponent(user.id)}&amp;userName=${encodeURIComponent(user.name || '')}" class="btn btn-dark btn-block">Rental History →</a>
+      <button type="button" class="btn btn-outline btn-block" id="resetOtpBtn">Log Out User</button>
       ${isSuspendedOrBanned
-        ? `<button type="button" class="btn btn-dark btn-block" id="unsuspendUserBtn">✓ Unsuspend / Unban User</button>`
-        : `<button type="button" class="btn btn-danger-soft btn-block" id="suspendUserBtn">Suspend / Ban User</button>`
+        ? `<button type="button" class="btn btn-dark btn-block" id="unsuspendUserBtn">✓ Unblock User</button>`
+        : `<button type="button" class="btn btn-danger-soft btn-block" id="suspendUserBtn">Block User</button>`
       }
-      <button type="button" class="btn btn-danger-outline btn-block" id="deleteUserBtn">Delete User &amp; Account</button>
+      <button type="button" class="btn btn-danger-outline btn-block" id="deleteUserBtn">Delete User</button>
     </div>
   `;
 
@@ -433,20 +433,20 @@ function renderControlPanel(user) {
 
   panel.querySelector('#resetOtpBtn').onclick = () => {
     openModal({
-      title: `Force Logout — ${user.name}`,
+      title: `Log Out — ${user.name}`,
       bodyHtml: `
-        <p style="margin-bottom:8px;">Revoke all active login sessions and refresh tokens for <strong>${escapeHtml(user.name)}</strong>?</p>
-        <div class="sub-line">Their current device tokens will be invalidated immediately and they will be required to sign in again.</div>
+        <p style="margin-bottom:8px;">Log out <strong>${escapeHtml(user.name)}</strong> from all devices?</p>
+        <div class="sub-line">They will need to sign in again.</div>
       `,
-      confirmLabel: 'Force Logout & Revoke',
+      confirmLabel: 'Log Out User',
       confirmVariant: 'btn-danger-soft',
       onConfirm: async () => {
         try {
           await apiFetch(`/users/${encodeURIComponent(user.id)}/force-logout`, { method: 'POST' });
-          showToast(`Forced logout & revoked tokens for ${user.name}`);
+          showToast(`${user.name} logged out`);
           return true;
         } catch (err) {
-          showToast(err.message || 'Failed to revoke session', 'error');
+          showToast(err.message || 'Could not log out user', 'error');
           return false;
         }
       },
@@ -491,21 +491,21 @@ function renderControlPanel(user) {
   if (suspendBtn) {
     suspendBtn.onclick = () => {
       openModal({
-        title: `Suspend / Ban — ${user.name}`,
+        title: `Block User — ${user.name}`,
         bodyHtml: `
           <div class="form-group">
             <label class="form-label">Action</label>
             <select class="form-control" id="suspType">
-              <option value="suspended">Suspend (Temporary)</option>
-              <option value="banned">Ban (Permanent)</option>
+              <option value="suspended">Block temporarily</option>
+              <option value="banned">Block permanently</option>
             </select>
           </div>
           <div class="form-group">
             <label class="form-label">Reason</label>
-            <input class="form-control" id="suspReason" placeholder="Optional reason for activity history & user screen">
+            <input class="form-control" id="suspReason" placeholder="Reason shown to user">
           </div>
         `,
-        confirmLabel: 'Confirm Action',
+        confirmLabel: 'Block User',
         confirmVariant: 'btn-danger-soft',
         onConfirm: async (modal) => {
           const status = modal.querySelector('#suspType').value;
@@ -533,7 +533,7 @@ function renderControlPanel(user) {
   if (unsuspendBtn) {
     unsuspendBtn.onclick = () => {
       openModal({
-        title: `Unsuspend / Unban — ${user.name}`,
+        title: `Unblock User — ${user.name}`,
         bodyHtml: `
           <p style="margin-bottom:10px;">Restore access for <strong>${escapeHtml(user.name)}</strong>?</p>
           <div class="form-group">
@@ -541,7 +541,7 @@ function renderControlPanel(user) {
             <input class="form-control" id="unsuspReason" placeholder="e.g. Issue resolved">
           </div>
         `,
-        confirmLabel: 'Unsuspend / Unban',
+        confirmLabel: 'Unblock User',
         onConfirm: async (modal) => {
           const reason = modal.querySelector('#unsuspReason').value.trim();
           try {
@@ -565,9 +565,9 @@ function renderControlPanel(user) {
 
   panel.querySelector('#deleteUserBtn').onclick = () => {
     openModal({
-      title: 'Delete User & Account',
-      bodyHtml: `<p>Permanently delete <strong>${escapeHtml(user.name)}</strong> (${escapeHtml(user.email || user.id)})? This removes their Firestore profile and Firebase Auth account and cannot be undone.</p>`,
-      confirmLabel: 'Delete Permanently',
+      title: 'Delete User',
+      bodyHtml: `<p>Permanently delete <strong>${escapeHtml(user.name)}</strong> (${escapeHtml(user.email || user.id)})? This cannot be undone.</p>`,
+      confirmLabel: 'Delete User',
       confirmVariant: 'btn-danger-soft',
       onConfirm: async () => {
         try {

@@ -53,7 +53,7 @@ export default function AuroraButton({ status = 'idle', label }) {
             transition={{ duration: 0.16 }}
             className="inline-flex items-center gap-2"
           >
-            <span>Sign In to Control Center</span>
+            <span>Sign In</span>
             <ArrowRight className="h-4 w-4" aria-hidden="true" />
           </motion.span>
         )}

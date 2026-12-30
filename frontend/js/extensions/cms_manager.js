@@ -27,8 +27,8 @@ export function mountCmsManagers({ mountId }) {
     <section class="card" style="margin-top:16px;">
       <div class="card-header">
         <div>
-          <h2 class="card-title">Homepage Carousel Banners</h2>
-          <div class="card-subtitle">Dynamic banners synced to Flutter dashboard (auto-sorted)</div>
+          <h2 class="card-title">Home Banners</h2>
+          <div class="card-subtitle">Shown on the app home screen</div>
         </div>
         <div style="display:flex;gap:8px;align-items:center;">
           <button type="button" class="btn btn-outline btn-sm" id="cmsRefreshBtn">Refresh</button>
@@ -53,8 +53,8 @@ export function mountCmsManagers({ mountId }) {
     <section class="card" style="margin-top:16px;">
       <div class="card-header">
         <div>
-          <h2 class="card-title">Product Reviews Moderation</h2>
-          <div class="card-subtitle">Show or hide renter reviews</div>
+          <h2 class="card-title">Reviews</h2>
+          <div class="card-subtitle">Show or hide user reviews</div>
         </div>
       </div>
       <div class="table-wrap">

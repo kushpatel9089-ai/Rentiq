@@ -470,7 +470,7 @@ export async function apiFetch(path, options = {}) {
   const quotaRem = getQuotaBlockedRemainingSec();
   if (quotaRem > 0) {
     throw new Error(
-      `Firestore daily free-tier quota exceeded (429). Requests paused for ${quotaRem}s to protect quota (resets 1:30 PM IST).`
+      `Daily limit reached. Paused for ${quotaRem}s (resets 1:30 PM).`
     );
   }
 
@@ -540,7 +540,7 @@ export async function apiFetch(path, options = {}) {
         continue;
       }
       throw new Error(
-        `Cannot reach Rentiq API at ${APP_CONFIG.apiBaseUrl}. Render may be waking up — retry in a few seconds.`
+        `Cannot reach the service. Please retry in a few seconds.`
       );
     }
   }

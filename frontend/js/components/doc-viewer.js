@@ -40,7 +40,7 @@ export function openDocViewer({ title, url }) {
           : `<img id="dvImg" src="${escapeHtml(url)}" alt="${escapeHtml(title)}" style="max-width:100%;max-height:100%;object-fit:contain;transition:transform 0.15s ease;">`
         }
         <div id="dvError" style="display:none;color:var(--status-rejected-text);font-size:13px;text-align:center;">
-          Failed to load document file. Please check Storage permissions or try opening in a new tab.
+          Could not load file. Try opening it in a new tab.
         </div>
       </div>
     </div>

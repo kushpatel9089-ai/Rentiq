@@ -42,11 +42,11 @@ export function renderSidebar(activeId) {
       <div class="sidebar-backdrop" id="sidebarBackdrop"></div>
       <aside class="sidebar" id="appSidebar">
         <div>
-          <a class="sidebar-brand" href="dashboard.html" title="Go to Home" style="cursor:pointer;">
+          <a class="sidebar-brand" href="dashboard.html" title="Home" style="cursor:pointer;">
             <img src="../assets/logo/rentiq-logo.png" alt="Rentiq" width="36" height="36" style="border-radius:10px;object-fit:cover;">
             <div>
               <div class="sidebar-brand-title">${escapeHtml(t('appTitle', 'Rentiq Admin'))}</div>
-              <div class="sidebar-brand-sub">${escapeHtml(t('appSubtitle', 'Simple Control Center'))}</div>
+              <div class="sidebar-brand-sub">${escapeHtml(t('appSubtitle', 'Admin'))}</div>
             </div>
           </a>
           <nav class="sidebar-nav" aria-label="Main menu">

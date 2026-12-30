@@ -461,13 +461,13 @@ function renderControlPanel(p, { open = false } = {}) {
   if (suspBtn) {
     suspBtn.onclick = () => {
       openModal({
-        title: `Suspend / Ban — ${p.businessName}`,
+        title: `Block Provider — ${p.businessName}`,
         bodyHtml: `
           <div class="form-group">
             <label class="form-label">Action</label>
             <select class="form-control" id="psType">
-              <option value="suspended">Suspend (Hide storefront &amp; block bookings)</option>
-              <option value="banned">Ban Permanently</option>
+              <option value="suspended">Block temporarily (hide items &amp; bookings)</option>
+              <option value="banned">Block permanently</option>
             </select>
           </div>
           <div class="form-group">
@@ -475,7 +475,7 @@ function renderControlPanel(p, { open = false } = {}) {
             <input class="form-control" id="psReason" placeholder="Optional reason">
           </div>
         `,
-        confirmLabel: 'Confirm',
+        confirmLabel: 'Block Provider',
         confirmVariant: 'btn-danger-soft',
         onConfirm: async (modal) => {
           const status = modal.querySelector('#psType').value;

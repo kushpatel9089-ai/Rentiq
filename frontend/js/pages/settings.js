@@ -176,11 +176,11 @@ async function initRealtimeSessions() {
         sessionsUnsub = mod.onSnapshot(
           qRef,
           (snap) => {
-            if (statusEl) statusEl.textContent = 'Live • Real-time Firestore session monitoring';
+            if (statusEl) statusEl.textContent = 'Live';
             renderSessionRows(snap.docs.map((d) => ({ id: d.id, ...d.data() })));
           },
           () => {
-            if (statusEl) statusEl.textContent = 'Live • Auto-refreshing every 60s';
+            if (statusEl) statusEl.textContent = 'Auto-refreshing';
             loadSessionsApi();
             if (!sessionsPollTimer) {
               sessionsPollTimer = setInterval(() => {
@@ -195,7 +195,7 @@ async function initRealtimeSessions() {
   } catch {
     // fallback below
   }
-  if (statusEl) statusEl.textContent = 'Live • Auto-refreshing every 60s';
+  if (statusEl) statusEl.textContent = 'Auto-refreshing';
   loadSessionsApi();
   sessionsPollTimer = setInterval(() => {
     if (document.visibilityState === 'visible') loadSessionsApi();
@@ -263,7 +263,7 @@ async function savePlatformControls({ reload = false } = {}) {
   showToast(
     payload.emergencyMaintenance
       ? 'Maintenance Mode enabled'
-      : 'Global platform controls saved'
+      : 'App controls saved'
   );
   if (reload) loadSettings();
 }
