@@ -96,6 +96,27 @@ service cloud.firestore {
       allow read, write: if isAdmin();
     }
 
+    // Demand & Stock pre-computed summaries and alerts (admin only; written by backend API)
+    match /analytics_product_monthly/{docId} {
+      allow read: if isAdmin();
+      allow write: if false;
+    }
+
+    match /analytics_city_monthly/{docId} {
+      allow read: if isAdmin();
+      allow write: if false;
+    }
+
+    match /stock_alerts/{docId} {
+      allow read: if isAdmin();
+      allow write: if false;
+    }
+
+    match /analytics_meta/{docId} {
+      allow read: if isAdmin();
+      allow write: if false;
+    }
+
     // Public client configuration (mirrored from settings/global via backend API)
     match /app_config/{docId} {
       allow read: if true;

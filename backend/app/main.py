@@ -14,6 +14,7 @@ from app.core.config import get_settings
 from app.routers import (
     admin_cms,
     ai,
+    analytics,
     auth,
     bookings,
     chats_support,
@@ -140,6 +141,7 @@ prefix = settings.api_v1_prefix
 for r in (
     auth.router,
     dashboard.router,
+    analytics.router,
     users.router,
     kyc.router,
     providers.router,

@@ -110,6 +110,9 @@ def list_products(
 @router.post("/products")
 def create_product(payload: ProductCreate, _admin: Dict = Depends(require_roles(["kyc_officer"]))):
     data = payload.model_dump()
+    qty = data.get("quantity") if data.get("quantity") is not None else data.get("stock", 1)
+    data["stock"] = max(0, int(qty if qty is not None else 1))
+    data["quantity"] = data["stock"]
     if not data.get("imageUrl") and data.get("images"):
         data["imageUrl"] = data["images"][0]
     data["searchKeywords"] = build_search_keywords(
@@ -125,6 +128,10 @@ def create_product(payload: ProductCreate, _admin: Dict = Depends(require_roles(
 @router.patch("/products/{product_id}")
 def update_product(product_id: str, payload: ProductUpdate, _admin: Dict = Depends(require_roles(["kyc_officer"]))):
     updates = {k: v for k, v in payload.model_dump().items() if v is not None}
+    if "quantity" in updates and "stock" not in updates:
+        updates["stock"] = max(0, int(updates["quantity"]))
+    elif "stock" in updates:
+        updates["quantity"] = max(0, int(updates["stock"]))
     if "images" in updates and updates["images"] and not updates.get("imageUrl"):
         updates["imageUrl"] = updates["images"][0]
     if "title" in updates or "categoryName" in updates:

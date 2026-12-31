@@ -116,6 +116,7 @@ class ProductCreate(BaseModel):
     pricePerMonth: Optional[int] = Field(default=None, ge=0, le=999999)
     depositAmount: int = Field(..., ge=0, le=999999)
     stock: int = Field(default=1, ge=0)
+    quantity: Optional[int] = Field(default=None, ge=0)
     available: bool = True
     specs: Optional[str] = ""
     imageUrl: Optional[str] = ""
@@ -139,6 +140,7 @@ class ProductUpdate(BaseModel):
     pricePerMonth: Optional[int] = Field(default=None, ge=0, le=999999)
     depositAmount: Optional[int] = Field(default=None, ge=0, le=999999)
     stock: Optional[int] = Field(default=None, ge=0)
+    quantity: Optional[int] = Field(default=None, ge=0)
     available: Optional[bool] = None
     specs: Optional[str] = None
     imageUrl: Optional[str] = None
@@ -360,6 +362,7 @@ class ProviderProductCreateRequest(BaseModel):
     description: str = Field(default="", max_length=2000)
     specifications: Dict[str, str] = Field(default_factory=dict)
     stock: int = Field(default=1, ge=0)
+    quantity: Optional[int] = Field(default=None, ge=0)
     instantBooking: bool = True
     isDraft: bool = False
     images: List[str] = Field(default_factory=list)
@@ -374,6 +377,8 @@ class ProviderProductUpdateRequest(BaseModel):
     pricePerMonth: Optional[int] = Field(default=None, ge=0, le=999999)
     depositAmount: Optional[int] = Field(default=None, ge=0, le=999999)
     description: Optional[str] = None
+    stock: Optional[int] = Field(default=None, ge=0)
+    quantity: Optional[int] = Field(default=None, ge=0)
     available: Optional[bool] = None
     instantBooking: Optional[bool] = None
     status: Optional[str] = None

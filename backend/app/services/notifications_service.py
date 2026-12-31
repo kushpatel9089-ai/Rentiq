@@ -236,6 +236,12 @@ DEFAULT_NOTIFICATION_TEMPLATES: Dict[str, Dict[str, str]] = {
         "title": "Listing Update",
         "body": "Your listing {productTitle} status is now: {status}.",
     },
+    "provider_stock_alert": {
+        "channel": "account",
+        "category": "bookingRequest",
+        "title": "High demand expected",
+        "body": "High demand expected for {productTitle} in {date}. Consider adding more units.",
+    },
 }
 
 CHANNEL_IDS = {

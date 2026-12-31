@@ -766,7 +766,8 @@ class DataStore:
         order_by_desc: Optional[str] = None,
     ) -> List[Dict[str, Any]]:
         if self.is_demo:
-            items = list(self._memory.get(name, []))
+            bucket = self._memory.get(name, [])
+            items = list(bucket.values()) if isinstance(bucket, dict) else list(bucket)
             if order_by_desc:
                 items.sort(key=lambda x: str(x.get(order_by_desc, "")), reverse=True)
             return items[:limit] if limit else items

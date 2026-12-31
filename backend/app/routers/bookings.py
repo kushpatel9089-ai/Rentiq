@@ -24,6 +24,7 @@ from app.services.delivery_service import (
     mask_pickup_location,
 )
 from app.services.invoice_service import get_or_create_invoice
+from app.services.analytics_service import safe_sync_booking_analytics
 from app.services.notifications_service import create_and_push_notification
 from app.services.pricing_service import (
     calculate_booking_quote,
@@ -471,6 +472,7 @@ def create_booking(payload: BookingCreateRequest, user: Dict = Depends(verify_us
         store.update_doc("promos", promo["id"], {"usesCount": int(promo.get("usesCount", 0)) + 1})
 
     get_or_create_invoice(booking_doc)
+    safe_sync_booking_analytics(booking_id)
     create_and_push_notification(
         recipient_uid=str(booking_doc["providerId"]),
         target_role="provider",
@@ -740,6 +742,7 @@ def update_booking_client_status(
         cancellation_reason=str(updates.get("cancellationReason") or booking.get("cancellationReason") or ""),
     )
     updated = store.update_doc("bookings", booking_id, updates)
+    safe_sync_booking_analytics(booking_id)
     return updated
 
 
@@ -849,6 +852,7 @@ def extend_booking(
         target_route="/orders",
         ref_id=booking_id,
     )
+    safe_sync_booking_analytics(booking_id)
     return {**(updated or {}), "extraAmount": extra_amount}
 
 
@@ -1409,7 +1413,9 @@ def handle_return_action(
         _notify(str(booking["userId"]), "returned", data=data, target_role="user", booking_id=booking_id)
         _notify(str(booking["userId"]), "deposit_refunded", data=data, target_role="user", booking_id=booking_id)
 
-    return store.update_doc("bookings", booking_id, updates) or {**booking, **updates}
+    updated = store.update_doc("bookings", booking_id, updates)
+    safe_sync_booking_analytics(booking_id)
+    return updated or {**booking, **updates}
 
 
 @router.post("/internal/advance-tracking")
@@ -1508,6 +1514,7 @@ def update_booking_stage(
         "trackingSteps": _build_tracking_steps(payload.stage, "just now"),
         "updatedAt": "just now",
     })
+    safe_sync_booking_analytics(booking_id)
     store.add_audit(f"Order {booking['orderCode']} moved to {payload.stage}")
     return updated
 
@@ -1553,4 +1560,6 @@ def override_booking(
         updates.update({"stage": "cancelled", "timeline": timeline})
         store.add_audit(f"Force cancelled & refunded {order_label}")
 
-    return store.update_doc("bookings", booking_id, updates)
+    updated = store.update_doc("bookings", booking_id, updates)
+    safe_sync_booking_analytics(booking_id)
+    return updated

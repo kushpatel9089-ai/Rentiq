@@ -78,8 +78,9 @@ def create_provider_product(payload: ProviderProductCreateRequest, user: Dict = 
             "pricePerWeek": payload.pricePerWeek if payload.pricePerWeek is not None else min(999999, payload.pricePerDay * 6),
             "pricePerMonth": payload.pricePerMonth if payload.pricePerMonth is not None else min(999999, payload.pricePerDay * 22),
             "depositAmount": payload.depositAmount,
-            "stock": payload.stock,
-            "available": not payload.isDraft and payload.stock > 0,
+            "stock": max(0, int(payload.quantity if payload.quantity is not None else payload.stock)),
+            "quantity": max(0, int(payload.quantity if payload.quantity is not None else payload.stock)),
+            "available": not payload.isDraft and max(0, int(payload.quantity if payload.quantity is not None else payload.stock)) > 0,
             "instantBooking": payload.instantBooking,
             "images": payload.images,
             "imageUrl": payload.images[0] if payload.images else "",
@@ -112,6 +113,10 @@ def update_provider_product(
         raise HTTPException(status_code=403, detail="You can only edit your own listings.")
 
     updates = {k: v for k, v in payload.model_dump().items() if v is not None}
+    if "quantity" in updates and "stock" not in updates:
+        updates["stock"] = max(0, int(updates["quantity"]))
+    elif "stock" in updates:
+        updates["quantity"] = max(0, int(updates["stock"]))
     if "title" in updates or "categoryName" in updates:
         updates["searchKeywords"] = build_search_keywords(
             updates.get("title", product.get("title", "")),

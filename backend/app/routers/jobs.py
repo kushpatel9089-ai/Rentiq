@@ -5,6 +5,7 @@ from app.core.config import get_settings
 from app.services.tracking_service import advance_all_active_bookings
 from app.routers.settings import dispatch_due_scheduled_broadcasts
 from app.routers.finance import auto_release_due_deposits
+from app.services.analytics_service import refresh_stock_alerts
 
 router = APIRouter(prefix="/jobs", tags=["Scheduled Jobs"])
 
@@ -24,8 +25,10 @@ def run_scheduled_tick(
     tracking_res = advance_all_active_bookings()
     broadcasts_res = dispatch_due_scheduled_broadcasts()
     deposits_res = auto_release_due_deposits()
+    alerts_res = refresh_stock_alerts(only_once_per_day=True)
     return {
         "tracking": tracking_res,
         "scheduledBroadcasts": broadcasts_res,
         "autoReleasedDeposits": deposits_res,
+        "stockAlerts": alerts_res,
     }
